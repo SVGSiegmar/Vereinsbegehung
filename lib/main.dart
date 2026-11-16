@@ -31,7 +31,7 @@ class GartenbegehungApp extends StatelessWidget {
   const GartenbegehungApp({super.key});
 
   static String get appTitle => AppConfig.current.appTitle;
-  static const String appVersion = 'v 4.0.0';
+  static const String appVersion = 'v 4.1.0';
   static String get storageKey => AppConfig.current.storageKey;
   static String get organizationName => AppConfig.current.organizationName;
 
@@ -1789,6 +1789,9 @@ class _BegehungPageState extends State<BegehungPage>
         review.defects[key] = false;
       }
       review.checkedWithoutDefects = true;
+      review.recheckEnabled = false;
+      review.fixedDefects.clear();
+      review.recheckDate = null;
       review.status = GardenStatus.finished;
     });
     await _saveData();
@@ -2430,6 +2433,61 @@ class _BegehungPageState extends State<BegehungPage>
                   ),
                 ),
                 pw.SizedBox(height: 8),
+                pw.Text(
+                  'Mängel',
+                  style: pw.TextStyle(
+                    fontSize: 11,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                pw.SizedBox(height: 4),
+                if (activeDefects.isEmpty)
+                  pw.Text(
+                    review.checkedWithoutDefects
+                        ? 'ohne Mängel geprüft'
+                        : 'keine Auswahl',
+                    style: const pw.TextStyle(fontSize: 10),
+                  )
+                else
+                  pw.Table(
+                    border: pw.TableBorder.all(),
+                    columnWidths: review.recheckEnabled
+                        ? {
+                            0: const pw.FlexColumnWidth(6),
+                            1: const pw.FlexColumnWidth(2),
+                          }
+                        : {0: const pw.FlexColumnWidth(1)},
+                    children: [
+                      if (review.recheckEnabled)
+                        pw.TableRow(
+                          decoration: const pw.BoxDecoration(
+                            color: PdfColors.grey200,
+                          ),
+                          children: [
+                            _pdfHeaderCell('Mangel'),
+                            _pdfHeaderCell('Nachkontrolle'),
+                          ],
+                        ),
+                      for (final defect in activeDefects)
+                        pw.TableRow(
+                          children: [
+                            _pdfCell(defect),
+                            if (review.recheckEnabled)
+                              _pdfCheckCell(
+                                review.fixedDefects.contains(defect),
+                              ),
+                          ],
+                        ),
+                    ],
+                  ),
+                if (review.recheckEnabled && review.recheckDate != null) ...[
+                  pw.SizedBox(height: 4),
+                  pw.Text(
+                    'Letzte Nachkontrolle: ${DateFormat('dd.MM.yyyy').format(review.recheckDate!)}',
+                    style: const pw.TextStyle(fontSize: 9),
+                  ),
+                ],
+                pw.SizedBox(height: 10),
                 pw.Table(
                   border: pw.TableBorder.all(),
                   columnWidths: {
@@ -2437,14 +2495,6 @@ class _BegehungPageState extends State<BegehungPage>
                     1: const pw.FlexColumnWidth(6),
                   },
                   children: [
-                    _pdfRow(
-                      'Mängel',
-                      activeDefects.isEmpty
-                          ? (review.checkedWithoutDefects
-                              ? 'ohne Mängel geprüft'
-                              : 'keine Auswahl')
-                          : activeDefects.join(', '),
-                    ),
                     _pdfRow(
                       'Bemerkung',
                       review.remarkController.text.trim().isEmpty
@@ -2657,6 +2707,35 @@ class _BegehungPageState extends State<BegehungPage>
     );
   }
 
+  pw.Widget _pdfCheckCell(bool checked) {
+    return pw.Container(
+      padding: const pw.EdgeInsets.all(6),
+      child: pw.Row(
+        children: [
+          pw.Container(
+            width: 10,
+            height: 10,
+            decoration: pw.BoxDecoration(border: pw.Border.all()),
+            child: checked
+                ? pw.Center(
+                    child: pw.Container(
+                      width: 6,
+                      height: 6,
+                      color: PdfColors.black,
+                    ),
+                  )
+                : null,
+          ),
+          pw.SizedBox(width: 6),
+          pw.Text(
+            checked ? 'behoben' : 'offen',
+            style: const pw.TextStyle(fontSize: 10),
+          ),
+        ],
+      ),
+    );
+  }
+
   pw.Widget _pdfCell(String text) {
     return pw.Container(
       padding: const pw.EdgeInsets.all(6),
@@ -2815,6 +2894,74 @@ class _BegehungPageState extends State<BegehungPage>
         onPressed: _createPdf,
         icon: const Icon(Icons.picture_as_pdf),
         label: const Text('PDF'),
+      ),
+    );
+  }
+
+  Widget _buildRecheckSection(GardenReview review) {
+    final activeDefects = review.defects.entries
+        .where((entry) => entry.value)
+        .map((entry) => entry.key)
+        .toList();
+    final fixedCount = activeDefects
+        .where((defect) => review.fixedDefects.contains(defect))
+        .length;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SwitchListTile(
+            value: review.recheckEnabled,
+            onChanged: (value) {
+              setState(() {
+                review.recheckEnabled = value;
+                if (value) {
+                  review.recheckDate ??= DateTime.now();
+                }
+              });
+              _saveData();
+            },
+            title: const Text('Nachkontrolle (optional)'),
+            subtitle: Text(
+              review.recheckEnabled
+                  ? '$fixedCount von ${activeDefects.length} Mängeln behoben'
+                  : 'Einschalten, um behobene Mängel abzuhaken',
+            ),
+          ),
+          if (review.recheckEnabled) ...[
+            for (final defect in activeDefects)
+              CheckboxListTile(
+                value: review.fixedDefects.contains(defect),
+                onChanged: (value) {
+                  setState(() {
+                    if (value == true) {
+                      review.fixedDefects.add(defect);
+                    } else {
+                      review.fixedDefects.remove(defect);
+                    }
+                    review.recheckDate = DateTime.now();
+                  });
+                  _saveData();
+                },
+                title: Text(defect),
+                subtitle: Text(
+                  review.fixedDefects.contains(defect) ? 'behoben' : 'offen',
+                ),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+            if (review.recheckDate != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: Text(
+                  'Letzte Nachkontrolle: ${DateFormat('dd.MM.yyyy').format(review.recheckDate!)}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+          ],
+        ],
       ),
     );
   }
@@ -3152,6 +3299,11 @@ class _BegehungPageState extends State<BegehungPage>
                                     setState(() {
                                       final checked = value ?? false;
                                       selectedReview.defects[field] = checked;
+                                      if (!checked) {
+                                        selectedReview.fixedDefects.remove(
+                                          field,
+                                        );
+                                      }
                                       if (checked) {
                                         selectedReview.checkedWithoutDefects =
                                             false;
@@ -3184,6 +3336,10 @@ class _BegehungPageState extends State<BegehungPage>
                             );
                           }).toList(),
                         ),
+                        if (selectedReview.hasDefects) ...[
+                          const SizedBox(height: 8),
+                          _buildRecheckSection(selectedReview),
+                        ],
                         const SizedBox(height: 16),
                         TextField(
                           controller: selectedReview.remarkController,
@@ -3646,6 +3802,12 @@ class _BegehungPageState extends State<BegehungPage>
                   Text(
                     'Mängel: ${activeDefects.isEmpty ? (review.checkedWithoutDefects ? 'ohne Mängel geprüft' : 'keine Auswahl') : activeDefects.join(', ')}',
                   ),
+                  if (review.recheckEnabled && activeDefects.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Nachkontrolle: ${activeDefects.where((d) => review.fixedDefects.contains(d)).length} von ${activeDefects.length} Mängeln behoben',
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   Text(
                     'Bemerkung: ${review.remarkController.text.trim().isEmpty ? '-' : review.remarkController.text.trim()}',
@@ -3843,6 +4005,14 @@ class GardenReview {
       ((json['photos'] as List<dynamic>?) ?? []).map((e) => e.toString()),
     );
     review.checkedWithoutDefects = json['checkedWithoutDefects'] == true;
+    review.recheckEnabled = json['recheckEnabled'] == true;
+    review.fixedDefects.addAll(
+      ((json['fixedDefects'] as List<dynamic>?) ?? []).map((e) => e.toString()),
+    );
+    final recheckDateText = json['recheckDate'] as String?;
+    review.recheckDate = recheckDateText == null
+        ? null
+        : DateTime.tryParse(recheckDateText);
     final statusName = (json['status'] as String?) ?? 'open';
     review.status = GardenStatus.values.firstWhere(
       (value) => value.name == statusName,
@@ -3857,6 +4027,11 @@ class GardenReview {
   final List<String> photos = [];
   bool checkedWithoutDefects = false;
   GardenStatus status = GardenStatus.open;
+
+  // Nachkontrolle (optional): behobene Mängel abhaken.
+  bool recheckEnabled = false;
+  final Set<String> fixedDefects = {};
+  DateTime? recheckDate;
 
   bool get hasDefects => defects.values.any((value) => value);
 
@@ -3874,6 +4049,9 @@ class GardenReview {
       'remark': remarkController.text,
       'photos': photos,
       'status': status.name,
+      'recheckEnabled': recheckEnabled,
+      'fixedDefects': fixedDefects.toList(),
+      'recheckDate': recheckDate?.toIso8601String(),
     };
   }
 

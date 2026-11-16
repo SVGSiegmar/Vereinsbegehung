@@ -12,7 +12,7 @@
 
 #define MyAppName "Gartenbegehung für Vereine"
 #ifndef MyAppVersion
-  #define MyAppVersion "4.0.0"
+  #define MyAppVersion "4.1.0"
 #endif
 #define MyAppPublisher "Stadtverband der Gartenfreunde Halle/Saale e.V."
 #define MyAppExeName "gartenbegehung_app.exe"

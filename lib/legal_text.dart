@@ -4,7 +4,7 @@ String legalTextFor(AppBrand brand) => '''
 AGB, IMPRESSUM, DATENSCHUTZ UND NUTZUNGSHINWEISE
 
 ${brand.appTitle}
-Version 4.0.0
+Version 4.1.0
 
 1. Anbieter und Rechte
 
