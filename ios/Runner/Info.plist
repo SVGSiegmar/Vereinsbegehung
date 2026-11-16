@@ -28,6 +28,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Die App benötigt Zugriff auf die Kamera, um Fotos für die Gartenbegehung aufzunehmen.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Die App benötigt Zugriff auf die Fotomediathek, um Fotos für die Gartenbegehung auszuwählen.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Die App kann Fotos der Gartenbegehung im Fotoalbum speichern.</string>
 	<key>UIApplicationSceneManifest</key>
