@@ -47,3 +47,7 @@ app.*.map.json
 # Release signing credentials (keep the keystore and passwords private)
 /android/key.properties
 /android/*.jks
+
+# Xcode-Build-Ausgaben (macOS/iOS), nicht einchecken
+macos/build/
+ios/build/
