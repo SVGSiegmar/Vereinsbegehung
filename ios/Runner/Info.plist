@@ -26,6 +26,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSCameraUsageDescription</key>
 	<string>Die App benötigt Zugriff auf die Kamera, um Fotos für die Gartenbegehung aufzunehmen.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
