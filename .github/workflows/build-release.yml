@@ -1,8 +1,8 @@
 name: Build Release (APK & Windows EXE)
 
 # Löst manuell (Actions-Tab -> "Run workflow") oder bei einem Versions-Tag
-# (z. B. v4.1.0) aus. Baut die Android-APK (signiert) und die Windows-EXE
-# und hängt beide bei einem Tag-Push als GitHub-Release-Anhang an.
+# (z. B. v4.1.0) aus. Baut die Android-APK (signiert) und den Windows-Installer
+# (Inno Setup, windows_installer.iss) und hängt beide bei einem Tag-Push als GitHub-Release-Anhang an.
 
 on:
   push:
@@ -83,14 +83,28 @@ jobs:
       - name: Windows-App bauen (Release)
         run: flutter build windows --release
 
-      - name: Release-Ordner zippen
-        run: Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "gartenbegehung-windows.zip"
+      - name: Inno Setup bereitstellen
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          if (!(Test-Path $iscc)) { throw "ISCC.exe (Inno Setup) nicht gefunden" }
 
-      - name: EXE-Paket als Artefakt hochladen
+      - name: Windows-Installer bauen
+        run: |
+          if (!(Test-Path "build/windows/x64/runner/Release/gartenbegehung_app.exe")) {
+            Get-ChildItem "build/windows/x64/runner/Release"
+            throw "gartenbegehung_app.exe nicht gefunden - EXE-Name in windows_installer.iss pruefen"
+          }
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9]+\.[0-9]+\.[0-9]+)').Matches[0].Groups[1].Value
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$version" windows_installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup ist fehlgeschlagen" }
+          Get-ChildItem installer
+
+      - name: Windows-Installer als Artefakt hochladen
         uses: actions/upload-artifact@v4
         with:
           name: gartenbegehung-windows
-          path: gartenbegehung-windows.zip
+          path: installer/*.exe
           retention-days: 90
 
   create-release:
@@ -109,4 +123,4 @@ jobs:
         with:
           files: |
             artifacts/gartenbegehung-apk/*.apk
-            artifacts/gartenbegehung-windows/gartenbegehung-windows.zip
+            artifacts/gartenbegehung-windows/*.exe
