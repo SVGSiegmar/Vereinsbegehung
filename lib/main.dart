@@ -2286,6 +2286,355 @@ class _BegehungPageState extends State<BegehungPage>
     );
   }
 
+  Future<pw.MemoryImage?> _loadPdfLogoImage() async {
+    try {
+      final logoBytes = await rootBundle.load(AppConfig.current.logoAsset);
+      return pw.MemoryImage(logoBytes.buffer.asUint8List());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  pw.Document _buildGardenPdfDocument(
+    GardenReview review, {
+    required pw.MemoryImage? logoImage,
+    required String dateText,
+  }) {
+    final pdf = pw.Document();
+    final activeDefects = review.defects.entries
+        .where((entry) => entry.value)
+        .map((entry) => entry.key)
+        .toList();
+
+    final photoWidgets = review.photos
+        .map(buildPdfPhotoWidget)
+        .whereType<pw.Widget>()
+        .toList();
+
+    pdf.addPage(
+      pw.MultiPage(
+        margin: const pw.EdgeInsets.all(24),
+        build: (context) => [
+          pw.Container(
+            padding: const pw.EdgeInsets.only(bottom: 12),
+            decoration: const pw.BoxDecoration(
+              border: pw.Border(bottom: pw.BorderSide(width: 1)),
+            ),
+            child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.center,
+              children: [
+                if (logoImage != null)
+                  pw.Image(logoImage, width: 56, height: 56),
+                if (logoImage != null) pw.SizedBox(width: 12),
+                pw.Expanded(
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        GartenbegehungApp.appTitle,
+                        style: pw.TextStyle(
+                          fontSize: 16,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                      pw.SizedBox(height: 4),
+                      pw.Text(
+                        GartenbegehungApp.organizationName,
+                        style: const pw.TextStyle(fontSize: 10),
+                      ),
+                      pw.SizedBox(height: 4),
+                      pw.Text(
+                        'Protokoll zur Gartenbegehung – Einzelgarten',
+                        style: const pw.TextStyle(fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                pw.Container(
+                  padding: const pw.EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: pw.BoxDecoration(border: pw.Border.all()),
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        'Datum',
+                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                      ),
+                      pw.Text(dateText),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 16),
+          pw.Container(
+            padding: const pw.EdgeInsets.all(10),
+            decoration: pw.BoxDecoration(border: pw.Border.all()),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  'Grunddaten',
+                  style: pw.TextStyle(
+                    fontSize: 13,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                pw.SizedBox(height: 8),
+                pw.Table(
+                  border: pw.TableBorder.all(),
+                  columnWidths: {
+                    0: const pw.FlexColumnWidth(2),
+                    1: const pw.FlexColumnWidth(5),
+                  },
+                  children: [
+                    _pdfRow(
+                      'Kleingartenverein',
+                      _vereinController.text.isEmpty
+                          ? '-'
+                          : _vereinController.text,
+                    ),
+                    _pdfRow(
+                      'Teilnehmer / Prüfer',
+                      _teilnehmerController.text.trim().isEmpty
+                          ? '-'
+                          : _teilnehmerController.text.trim(),
+                    ),
+                    _pdfRow('Garten', review.number),
+                    _pdfRow('Status', review.statusLabel),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 18),
+          pw.Container(
+            padding: const pw.EdgeInsets.all(10),
+            decoration: pw.BoxDecoration(border: pw.Border.all()),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  'Garten ${review.number}',
+                  style: pw.TextStyle(
+                    fontSize: 13,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                pw.SizedBox(height: 8),
+                pw.Table(
+                  border: pw.TableBorder.all(),
+                  columnWidths: {
+                    0: const pw.FlexColumnWidth(2),
+                    1: const pw.FlexColumnWidth(6),
+                  },
+                  children: [
+                    _pdfRow(
+                      'Mängel',
+                      activeDefects.isEmpty
+                          ? (review.checkedWithoutDefects
+                              ? 'ohne Mängel geprüft'
+                              : 'keine Auswahl')
+                          : activeDefects.join(', '),
+                    ),
+                    _pdfRow(
+                      'Bemerkung',
+                      review.remarkController.text.trim().isEmpty
+                          ? '-'
+                          : review.remarkController.text.trim(),
+                    ),
+                    _pdfRow('Anzahl Fotos', '${review.photos.length}'),
+                  ],
+                ),
+                if (photoWidgets.isNotEmpty) ...[
+                  pw.SizedBox(height: 8),
+                  pw.Text(
+                    'Fotos',
+                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                  ),
+                  pw.SizedBox(height: 6),
+                  pw.Wrap(spacing: 8, runSpacing: 8, children: photoWidgets),
+                ],
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 24),
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.all(10),
+            decoration: pw.BoxDecoration(border: pw.Border.all()),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  'Digitale Kenntnisnahme',
+                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                ),
+                pw.SizedBox(height: 6),
+                pw.Text(
+                  'Mit den folgenden Unterschriften wird bestätigt, dass das Protokoll zur Kenntnis genommen wurde. Diese digitalen Unterschriften ersetzen keine qualifizierte elektronische Signatur und keine gesetzlich vorgeschriebene Schriftform.',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+                pw.SizedBox(height: 12),
+                pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    _signatureBox(
+                      title: 'Unterschrift Verein',
+                      role: 'Vertreter Verein',
+                      signatureBytes: _vereinSignatureBytes,
+                      name: _vereinSignatureName,
+                      date: _vereinSignatureDate,
+                    ),
+                    _signatureBox(
+                      title: 'Unterschrift Prüfer / Teilnehmer',
+                      role: 'Vertreter Prüfer / Teilnehmer',
+                      signatureBytes: _prueferSignatureBytes,
+                      name: _prueferSignatureName,
+                      date: _prueferSignatureDate,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+        footer: (context) => pw.Container(
+          alignment: pw.Alignment.centerRight,
+          margin: const pw.EdgeInsets.only(top: 10),
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.end,
+            children: [
+              pw.Text(
+                'Entwicklung & Rechte: Andreas Klemmstein & Stephanie Schelenz ${GartenbegehungApp.appVersion}',
+                style: const pw.TextStyle(fontSize: 8),
+              ),
+              pw.SizedBox(height: 2),
+              pw.Text(
+                'Seite ${context.pageNumber} / ${context.pagesCount}',
+                style: const pw.TextStyle(fontSize: 9),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return pdf;
+  }
+
+  Future<void> _createGardenPdf(GardenReview review) async {
+    final dateText = DateFormat('dd.MM.yyyy').format(_datum);
+    final logoImage = await _loadPdfLogoImage();
+    final pdf = _buildGardenPdfDocument(
+      review,
+      logoImage: logoImage,
+      dateText: dateText,
+    );
+    final pdfBytes = await pdf.save();
+    final fileName =
+        '${AppConfig.current.backupFilePrefix}_garten_${_safeFilePart(review.number)}_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.pdf';
+
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PdfPreviewPage(
+          bytes: pdfBytes,
+          fileName: fileName,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _exportAllGardenPdfsZip() async {
+    try {
+      final reviews =
+          _reviews.values.where((review) => review.hasContent).toList()
+            ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
+
+      if (reviews.isEmpty) {
+        _showMessage('Es sind noch keine Gärten mit Daten erfasst.');
+        return;
+      }
+
+      final defaultName =
+          '${AppConfig.current.backupFilePrefix}_garten_protokolle_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.zip';
+      final chosenName = await _askFileName(
+        initialName: defaultName,
+        title: 'Dateiname für die Garten-PDFs wählen',
+      );
+      if (chosenName == null || chosenName.isEmpty) return;
+
+      final safeName = chosenName.toLowerCase().endsWith('.zip')
+          ? chosenName
+          : '$chosenName.zip';
+
+      final dateText = DateFormat('dd.MM.yyyy').format(_datum);
+      final logoImage = await _loadPdfLogoImage();
+
+      final archive = Archive();
+      for (final review in reviews) {
+        final pdf = _buildGardenPdfDocument(
+          review,
+          logoImage: logoImage,
+          dateText: dateText,
+        );
+        final bytes = await pdf.save();
+        final name = 'Garten_${_safeFilePart(review.number)}.pdf';
+        archive.addFile(ArchiveFile(name, bytes.length, bytes));
+      }
+
+      final zipped = ZipEncoder().encode(archive);
+      if (zipped == null) {
+        _showMessage('Garten-PDFs konnten nicht erstellt werden.');
+        return;
+      }
+      final zippedBytes = Uint8List.fromList(zipped);
+
+      if (kIsWeb) {
+        await Share.shareXFiles(
+          [
+            XFile.fromData(
+              zippedBytes,
+              mimeType: 'application/zip',
+              name: safeName,
+            ),
+          ],
+          text: 'Garten-Protokolle ${GartenbegehungApp.appTitle}',
+          subject: 'Garten-Protokolle ${GartenbegehungApp.appTitle}',
+        );
+
+        _showMessage('Garten-PDFs wurden zum Speichern/Teilen bereitgestellt.');
+        return;
+      }
+
+      final selectedPath = await FilePicker.saveFile(
+        dialogTitle: 'Garten-PDFs speichern',
+        fileName: safeName,
+        type: FileType.custom,
+        allowedExtensions: const ['zip'],
+        bytes: zippedBytes,
+      );
+
+      if (selectedPath == null) return;
+
+      if (!Platform.isAndroid && !Platform.isIOS) {
+        await File.fromUri(selectedPath).writeAsBytes(zippedBytes, flush: true);
+      }
+
+      _showMessage(
+        'Garten-PDFs wurden als ZIP gespeichert (${reviews.length} Gärten).',
+      );
+    } catch (e) {
+      _showMessage('Fehler beim Erstellen der Garten-PDFs: $e');
+    }
+  }
+
   pw.TableRow _pdfRow(String label, String value) {
     return pw.TableRow(children: [_pdfHeaderCell(label), _pdfCell(value)]);
   }
@@ -2848,6 +3197,11 @@ class _BegehungPageState extends State<BegehungPage>
                               icon: const Icon(Icons.check_circle),
                               label: const Text('Garten als fertig markieren'),
                             ),
+                            OutlinedButton.icon(
+                              onPressed: () => _createGardenPdf(selectedReview),
+                              icon: const Icon(Icons.picture_as_pdf),
+                              label: const Text('PDF für diesen Garten'),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 16),
@@ -3265,6 +3619,15 @@ class _BegehungPageState extends State<BegehungPage>
                   ),
                   const SizedBox(height: 6),
                   Text('Fotos: ${review.photos.length}'),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _createGardenPdf(review),
+                      icon: const Icon(Icons.picture_as_pdf),
+                      label: const Text('PDF für diesen Garten'),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -3275,6 +3638,12 @@ class _BegehungPageState extends State<BegehungPage>
           onPressed: _createPdf,
           icon: const Icon(Icons.picture_as_pdf),
           label: const Text('PDF erstellen'),
+        ),
+        const SizedBox(height: 12),
+        FilledButton.tonalIcon(
+          onPressed: _exportAllGardenPdfsZip,
+          icon: const Icon(Icons.folder_zip),
+          label: const Text('Garten-PDFs (ZIP) exportieren'),
         ),
         const SizedBox(height: 12),
         FilledButton.icon(
