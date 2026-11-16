@@ -3422,9 +3422,11 @@ class _BegehungPageState extends State<BegehungPage>
                                         borderRadius: BorderRadius.circular(12),
                                         child: Image.memory(
                                           dataImageBytes,
-                                          width: double.infinity,
-                                          height: 200,
-                                          fit: BoxFit.cover,
+                                          // Seitenverhältnis des Fotos beibehalten
+                                          // (kein Beschnitt); auf großen Fenstern
+                                          // auf 640 px Breite begrenzt.
+                                          width: 640,
+                                          fit: BoxFit.contain,
                                           errorBuilder: (_, __, ___) =>
                                               Container(
                                                 width: double.infinity,
@@ -3442,9 +3444,11 @@ class _BegehungPageState extends State<BegehungPage>
                                         borderRadius: BorderRadius.circular(12),
                                         child: Image.file(
                                           File(path),
-                                          width: double.infinity,
-                                          height: 200,
-                                          fit: BoxFit.cover,
+                                          // Seitenverhältnis des Fotos beibehalten
+                                          // (kein Beschnitt); auf großen Fenstern
+                                          // auf 640 px Breite begrenzt.
+                                          width: 640,
+                                          fit: BoxFit.contain,
                                           errorBuilder: (_, __, ___) =>
                                               Container(
                                                 width: double.infinity,
