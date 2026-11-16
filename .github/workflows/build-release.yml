@@ -1,0 +1,105 @@
+name: Build Release (APK & Windows EXE)
+
+# Löst manuell (Actions-Tab -> "Run workflow") oder bei einem Versions-Tag
+# (z. B. v4.1.0) aus. Baut die Android-APK (signiert) und die Windows-EXE
+# und hängt beide bei einem Tag-Push als GitHub-Release-Anhang an.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch: {}
+
+jobs:
+  build-apk:
+    name: Android APK (Release)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Flutter installieren
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Android-Signierung aus Secrets wiederherstellen
+        working-directory: android
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > gartenbegehung-release.jks
+          cat > key.properties <<EOF
+          storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
+          keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
+          storeFile=gartenbegehung-release.jks
+          EOF
+
+      - name: Abhängigkeiten laden
+        run: flutter pub get
+
+      - name: APK bauen (Release, signiert)
+        run: flutter build apk --release
+
+      - name: APK als Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: gartenbegehung-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 90
+
+  build-windows:
+    name: Windows EXE (Release)
+    runs-on: windows-latest
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Flutter installieren
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Windows-Desktop-Unterstützung aktivieren
+        run: flutter config --enable-windows-desktop
+
+      - name: windows/-Plattformordner anlegen, falls noch nicht im Repo vorhanden
+        run: |
+          if (!(Test-Path "windows")) {
+            flutter create --platforms=windows .
+          }
+
+      - name: Abhängigkeiten laden
+        run: flutter pub get
+
+      - name: Windows-App bauen (Release)
+        run: flutter build windows --release
+
+      - name: Release-Ordner zippen
+        run: Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "gartenbegehung-windows.zip"
+
+      - name: EXE-Paket als Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: gartenbegehung-windows
+          path: gartenbegehung-windows.zip
+          retention-days: 90
+
+  create-release:
+    name: GitHub-Release veröffentlichen
+    needs: [build-apk, build-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Artefakte herunterladen
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Release erstellen und Dateien anhängen
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/gartenbegehung-apk/app-release.apk
+            artifacts/gartenbegehung-windows/gartenbegehung-windows.zip
