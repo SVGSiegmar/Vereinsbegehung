@@ -8,7 +8,7 @@
 PRODUCT_NAME = Gartenbegehung_Vereine
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = de.sv-gartenfreunde-halle.gartenbegehungApp
+PRODUCT_BUNDLE_IDENTIFIER = de.sv-gartenfreunde-halle.gartenbegehung
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 de.sv-gartenfreunde-halle. All rights reserved.
