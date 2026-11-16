@@ -42,11 +42,16 @@ jobs:
       - name: APK bauen (Release, signiert, Flavor halleVereine)
         run: flutter build apk --release --flavor halleVereine
 
+      - name: Erzeugten APK-Dateinamen anzeigen (Diagnose)
+        run: find build/app/outputs -iname "*.apk" -exec ls -la {} \;
+
       - name: APK als Artefakt hochladen
         uses: actions/upload-artifact@v4
         with:
           name: gartenbegehung-apk
-          path: build/app/outputs/flutter-apk/app-halleVereine-release.apk
+          path: |
+            build/app/outputs/flutter-apk/*.apk
+            build/app/outputs/apk/**/*.apk
           retention-days: 90
 
   build-windows:
@@ -103,5 +108,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            artifacts/gartenbegehung-apk/app-halleVereine-release.apk
+            artifacts/gartenbegehung-apk/*.apk
             artifacts/gartenbegehung-windows/gartenbegehung-windows.zip
