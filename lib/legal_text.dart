@@ -8,7 +8,10 @@ Version 4.0.0
 
 1. Anbieter und Rechte
 
-Anbieter, Entwicklung und Rechteinhaber:
+Anbieter und Rechteinhaber:
+Stadtverband der Gartenfreunde Halle/Saale e. V.
+
+Entwicklung:
 Andreas Klemmstein und Stephanie Schelenz
 
 Die Anwendung sowie ihre individuelle Zusammenstellung, Gestaltung und Anpassung sind urheberrechtlich geschützt. Die verwendeten Verbands- und Vereinslogos bleiben Eigentum der jeweiligen Rechteinhaber.
@@ -51,7 +54,7 @@ Die Anwendung wird nach bestem Wissen bereitgestellt. Eine jederzeit fehlerfreie
 
 10. Datenschutzanfragen und Kontakt
 
-Verantwortliche für die Anwendung sind Andreas Klemmstein und Stephanie Schelenz. Für Datenschutzanfragen, Berichtigungs- oder Löschbegehren ist der jeweilige einsetzende Verein oder Verband die erste Anlaufstelle, sofern er die Daten erhoben und verwendet hat.
+Verantwortlicher für die Anwendung ist der Stadtverband der Gartenfreunde Halle/Saale e. V. Für Datenschutzanfragen, Berichtigungs- oder Löschbegehren ist der jeweilige einsetzende Verein oder Verband die erste Anlaufstelle, sofern er die Daten erhoben und verwendet hat.
 
 Anschrift und E-Mail-Adresse des konkreten Anbieters sind vor einer öffentlichen oder geschäftsmäßigen Veröffentlichung in der Anbieterkennzeichnung zu ergänzen. Die Anwendung ist für die interne Nutzung vorgesehen.
 
@@ -59,5 +62,5 @@ Anschrift und E-Mail-Adresse des konkreten Anbieters sind vor einer öffentliche
 
 Sollten einzelne Bestimmungen unwirksam sein oder werden, bleibt die Wirksamkeit der übrigen Bestimmungen unberührt. Es gilt das Recht der Bundesrepublik Deutschland, soweit dem keine zwingenden gesetzlichen Vorschriften entgegenstehen.
 
-Stand: 16.09.2026
+Stand: 16.11.2026
 ''';

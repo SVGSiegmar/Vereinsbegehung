@@ -179,7 +179,7 @@ class _SplashScreenState extends State<SplashScreen>
                             ),
                             const SizedBox(height: 6),
                             const Text(
-                              'Andreas Klemmstein & Stephanie Schelenz',
+                              'Stadtverband der Gartenfreunde Halle/Saale e. V.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 20,
@@ -2257,7 +2257,11 @@ class _BegehungPageState extends State<BegehungPage>
             crossAxisAlignment: pw.CrossAxisAlignment.end,
             children: [
               pw.Text(
-                'Entwicklung & Rechte: Andreas Klemmstein & Stephanie Schelenz ${GartenbegehungApp.appVersion}',
+                'Rechte: Stadtverband der Gartenfreunde Halle/Saale e. V.',
+                style: const pw.TextStyle(fontSize: 8),
+              ),
+              pw.Text(
+                'Entwicklung: Andreas Klemmstein & Stephanie Schelenz ${GartenbegehungApp.appVersion}',
                 style: const pw.TextStyle(fontSize: 8),
               ),
               pw.SizedBox(height: 2),
@@ -2344,7 +2348,7 @@ class _BegehungPageState extends State<BegehungPage>
                       ),
                       pw.SizedBox(height: 4),
                       pw.Text(
-                        'Protokoll zur Gartenbegehung – Einzelgarten',
+                        'Protokoll zur Gartenbegehung - Einzelgarten',
                         style: const pw.TextStyle(fontSize: 12),
                       ),
                     ],
@@ -2511,7 +2515,11 @@ class _BegehungPageState extends State<BegehungPage>
             crossAxisAlignment: pw.CrossAxisAlignment.end,
             children: [
               pw.Text(
-                'Entwicklung & Rechte: Andreas Klemmstein & Stephanie Schelenz ${GartenbegehungApp.appVersion}',
+                'Rechte: Stadtverband der Gartenfreunde Halle/Saale e. V.',
+                style: const pw.TextStyle(fontSize: 8),
+              ),
+              pw.Text(
+                'Entwicklung: Andreas Klemmstein & Stephanie Schelenz ${GartenbegehungApp.appVersion}',
                 style: const pw.TextStyle(fontSize: 8),
               ),
               pw.SizedBox(height: 2),
@@ -2748,14 +2756,39 @@ class _BegehungPageState extends State<BegehungPage>
             ),
           ],
         ),
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: [
-            const Tab(text: 'Gartenbegehung'),
-            if (AppConfig.current.includeClubRating)
-              const Tab(text: 'Punkteprotokoll'),
-            const Tab(text: 'Übersicht'),
-          ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(64),
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: TabBar(
+              controller: _tabController,
+              dividerColor: Colors.transparent,
+              indicatorSize: TabBarIndicatorSize.tab,
+              indicator: BoxDecoration(
+                color: Theme.of(context).colorScheme.primary,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              labelColor: Theme.of(context).colorScheme.onPrimary,
+              unselectedLabelColor: Theme.of(
+                context,
+              ).colorScheme.onSurfaceVariant,
+              labelStyle: const TextStyle(fontWeight: FontWeight.bold),
+              unselectedLabelStyle: const TextStyle(
+                fontWeight: FontWeight.normal,
+              ),
+              tabs: [
+                const Tab(text: 'Gartenbegehung'),
+                if (AppConfig.current.includeClubRating)
+                  const Tab(text: 'Punkteprotokoll'),
+                const Tab(text: 'Übersicht'),
+              ],
+            ),
+          ),
         ),
         actions: [
           IconButton(
