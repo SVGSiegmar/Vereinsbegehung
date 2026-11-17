@@ -41,19 +41,30 @@ class GartenbegehungApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: appTitle,
       theme: ThemeData(
-        // Hell gehalten, damit die App im Freien gut ablesbar ist.
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.green,
-        ).copyWith(
+        // Optik wie die Kleingartenverwaltung: weiß, kühle Hellgrau-Flächen,
+        // dünne Rahmen, flache Karten. Hell, damit die App im Freien gut
+        // ablesbar ist. Akzentfarbe: Grün (Stadtverband); für Blau wie in der
+        // Kleingartenverwaltung genügt es, seedColor zu ändern.
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.green).copyWith(
           surface: Colors.white,
           surfaceContainerLowest: Colors.white,
-          surfaceContainerLow: const Color(0xFFF9F9F7),
-          surfaceContainer: const Color(0xFFF5F5F3),
-          surfaceContainerHigh: const Color(0xFFF1F1EF),
-          surfaceContainerHighest: const Color(0xFFEDEDEB),
+          surfaceContainerLow: const Color(0xFFF7F9FB),
+          surfaceContainer: const Color(0xFFF2F5F8),
+          surfaceContainerHigh: const Color(0xFFEEF2F6),
+          surfaceContainerHighest: const Color(0xFFE9EEF3),
+          outlineVariant: const Color(0xFFE1E6EC),
           surfaceTint: Colors.transparent,
         ),
         scaffoldBackgroundColor: Colors.white,
+        cardTheme: CardThemeData(
+          color: Colors.white,
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: Color(0xFFE1E6EC)),
+          ),
+        ),
         useMaterial3: true,
       ),
       home: const SplashScreen(),
