@@ -44,7 +44,15 @@ class GartenbegehungApp extends StatelessWidget {
         // Hell gehalten, damit die App im Freien gut ablesbar ist.
         colorScheme: ColorScheme.fromSeed(
           seedColor: Colors.green,
-        ).copyWith(surface: Colors.white),
+        ).copyWith(
+          surface: Colors.white,
+          surfaceContainerLowest: Colors.white,
+          surfaceContainerLow: const Color(0xFFF9F9F7),
+          surfaceContainer: const Color(0xFFF5F5F3),
+          surfaceContainerHigh: const Color(0xFFF1F1EF),
+          surfaceContainerHighest: const Color(0xFFEDEDEB),
+          surfaceTint: Colors.transparent,
+        ),
         scaffoldBackgroundColor: Colors.white,
         useMaterial3: true,
       ),
@@ -3212,7 +3220,6 @@ class _BegehungPageState extends State<BegehungPage>
                         ),
                       ),
                       const SizedBox(height: 12),
-                      _buildCustomFieldsSection(),
                       LayoutBuilder(
                         builder: (context, constraints) {
                           final columns = constraints.maxWidth >= 1100
@@ -3511,6 +3518,13 @@ class _BegehungPageState extends State<BegehungPage>
                           _buildRecheckSection(selectedReview),
                         ],
                         const SizedBox(height: 16),
+                        Text(
+                          'Zusätzliche Felder (gelten für den ganzen Verein)',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: 8),
+                        _buildCustomFieldsSection(),
+                        const SizedBox(height: 8),
                         TextField(
                           controller: selectedReview.remarkController,
                           maxLines: 4,
