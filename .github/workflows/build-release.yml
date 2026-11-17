@@ -18,6 +18,12 @@ jobs:
       - name: Repository auschecken
         uses: actions/checkout@v4
 
+      - name: Java 17 installieren (Gradle 8.14 vertraegt kein Java 25)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Flutter installieren
         uses: subosito/flutter-action@v2
         with:
