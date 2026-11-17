@@ -41,7 +41,11 @@ class GartenbegehungApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: appTitle,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.green),
+        // Hell gehalten, damit die App im Freien gut ablesbar ist.
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.green,
+        ).copyWith(surface: Colors.white),
+        scaffoldBackgroundColor: Colors.white,
         useMaterial3: true,
       ),
       home: const SplashScreen(),
@@ -332,6 +336,10 @@ class _BegehungPageState extends State<BegehungPage>
   final TextEditingController _teilnehmerController = TextEditingController();
   final TextEditingController _gesamtGaertenController =
       TextEditingController();
+  // Zuschaltbare, frei beschreibbare Felder (Grunddaten des Vereins).
+  final List<CustomField> _customFields = [];
+  static String get _customFieldDefaultsKey =>
+      '${GartenbegehungApp.storageKey}_vereinsfelder';
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _gardenInputController = TextEditingController();
 
@@ -452,6 +460,10 @@ class _BegehungPageState extends State<BegehungPage>
     'Laubenanbau neu',
     'Solaranlage vorhanden',
     'Invasive Pflanzen vorhanden',
+    'flächig mit Wurzelunkräutern verkrautete Gemüsebeete',
+    'verkrautete Flächen vor der Parzelle',
+    'keine Bewirtschaftung von Gemüsebeeten',
+    'blühende und aussamende Wildvegetation (z.B. Baumsämlinge, Wildpflanzen, Unkräuter,….)',
   ];
 
   @override
@@ -478,6 +490,9 @@ class _BegehungPageState extends State<BegehungPage>
     _gardenInputController.dispose();
     for (final review in _reviews.values) {
       review.remarkController.dispose();
+    }
+    for (final field in _customFields) {
+      field.dispose();
     }
     super.dispose();
   }
@@ -646,6 +661,7 @@ class _BegehungPageState extends State<BegehungPage>
     final raw = prefs.getString(GartenbegehungApp.storageKey);
 
     if (raw == null || raw.isEmpty) {
+      await _applyDefaultCustomFields(prefs);
       _isLoadingData = false;
       if (mounted) setState(() {});
       return;
@@ -654,6 +670,9 @@ class _BegehungPageState extends State<BegehungPage>
     try {
       final data = jsonDecode(raw) as Map<String, dynamic>;
       _applyBackupData(data, clearFirst: true);
+      if (!data.containsKey('customFields')) {
+        await _applyDefaultCustomFields(prefs);
+      }
     } catch (e) {
       await prefs.remove(GartenbegehungApp.storageKey);
       if (mounted) {
@@ -665,6 +684,39 @@ class _BegehungPageState extends State<BegehungPage>
     } finally {
       _isLoadingData = false;
     }
+  }
+
+  // Standardfelder des Vereins: werden getrennt von den Begehungsdaten
+  // gespeichert und überstehen deshalb "Alles zurücksetzen".
+  Future<void> _applyDefaultCustomFields(SharedPreferences prefs) async {
+    for (final field in _customFields) {
+      field.dispose();
+    }
+    _customFields.clear();
+    final raw = prefs.getString(_customFieldDefaultsKey);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      for (final entry in list) {
+        final map = entry as Map<String, dynamic>;
+        _customFields.add(
+          CustomField(
+            id: (map['id'] ?? '').toString(),
+            label: (map['label'] ?? '').toString(),
+            isDefault: true,
+          )..attach(_saveData, _saveCustomFieldDefaults),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveCustomFieldDefaults() async {
+    final prefs = await SharedPreferences.getInstance();
+    final defaults = _customFields
+        .where((f) => f.isDefault && f.labelController.text.trim().isNotEmpty)
+        .map((f) => {'id': f.id, 'label': f.labelController.text.trim()})
+        .toList();
+    await prefs.setString(_customFieldDefaultsKey, jsonEncode(defaults));
   }
 
   Future<void> _saveData() async {
@@ -684,6 +736,7 @@ class _BegehungPageState extends State<BegehungPage>
       'verein': _vereinController.text,
       'teilnehmer': _teilnehmerController.text,
       'gesamtGaerten': _totalGardensCount,
+      'customFields': _customFields.map((f) => f.toJson()).toList(),
       'selectedGarden': _selectedGarden,
       'vereinSignatureName': _vereinSignatureName,
       'vereinSignatureDate': _vereinSignatureDate?.toIso8601String(),
@@ -728,6 +781,16 @@ class _BegehungPageState extends State<BegehungPage>
         review.remarkController.dispose();
       }
       _reviews.clear();
+      for (final field in _customFields) {
+        field.dispose();
+      }
+      _customFields.clear();
+    }
+
+    for (final entry in (data['customFields'] as List<dynamic>? ?? [])) {
+      final field = CustomField.fromJson(entry as Map<String, dynamic>);
+      field.attach(_saveData, _saveCustomFieldDefaults);
+      _customFields.add(field);
     }
 
     _vereinController.text = (data['verein'] as String?) ?? '';
@@ -1075,6 +1138,9 @@ class _BegehungPageState extends State<BegehungPage>
 
       _applyBackupData(backupMap, clearFirst: true);
       await _saveData();
+      if (backupMap.containsKey('customFields')) {
+        await _saveCustomFieldDefaults();
+      }
       _showMessage('Backup erfolgreich eingelesen.');
     } catch (e) {
       _showMessage('Fehler beim Einlesen des Backups: $e');
@@ -1566,6 +1632,7 @@ class _BegehungPageState extends State<BegehungPage>
     _vereinController.clear();
     _teilnehmerController.clear();
     _gesamtGaertenController.clear();
+    await _applyDefaultCustomFields(prefs);
     _searchController.clear();
     _gardenInputController.clear();
     _datum = DateTime.now();
@@ -2023,6 +2090,8 @@ class _BegehungPageState extends State<BegehungPage>
                           ? '-'
                           : _teilnehmerController.text.trim(),
                     ),
+                    for (final field in _customFields)
+                      if (field.hasContent) _pdfRow(field.label, field.value),
                     _pdfRow('Anzahl bewerteter Gärten', '${reviews.length}'),
                     _pdfRow('Gesamtzahl der Gärten', '$_totalGardensCount'),
                     _pdfRow(
@@ -2411,6 +2480,8 @@ class _BegehungPageState extends State<BegehungPage>
                           ? '-'
                           : _teilnehmerController.text.trim(),
                     ),
+                    for (final field in _customFields)
+                      if (field.hasContent) _pdfRow(field.label, field.value),
                     _pdfRow('Garten', review.number),
                     _pdfRow('Status', review.statusLabel),
                   ],
@@ -2898,6 +2969,104 @@ class _BegehungPageState extends State<BegehungPage>
     );
   }
 
+  void _addCustomField() {
+    final field = CustomField(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+    );
+    field.attach(_saveData, _saveCustomFieldDefaults);
+    setState(() => _customFields.add(field));
+    _saveData();
+  }
+
+  void _removeCustomField(CustomField field) {
+    final wasDefault = field.isDefault;
+    setState(() => _customFields.remove(field));
+    WidgetsBinding.instance.addPostFrameCallback((_) => field.dispose());
+    _saveData();
+    if (wasDefault) _saveCustomFieldDefaults();
+  }
+
+  Widget _buildCustomFieldsSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final field in _customFields)
+          Padding(
+            key: ValueKey(field.id),
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(12, 12, 4, 4),
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: field.labelController,
+                          onChanged: (_) => setState(() {}),
+                          decoration: const InputDecoration(
+                            labelText: 'Bezeichnung des Feldes',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Feld entfernen',
+                        icon: const Icon(Icons.remove_circle_outline),
+                        onPressed: () => _removeCustomField(field),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: TextField(
+                      controller: field.valueController,
+                      minLines: 1,
+                      maxLines: 4,
+                      decoration: InputDecoration(
+                        labelText: field.label.isEmpty
+                            ? 'Inhalt'
+                            : field.label,
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  CheckboxListTile(
+                    dense: true,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: EdgeInsets.zero,
+                    value: field.isDefault,
+                    title: const Text('Als Standard für diesen Verein merken'),
+                    onChanged: (value) {
+                      setState(() => field.isDefault = value ?? false);
+                      _saveData();
+                      _saveCustomFieldDefaults();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: _addCustomField,
+            icon: const Icon(Icons.add),
+            label: const Text('Feld hinzufügen'),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildRecheckSection(GardenReview review) {
     final activeDefects = review.defects.entries
         .where((entry) => entry.value)
@@ -3043,6 +3212,7 @@ class _BegehungPageState extends State<BegehungPage>
                         ),
                       ),
                       const SizedBox(height: 12),
+                      _buildCustomFieldsSection(),
                       LayoutBuilder(
                         builder: (context, constraints) {
                           final columns = constraints.maxWidth >= 1100
@@ -3698,6 +3868,14 @@ class _BegehungPageState extends State<BegehungPage>
             ),
           ),
         ),
+        for (final field in _customFields)
+          if (field.hasContent)
+            Card(
+              child: ListTile(
+                title: Text(field.label),
+                subtitle: Text(field.value),
+              ),
+            ),
         if (AppConfig.current.includeClubRating)
           Card(
             child: ListTile(
@@ -3965,6 +4143,59 @@ class SignaturePainter extends CustomPainter {
   bool shouldRepaint(SignaturePainter oldDelegate) => true;
 }
 
+/// Frei beschreibbares, zuschaltbares Feld der Grunddaten.
+/// [isDefault] = bei neuer Begehung (z. B. nach "Alles zurücksetzen")
+/// wieder vorhanden (nur die Bezeichnung, der Inhalt wird neu eingetragen).
+class CustomField {
+  CustomField({
+    required this.id,
+    String label = '',
+    String value = '',
+    this.isDefault = false,
+  }) : labelController = TextEditingController(text: label),
+       valueController = TextEditingController(text: value);
+
+  factory CustomField.fromJson(Map<String, dynamic> json) {
+    return CustomField(
+      id: (json['id'] ?? DateTime.now().microsecondsSinceEpoch).toString(),
+      label: (json['label'] ?? '').toString(),
+      value: (json['value'] ?? '').toString(),
+      isDefault: json['isDefault'] == true,
+    );
+  }
+
+  final String id;
+  final TextEditingController labelController;
+  final TextEditingController valueController;
+  bool isDefault;
+
+  String get label => labelController.text.trim();
+  String get value => valueController.text.trim();
+  bool get hasContent => label.isNotEmpty && value.isNotEmpty;
+
+  /// Speichert bei jeder Eingabe; bei Änderung der Bezeichnung eines
+  /// Standardfeldes wird auch der Standard aktualisiert.
+  void attach(VoidCallback onChanged, VoidCallback onDefaultChanged) {
+    labelController.addListener(() {
+      onChanged();
+      if (isDefault) onDefaultChanged();
+    });
+    valueController.addListener(onChanged);
+  }
+
+  void dispose() {
+    labelController.dispose();
+    valueController.dispose();
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'label': labelController.text,
+    'value': valueController.text,
+    'isDefault': isDefault,
+  };
+}
+
 class GardenReview {
   GardenReview({required this.number})
     : defects = {
@@ -3990,6 +4221,10 @@ class GardenReview {
           'Laubenanbau neu',
           'Solaranlage vorhanden',
           'Invasive Pflanzen vorhanden',
+          'flächig mit Wurzelunkräutern verkrautete Gemüsebeete',
+          'verkrautete Flächen vor der Parzelle',
+          'keine Bewirtschaftung von Gemüsebeeten',
+          'blühende und aussamende Wildvegetation (z.B. Baumsämlinge, Wildpflanzen, Unkräuter,….)',
         ])
           key: false,
       };
