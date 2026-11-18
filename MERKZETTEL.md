@@ -11,7 +11,9 @@ Dieses Dokument ergänzt die Analyse um alles, was nach dem 16.11.2026 abend daz
 ## Ergänzung 18.11.2026 (Projekt „Datensynchronisierung von 4 Apps“)
 
 - **Commit f1aa958:** Garten-Auswahl hebt geprüfte Gärten hervor (fertig = hellgrün mit Häkchen, in Bearbeitung = hellorange, ausgewählt = dunkelgrün; kein Auswahl-Häkchen mehr). Version wird per `package_info_plus` aus der `pubspec.yaml` gelesen (Startbild, Rechtstext, PDF-Fußzeile) – bei Updates nur noch `version:` ändern. Auf dem Mac gebaut und gesehen.
-- **Noch nicht committet: Datenordner-Anbindung 4.2.0** (`lib/kgv_anbindung.dart`, Teile von `lib/main.dart`, `MainFlutterWindow.swift` mit Ordner-Lesezeichen, Entitlements, `pubspec`, `pubspec_overrides.yaml`). Getestet am 18.11.2026: 6 Begehungsprotokolle unter `dokumente/Begehung/Parzelle …` im Testdatenordner abgelegt. Hinweis: Abgelegt wird jeder Garten mit Inhalt, auch „in Bearbeitung“ (so gewollt).
+- **Datenordner-Anbindung 4.2.0 (committet 18.11.2026):** Karte „Kleingartenverwaltung“ oben im Begehungs-Reiter – Datenordner wählen (Mac: Freigabe dauerhaft über Ordner-Lesezeichen), „Verein und Gärten laden“ (Vereinsname, Gesamtzahl, alle Gartennummern; Erfasstes bleibt), „PDFs im Datenordner ablegen“ (`dokumente/Begehung/Parzelle <Nr>/Begehung_<Nr>_<JJJJ-MM-TT>.pdf`, gleicher Tag ersetzt). Die Gartenbegehung liest `app_daten.json` nur und schreibt dort nie – keine Schreibsperre nötig. Getestet: 6 Protokolle im Testdatenordner abgelegt. Abgelegt wird jeder Garten mit Inhalt, auch „in Bearbeitung“ (so gewollt).
+- `package_info_plus` steht jetzt unter `dependencies` (im Commit f1aa958 versehentlich unter `dev_dependencies` – dort fehlt es in Release-Builds).
+- Offen: Datenordner auf iPad/Android/Windows testen (Ordnerauswahl dort eingeschränkt).
 - `pubspec.yaml` steht auf `4.2.0+44`.
 - Der Vereinsfelder-Fehler (Merkzettel unten) ist weiterhin offen.
 

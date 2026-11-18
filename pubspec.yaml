@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 4.1.0+43
+version: 4.2.0+44
 
 environment:
   sdk: ^3.11.3
@@ -39,16 +39,22 @@ dependencies:
   archive: ^3.6.1
   share_plus: ^13.3.0
   printing: ^5.14.3
+  # Gemeinsamer Datenordner mit Kleingartenverwaltung und Gartenvergabe.
+  # Lokal wird über pubspec_overrides.yaml der Ordner ../../Pakete/svg_datenordner benutzt.
+  svg_datenordner:
+    git:
+      url: https://github.com/SVGSiegmar/svg_datenordner.git
+      ref: v0.1.0
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
+  package_info_plus: ^10.2.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_launcher_icons: ^0.13.1
 
-  package_info_plus: ^10.2.2
 
 
 

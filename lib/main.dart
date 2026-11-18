@@ -17,8 +17,10 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:svg_datenordner/svg_datenordner.dart';
 
 import 'app_config.dart';
+import 'kgv_anbindung.dart';
 import 'legal_text.dart';
 import 'photo_support.dart';
 import 'app_version.dart' as ver;
@@ -365,6 +367,11 @@ class _BegehungPageState extends State<BegehungPage>
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _gardenInputController = TextEditingController();
 
+  // 4.2.0: gemeinsamer Datenordner der Kleingartenverwaltung (pro Gerät)
+  final KgvAnbindung _kgv = KgvAnbindung(app: 'Gartenbegehung');
+  String _kgvStatus = '';
+  bool _kgvBusy = false;
+
   DateTime _datum = DateTime.now();
   String _selectedGarden = '';
   Uint8List? _vereinSignatureBytes;
@@ -500,6 +507,7 @@ class _BegehungPageState extends State<BegehungPage>
     _teilnehmerController.addListener(_saveData);
     _gesamtGaertenController.addListener(_saveData);
     _loadSavedData();
+    _kgv.laden().then((_) => _kgvStatusAktualisieren());
   }
 
   @override
@@ -2679,6 +2687,205 @@ class _BegehungPageState extends State<BegehungPage>
     return pdf;
   }
 
+  // ------------------------------------------------- Kleingartenverwaltung
+  // 4.2.0: Gartennummern und Verein aus dem gemeinsamen Datenordner laden,
+  // Begehungsprotokolle dort bei der Parzelle ablegen.
+
+  Future<void> _kgvStatusAktualisieren() async {
+    final text = await _kgv.status();
+    if (mounted) setState(() => _kgvStatus = text);
+  }
+
+  Future<void> _datenordnerWaehlen() async {
+    final path = await FilePicker.getDirectoryPath(
+      dialogTitle: 'Datenordner der Kleingartenverwaltung wählen',
+    );
+    if (path == null || !mounted) return;
+    setState(() => _kgvBusy = true);
+    await _kgv.setzen(path);
+    await _kgvStatusAktualisieren();
+    if (mounted) setState(() => _kgvBusy = false);
+  }
+
+  Future<void> _datenordnerTrennen() async {
+    setState(() => _kgvBusy = true);
+    await _kgv.setzen(null);
+    await _kgvStatusAktualisieren();
+    if (mounted) setState(() => _kgvBusy = false);
+  }
+
+  /// Übernimmt Vereinsname, Gesamtzahl und alle Gartennummern. Vorhandene
+  /// Gärten mit ihren Mängeln, Fotos und Bemerkungen bleiben unverändert.
+  Future<void> _ausKgvLaden() async {
+    KgvDaten? gelesen;
+    try {
+      gelesen = await _kgv.lesen();
+    } catch (e) {
+      _showMessage('Datenordner nicht lesbar: $e');
+      return;
+    }
+    if (gelesen == null) {
+      _showMessage(
+        'Im Datenordner liegen noch keine Daten der Kleingartenverwaltung.',
+      );
+      return;
+    }
+    final kgv = gelesen;
+    final nummern = kgv.parzellennummern();
+    final gesamt = kgv.stammdaten['gesamtanzahlGaerten'];
+    final anzahl = (gesamt is num && gesamt > 0 ? gesamt.toInt() : nummern.length)
+        .clamp(0, 700);
+    final vorher = _reviews.length;
+    setState(() {
+      if (kgv.vereinsname.isNotEmpty) _vereinController.text = kgv.vereinsname;
+      _gesamtGaertenController.text = anzahl == 0 ? '' : '$anzahl';
+      for (final nummer in nummern) {
+        _ensureReview(nummer);
+      }
+    });
+    await _saveData();
+    final neu = _reviews.length - vorher;
+    _showMessage(
+      'Verein übernommen, $neu Gärten neu in die Liste aufgenommen '
+      '(insgesamt ${_reviews.length}).',
+    );
+  }
+
+  /// Legt für jeden erfassten Garten das Protokoll im Datenordner ab:
+  /// dokumente/Begehung/Parzelle <Nr>/Begehung_<Nr>_<JJJJ-MM-TT>.pdf
+  /// Ohne Datumsordner – die Kleingartenverwaltung zeigt nur Dateien direkt
+  /// im Parzellenordner. Eine erneute Ablage am selben Begehungstag ersetzt
+  /// die Datei (neuere Fassung desselben Protokolls).
+  Future<void> _pdfsImDatenordnerAblegen() async {
+    final ordner = _kgv.ordner;
+    if (ordner == null) return;
+    final reviews =
+        _reviews.values.where((review) => review.hasContent).toList()
+          ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
+    if (reviews.isEmpty) {
+      _showMessage('Es sind noch keine Gärten mit Daten erfasst.');
+      return;
+    }
+    setState(() => _kgvBusy = true);
+    try {
+      if (!await ordner.erreichbar()) {
+        _showMessage('Datenordner nicht erreichbar: ${ordner.wurzel}');
+        return;
+      }
+      KgvDaten? kgv;
+      try {
+        kgv = await _kgv.lesen();
+      } catch (_) {
+        // ohne Daten der Verwaltung: Gartennummer wie in der Begehung
+      }
+      final dateText = DateFormat('dd.MM.yyyy').format(_datum);
+      final dateiDatum = DateFormat('yyyy-MM-dd').format(_datum);
+      final logoImage = await _loadPdfLogoImage();
+      var anzahl = 0;
+      for (final review in reviews) {
+        // Schreibweise der Kleingartenverwaltung übernehmen (z. B. „12a“),
+        // damit der Ordner „Parzelle 12a“ exakt passt.
+        final parzelle =
+            (kgv?.parzelle(review.number)?['parzelle'] ?? review.number)
+                .toString();
+        final pdf = _buildGardenPdfDocument(
+          review,
+          logoImage: logoImage,
+          dateText: dateText,
+        );
+        final bytes = await pdf.save();
+        final zielOrdner = ordner.dokumentOrdner('Begehung', parzelle);
+        await zielOrdner.create(recursive: true);
+        final name = Datenordner.dateinameSicher(
+          'Begehung_${parzelle}_$dateiDatum.pdf',
+        );
+        await File(
+          '${zielOrdner.path}${Platform.pathSeparator}$name',
+        ).writeAsBytes(bytes, flush: true);
+        anzahl++;
+      }
+      _showMessage(
+        '$anzahl Begehungsprotokolle abgelegt (dokumente › Begehung › Parzelle …).',
+      );
+    } catch (e) {
+      _showMessage('Ablage im Datenordner fehlgeschlagen: $e');
+    } finally {
+      if (mounted) setState(() => _kgvBusy = false);
+    }
+  }
+
+  Widget _buildKgvKarte() {
+    final verbunden = _kgv.aktiv;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.sync_alt),
+                SizedBox(width: 8),
+                Text(
+                  'Kleingartenverwaltung',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              verbunden
+                  ? _kgv.pfad
+                  : 'Kein Datenordner verbunden. Die Begehung funktioniert auch ohne.',
+              style: const TextStyle(fontSize: 12),
+            ),
+            if (verbunden && _kgvStatus.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                _kgvStatus,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _kgvBusy ? null : _datenordnerWaehlen,
+                  icon: const Icon(Icons.folder_shared_outlined),
+                  label: Text(
+                    verbunden ? 'Anderen Datenordner' : 'Datenordner wählen',
+                  ),
+                ),
+                if (verbunden) ...[
+                  FilledButton.tonalIcon(
+                    onPressed: _kgvBusy ? null : _ausKgvLaden,
+                    icon: const Icon(Icons.download_outlined),
+                    label: const Text('Verein und Gärten laden'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: _kgvBusy ? null : _pdfsImDatenordnerAblegen,
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    label: const Text('PDFs im Datenordner ablegen'),
+                  ),
+                  TextButton.icon(
+                    onPressed: _kgvBusy ? null : _datenordnerTrennen,
+                    icon: const Icon(Icons.link_off_outlined),
+                    label: const Text('Trennen'),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _createGardenPdf(GardenReview review) async {
     final dateText = DateFormat('dd.MM.yyyy').format(_datum);
     final logoImage = await _loadPdfLogoImage();
@@ -3164,6 +3371,8 @@ class _BegehungPageState extends State<BegehungPage>
           child: ListView(
             padding: const EdgeInsets.all(12),
             children: [
+              _buildKgvKarte(),
+              const SizedBox(height: 12),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(12),

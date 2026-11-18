@@ -51,3 +51,6 @@ app.*.map.json
 # Xcode-Build-Ausgaben (macOS/iOS), nicht einchecken
 macos/build/
 ios/build/
+
+# Nur auf diesem Rechner: lokales Paket statt GitHub
+pubspec_overrides.yaml
