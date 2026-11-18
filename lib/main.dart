@@ -21,9 +21,11 @@ import 'package:share_plus/share_plus.dart';
 import 'app_config.dart';
 import 'legal_text.dart';
 import 'photo_support.dart';
+import 'app_version.dart' as ver;
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await ver.loadAppVersion();
   runApp(const GartenbegehungApp());
 }
 
@@ -31,7 +33,8 @@ class GartenbegehungApp extends StatelessWidget {
   const GartenbegehungApp({super.key});
 
   static String get appTitle => AppConfig.current.appTitle;
-  static const String appVersion = 'v 4.1.0';
+  // Version kommt automatisch aus pubspec.yaml (siehe app_version.dart).
+  static String get appVersion => ver.appVersion;
   static String get storageKey => AppConfig.current.storageKey;
   static String get organizationName => AppConfig.current.organizationName;
 
@@ -3359,12 +3362,66 @@ class _BegehungPageState extends State<BegehungPage>
                           runSpacing: 8,
                           children: _filteredGardenNumbers.map((number) {
                             final review = _reviews[number];
+                            final status = review?.status;
+                            final isSelected = _selectedGarden == number;
+                            final isFinished =
+                                status == GardenStatus.finished;
+                            final isInProgress =
+                                status == GardenStatus.inProgress;
+                            final scheme = Theme.of(context).colorScheme;
+
+                            // Farben je Zustand:
+                            // fertig = hellgrün, in Bearbeitung = hellorange,
+                            // aktuell ausgewählt = kräftig dunkelgrün.
+                            Color? background;
+                            Color borderColor = scheme.outlineVariant;
+                            Color textColor = scheme.onSurface;
+                            if (isFinished) {
+                              background = Colors.green.shade100;
+                              borderColor = Colors.green.shade600;
+                              textColor = Colors.green.shade900;
+                            } else if (isInProgress) {
+                              background = Colors.orange.shade100;
+                              borderColor = Colors.orange.shade600;
+                              textColor = Colors.orange.shade900;
+                            }
+                            if (isSelected) {
+                              textColor = scheme.onPrimary;
+                              borderColor = scheme.primary;
+                            }
+
                             return ChoiceChip(
+                              showCheckmark: false,
+                              backgroundColor: background,
+                              selectedColor: scheme.primary,
+                              side: BorderSide(
+                                color: borderColor,
+                                width: isSelected
+                                    ? 2.5
+                                    : (isFinished || isInProgress ? 1.5 : 1),
+                              ),
                               label: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(number),
-                                  if (review != null) ...[
+                                  Text(
+                                    number,
+                                    style: TextStyle(
+                                      color: textColor,
+                                      fontWeight: isSelected || isFinished
+                                          ? FontWeight.bold
+                                          : FontWeight.normal,
+                                    ),
+                                  ),
+                                  if (isFinished) ...[
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      Icons.check_circle,
+                                      size: 16,
+                                      color: isSelected
+                                          ? scheme.onPrimary
+                                          : Colors.green.shade700,
+                                    ),
+                                  ] else if (review != null) ...[
                                     const SizedBox(width: 6),
                                     Container(
                                       width: 10,

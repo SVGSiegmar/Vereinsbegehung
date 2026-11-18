@@ -1,10 +1,11 @@
 import 'app_config.dart';
+import 'app_version.dart';
 
 String legalTextFor(AppBrand brand) => '''
 AGB, IMPRESSUM, DATENSCHUTZ UND NUTZUNGSHINWEISE
 
 ${brand.appTitle}
-Version 4.1.0
+Version ${appVersion.replaceFirst('v ', '')}
 
 1. Anbieter und Rechte
 
