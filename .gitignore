@@ -54,3 +54,7 @@ ios/build/
 
 # Nur auf diesem Rechner: lokales Paket statt GitHub
 pubspec_overrides.yaml
+
+# Sicherungskopien
+*.bak
+lauf.log

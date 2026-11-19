@@ -84,50 +84,14 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _rotation;
-  late Animation<double> _opacity;
-
-  bool _showContent = false;
-  bool _accepted = false;
-
-  @override
-  void initState() {
-    super.initState();
-
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    );
-
-    _rotation = Tween<double>(
-      begin: -1.0,
-      end: 0.0,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
-
-    _opacity = Tween<double>(begin: 0, end: 1).animate(_controller);
-
-    _startAnimation();
-  }
-
-  Future<void> _startAnimation() async {
-    _controller.forward();
-    await Future.delayed(const Duration(seconds: 3));
-    if (!mounted) return;
-    setState(() {
-      _showContent = true;
-    });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+/// Startseite ohne Animation, im Design der App (weiß, flache Karten,
+/// grüner Akzent). Der Haken „Hinweis gelesen“ startet die App direkt.
+class _SplashScreenState extends State<SplashScreen> {
+  bool _gestartet = false;
 
   void _startApp() {
+    if (_gestartet) return;
+    setState(() => _gestartet = true);
     Navigator.of(
       context,
     ).pushReplacement(MaterialPageRoute(builder: (_) => const BegehungPage()));
@@ -135,170 +99,116 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    const gruen = Color(0xFF2E7D32);
+    const rahmen = Color(0xFFE1E6EC);
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Color(0xFF2E7D32), Color(0xFF66BB6A)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        ),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: AnimatedBuilder(
-                animation: _controller,
-                builder: (context, child) {
-                  return Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Opacity(
-                        opacity: _opacity.value,
-                        child: Transform.rotate(
-                          angle: _rotation.value,
-                          child: Container(
-                            width: 190,
-                            height: 190,
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            padding: const EdgeInsets.all(12),
-                            child: ClipOval(
-                              child: Image.asset(
-                                AppConfig.current.logoAsset,
-                                fit: BoxFit.contain,
-                                errorBuilder: (_, __, ___) => const Icon(
-                                  Icons.eco,
-                                  size: 90,
-                                  color: Colors.green,
-                                ),
-                              ),
-                            ),
+      backgroundColor: const Color(0xFFF7F9FB),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 170,
+                    height: 170,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: rahmen),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    padding: const EdgeInsets.all(12),
+                    child: ClipOval(
+                      child: Image.asset(
+                        AppConfig.current.logoAsset,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) =>
+                            const Icon(Icons.eco, size: 90, color: gruen),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 26),
+                  const Text(
+                    'Gartenbegehung',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                      color: gruen,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'by',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 16, color: Colors.black54),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Stadtverband der Gartenfreunde Halle/Saale e. V.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w500,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    GartenbegehungApp.appVersion,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 14, color: Colors.black54),
+                  ),
+                  const SizedBox(height: 24),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Column(
+                        children: [
+                          const Text(
+                            'Diese App dient der Erfassung und Dokumentation von Gartenbegehungen.\n'
+                            'Die Nutzung erfolgt für Vereins- und Prüfzwecke.\n'
+                            'Bitte prüfen Sie alle Eingaben sorgfältig und sichern Sie wichtige Daten regelmäßig per Backup.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 15, height: 1.4),
                           ),
-                        ),
+                          const SizedBox(height: 12),
+                          const Divider(height: 1, color: rahmen),
+                          // Der Haken ist zugleich der Start der App.
+                          CheckboxListTile(
+                            value: _gestartet,
+                            onChanged: (wert) {
+                              if (wert ?? false) _startApp();
+                            },
+                            title: const Text(
+                              'Ich habe den Hinweis gelesen – App starten',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            activeColor: gruen,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 30),
-                      AnimatedOpacity(
-                        duration: const Duration(milliseconds: 800),
-                        opacity: _showContent ? 1 : 0,
-                        child: Column(
-                          children: [
-                            const Text(
-                              'Gartenbegehung',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 26,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'by',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 18,
-                                color: Colors.white70,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'Stadtverband der Gartenfreunde Halle/Saale e. V.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              GartenbegehungApp.appVersion,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                color: Colors.white70,
-                              ),
-                            ),
-                            const SizedBox(height: 24),
-                            Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.15),
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: const Text(
-                                'Diese App dient der Erfassung und Dokumentation von Gartenbegehungen.\n'
-                                'Die Nutzung erfolgt für Vereins- und Prüfzwecke.\n'
-                                'Bitte prüfen Sie alle Eingaben sorgfältig und sichern Sie wichtige Daten regelmäßig per Backup.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  color: Colors.white,
-                                  height: 1.4,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-                            CheckboxListTile(
-                              value: _accepted,
-                              onChanged: (value) {
-                                setState(() {
-                                  _accepted = value ?? false;
-                                });
-                              },
-                              title: const Text(
-                                'Ich habe den Hinweis gelesen',
-                                style: TextStyle(color: Colors.white),
-                              ),
-                              checkColor: Colors.green,
-                              activeColor: Colors.white,
-                              controlAffinity: ListTileControlAffinity.leading,
-                              contentPadding: EdgeInsets.zero,
-                            ),
-                            TextButton.icon(
-                              onPressed: () => showDialog<void>(
-                                context: context,
-                                builder: (_) => const LegalInfoDialog(),
-                              ),
-                              icon: const Icon(
-                                Icons.policy_outlined,
-                                color: Colors.white,
-                              ),
-                              label: const Text(
-                                'AGB & rechtliche Hinweise anzeigen',
-                                style: TextStyle(color: Colors.white),
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            SizedBox(
-                              width: double.infinity,
-                              child: ElevatedButton(
-                                onPressed: _accepted ? _startApp : null,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.white,
-                                  foregroundColor: const Color(0xFF2E7D32),
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 16,
-                                  ),
-                                  textStyle: const TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                child: const Text('App starten'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  );
-                },
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => const LegalInfoDialog(),
+                    ),
+                    icon: const Icon(Icons.policy_outlined, color: gruen),
+                    label: const Text(
+                      'AGB & rechtliche Hinweise anzeigen',
+                      style: TextStyle(color: gruen),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

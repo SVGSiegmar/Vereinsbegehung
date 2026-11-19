@@ -77,3 +77,16 @@ Name: "{commondesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Working
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{#MyAppName} starten"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// Nach der Deinstallation: Hinweis, dass die Vereinsdaten erhalten bleiben.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if (CurUninstallStep = usPostUninstall) and (not UninstallSilent) then
+    MsgBox('Das Programm wurde entfernt. Ihre Vereinsdaten wurden NICHT gelöscht.' + #13#10 + #13#10 +
+      'Gemeinsamer Datenordner (NAS, FRITZ!Box, Cloud-Ordner): bleibt unverändert.' + #13#10 + #13#10 +
+      'Einstellungen und lokal gespeicherte Daten dieses Programms liegen unter' + #13#10 +
+      ExpandConstant('{userappdata}') + ' im Ordner des Programms bzw. des Stadtverbands.' + #13#10 +
+      'Den Ort des Datenordners zeigt das Programm in seinen Einstellungen.' + #13#10 + #13#10 +
+      'Diese Ordner können Sie bei Bedarf von Hand löschen.', mbInformation, MB_OK);
+end;
