@@ -272,6 +272,9 @@ class _BegehungPageState extends State<BegehungPage>
       TextEditingController();
   // Zuschaltbare, frei beschreibbare Felder (Grunddaten des Vereins).
   final List<CustomField> _customFields = [];
+  final TextEditingController _newFieldController = TextEditingController();
+  bool _newFieldIsDefault = false;
+  bool _showNewFieldEditor = false;
   static String get _customFieldDefaultsKey =>
       '${GartenbegehungApp.storageKey}_vereinsfelder';
   final TextEditingController _searchController = TextEditingController();
@@ -431,9 +434,7 @@ class _BegehungPageState extends State<BegehungPage>
     for (final review in _reviews.values) {
       review.remarkController.dispose();
     }
-    for (final field in _customFields) {
-      field.dispose();
-    }
+    _newFieldController.dispose();
     super.dispose();
   }
 
@@ -496,8 +497,13 @@ class _BegehungPageState extends State<BegehungPage>
       ? 0
       : (_gardensWithoutDefects / _totalGardensCount) * 100;
 
+  List<String> get _allDefectLabels => [
+    ..._defectFields,
+    ..._customFields.map((f) => f.label),
+  ];
+
   Map<String, int> get _defectStats {
-    final stats = {for (final key in _defectFields) key: 0};
+    final stats = {for (final key in _allDefectLabels) key: 0};
     for (final review in _reviews.values) {
       review.defects.forEach((key, value) {
         if (value && stats.containsKey(key)) {
@@ -629,9 +635,6 @@ class _BegehungPageState extends State<BegehungPage>
   // Standardfelder des Vereins: werden getrennt von den Begehungsdaten
   // gespeichert und überstehen deshalb "Alles zurücksetzen".
   Future<void> _applyDefaultCustomFields(SharedPreferences prefs) async {
-    for (final field in _customFields) {
-      field.dispose();
-    }
     _customFields.clear();
     final raw = prefs.getString(_customFieldDefaultsKey);
     if (raw == null || raw.isEmpty) return;
@@ -639,12 +642,14 @@ class _BegehungPageState extends State<BegehungPage>
       final list = jsonDecode(raw) as List<dynamic>;
       for (final entry in list) {
         final map = entry as Map<String, dynamic>;
+        final label = (map['label'] ?? '').toString().trim();
+        if (label.isEmpty) continue;
         _customFields.add(
           CustomField(
-            id: (map['id'] ?? '').toString(),
-            label: (map['label'] ?? '').toString(),
+            id: (map['id'] ?? label).toString(),
+            label: label,
             isDefault: true,
-          )..attach(_saveData, _saveCustomFieldDefaults),
+          ),
         );
       }
     } catch (_) {}
@@ -653,8 +658,8 @@ class _BegehungPageState extends State<BegehungPage>
   Future<void> _saveCustomFieldDefaults() async {
     final prefs = await SharedPreferences.getInstance();
     final defaults = _customFields
-        .where((f) => f.isDefault && f.labelController.text.trim().isNotEmpty)
-        .map((f) => {'id': f.id, 'label': f.labelController.text.trim()})
+        .where((f) => f.isDefault && f.label.isNotEmpty)
+        .map((f) => {'id': f.id, 'label': f.label})
         .toList();
     await prefs.setString(_customFieldDefaultsKey, jsonEncode(defaults));
   }
@@ -721,15 +726,13 @@ class _BegehungPageState extends State<BegehungPage>
         review.remarkController.dispose();
       }
       _reviews.clear();
-      for (final field in _customFields) {
-        field.dispose();
-      }
       _customFields.clear();
     }
 
     for (final entry in (data['customFields'] as List<dynamic>? ?? [])) {
       final field = CustomField.fromJson(entry as Map<String, dynamic>);
-      field.attach(_saveData, _saveCustomFieldDefaults);
+      if (field.label.isEmpty) continue;
+      if (_customFields.any((f) => f.label == field.label)) continue;
       _customFields.add(field);
     }
 
@@ -825,7 +828,26 @@ class _BegehungPageState extends State<BegehungPage>
       _selectedGarden = _gardenNumbers.first;
     }
 
+    _syncCustomFieldsFromReviews();
     if (mounted) setState(() {});
+  }
+
+  // Zusätzliche Felder, die in importierten Gärten angehakt sind, aber in der
+  // Feldliste fehlen, werden ergänzt (so geht beim Einlesen oder
+  // Zusammenführen von Backups nichts verloren).
+  void _syncCustomFieldsFromReviews() {
+    for (final review in _reviews.values) {
+      for (final key in review.defects.keys) {
+        if (_defectFields.contains(key)) continue;
+        if (_customFields.any((f) => f.label == key)) continue;
+        _customFields.add(
+          CustomField(
+            id: '${DateTime.now().microsecondsSinceEpoch}_${_customFields.length}',
+            label: key,
+          ),
+        );
+      }
+    }
   }
 
   Future<String?> _askFileName({
@@ -1219,6 +1241,7 @@ class _BegehungPageState extends State<BegehungPage>
         _selectedGarden = _gardenNumbers.first;
       }
 
+      _syncCustomFieldsFromReviews();
       setState(() {});
       await _saveData();
       _showMessage(
@@ -2030,8 +2053,6 @@ class _BegehungPageState extends State<BegehungPage>
                           ? '-'
                           : _teilnehmerController.text.trim(),
                     ),
-                    for (final field in _customFields)
-                      if (field.hasContent) _pdfRow(field.label, field.value),
                     _pdfRow('Anzahl bewerteter Gärten', '${reviews.length}'),
                     _pdfRow('Gesamtzahl der Gärten', '$_totalGardensCount'),
                     _pdfRow(
@@ -2420,8 +2441,6 @@ class _BegehungPageState extends State<BegehungPage>
                           ? '-'
                           : _teilnehmerController.text.trim(),
                     ),
-                    for (final field in _customFields)
-                      if (field.hasContent) _pdfRow(field.label, field.value),
                     _pdfRow('Garten', review.number),
                     _pdfRow('Status', review.statusLabel),
                   ],
@@ -3109,100 +3128,134 @@ class _BegehungPageState extends State<BegehungPage>
   }
 
   void _addCustomField() {
-    final field = CustomField(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
-    );
-    field.attach(_saveData, _saveCustomFieldDefaults);
-    setState(() => _customFields.add(field));
+    final label = _newFieldController.text.trim();
+    if (label.isEmpty) return;
+    final exists =
+        _defectFields.any((f) => f.toLowerCase() == label.toLowerCase()) ||
+        _customFields.any((f) => f.label.toLowerCase() == label.toLowerCase());
+    if (exists) {
+      _showMessage('Dieses Feld gibt es bereits.');
+      return;
+    }
+    setState(() {
+      _customFields.add(
+        CustomField(
+          id: DateTime.now().microsecondsSinceEpoch.toString(),
+          label: label,
+          isDefault: _newFieldIsDefault,
+        ),
+      );
+      _newFieldController.clear();
+      _newFieldIsDefault = false;
+    });
     _saveData();
+    _saveCustomFieldDefaults();
   }
 
-  void _removeCustomField(CustomField field) {
-    final wasDefault = field.isDefault;
-    setState(() => _customFields.remove(field));
-    WidgetsBinding.instance.addPostFrameCallback((_) => field.dispose());
+  Future<void> _removeCustomField(CustomField field) async {
+    final used = _reviews.values.any((r) => r.defects[field.label] == true);
+    if (used) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Feld entfernen?'),
+          content: Text(
+            '„${field.label}" ist in mindestens einem Garten angehakt. '
+            'Beim Entfernen verschwindet der Haken in allen Gärten.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Entfernen'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
+    setState(() {
+      _customFields.remove(field);
+      for (final review in _reviews.values) {
+        review.defects.remove(field.label);
+        review.fixedDefects.remove(field.label);
+      }
+    });
     _saveData();
-    if (wasDefault) _saveCustomFieldDefaults();
+    _saveCustomFieldDefaults();
   }
 
+  // Zusätzliche Felder: neue Bezeichnung eintragen, optional "Als Standard
+  // merken", dann "Zur Liste hinzufügen" - das Feld steht danach als
+  // Abhak-Zeile am Ende der Mängelliste, der Editor ist für das nächste Feld
+  // bereit.
   Widget _buildCustomFieldsSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final field in _customFields)
-          Padding(
-            key: ValueKey(field.id),
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(12, 12, 4, 4),
-              decoration: BoxDecoration(
-                border: Border.all(
-                  color: Theme.of(context).colorScheme.outlineVariant,
-                ),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: field.labelController,
-                          onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            labelText: 'Bezeichnung des Feldes',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Feld entfernen',
-                        icon: const Icon(Icons.remove_circle_outline),
-                        onPressed: () => _removeCustomField(field),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: TextField(
-                      controller: field.valueController,
-                      minLines: 1,
-                      maxLines: 4,
-                      decoration: InputDecoration(
-                        labelText: field.label.isEmpty
-                            ? 'Inhalt'
-                            : field.label,
-                        border: const OutlineInputBorder(),
-                      ),
-                    ),
-                  ),
-                  CheckboxListTile(
-                    dense: true,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    contentPadding: EdgeInsets.zero,
-                    value: field.isDefault,
-                    title: const Text('Als Standard für diesen Verein merken'),
-                    onChanged: (value) {
-                      setState(() => field.isDefault = value ?? false);
-                      _saveData();
-                      _saveCustomFieldDefaults();
-                    },
-                  ),
-                ],
-              ),
+    if (!_showNewFieldEditor) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          onPressed: () => setState(() => _showNewFieldEditor = true),
+          icon: const Icon(Icons.add),
+          label: const Text('Feld hinzufügen'),
+        ),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Neues Feld (gilt für den ganzen Verein)',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _newFieldController,
+            onSubmitted: (_) => _addCustomField(),
+            decoration: const InputDecoration(
+              labelText: 'Bezeichnung des Feldes',
+              border: OutlineInputBorder(),
+              isDense: true,
             ),
           ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
-            onPressed: _addCustomField,
-            icon: const Icon(Icons.add),
-            label: const Text('Feld hinzufügen'),
+          CheckboxListTile(
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            contentPadding: EdgeInsets.zero,
+            value: _newFieldIsDefault,
+            title: const Text('Als Standard für diesen Verein merken'),
+            onChanged: (value) =>
+                setState(() => _newFieldIsDefault = value ?? false),
           ),
-        ),
-      ],
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: _addCustomField,
+                icon: const Icon(Icons.playlist_add),
+                label: const Text('Zur Liste hinzufügen'),
+              ),
+              TextButton(
+                onPressed: () => setState(() {
+                  _showNewFieldEditor = false;
+                  _newFieldController.clear();
+                  _newFieldIsDefault = false;
+                }),
+                child: const Text('Fertig'),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -3650,7 +3703,7 @@ class _BegehungPageState extends State<BegehungPage>
                         ),
                         const SizedBox(height: 8),
                         Column(
-                          children: _defectFields.map((field) {
+                          children: _allDefectLabels.map((field) {
                             final checked =
                                 selectedReview.defects[field] ?? false;
                             return Padding(
@@ -3684,6 +3737,20 @@ class _BegehungPageState extends State<BegehungPage>
                                     _saveData();
                                   },
                                   title: Text(field),
+                                  secondary:
+                                      _customFields.any((f) => f.label == field)
+                                      ? IconButton(
+                                          tooltip: 'Feld entfernen',
+                                          icon: const Icon(
+                                            Icons.remove_circle_outline,
+                                          ),
+                                          onPressed: () => _removeCustomField(
+                                            _customFields.firstWhere(
+                                              (f) => f.label == field,
+                                            ),
+                                          ),
+                                        )
+                                      : null,
                                   controlAffinity:
                                       ListTileControlAffinity.leading,
                                   contentPadding: const EdgeInsets.symmetric(
@@ -3700,18 +3767,13 @@ class _BegehungPageState extends State<BegehungPage>
                             );
                           }).toList(),
                         ),
+                        const SizedBox(height: 4),
+                        _buildCustomFieldsSection(),
                         if (selectedReview.hasDefects) ...[
                           const SizedBox(height: 8),
                           _buildRecheckSection(selectedReview),
                         ],
                         const SizedBox(height: 16),
-                        Text(
-                          'Zusätzliche Felder (gelten für den ganzen Verein)',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        const SizedBox(height: 8),
-                        _buildCustomFieldsSection(),
-                        const SizedBox(height: 8),
                         TextField(
                           controller: selectedReview.remarkController,
                           maxLines: 4,
@@ -4069,14 +4131,6 @@ class _BegehungPageState extends State<BegehungPage>
             ),
           ),
         ),
-        for (final field in _customFields)
-          if (field.hasContent)
-            Card(
-              child: ListTile(
-                title: Text(field.label),
-                subtitle: Text(field.value),
-              ),
-            ),
         if (AppConfig.current.includeClubRating)
           Card(
             child: ListTile(
@@ -4344,55 +4398,28 @@ class SignaturePainter extends CustomPainter {
   bool shouldRepaint(SignaturePainter oldDelegate) => true;
 }
 
-/// Frei beschreibbares, zuschaltbares Feld der Grunddaten.
-/// [isDefault] = bei neuer Begehung (z. B. nach "Alles zurücksetzen")
-/// wieder vorhanden (nur die Bezeichnung, der Inhalt wird neu eingetragen).
+/// Zusätzliches, frei benennbares Feld (wie ein weiterer Mangel mit Haken).
+/// Die Bezeichnung gilt für den ganzen Verein; angehakt wird je Garten.
+/// [isDefault] = Feld ist bei einer neuen Begehung (z. B. nach "Alles
+/// zurücksetzen") wieder in der Liste.
 class CustomField {
-  CustomField({
-    required this.id,
-    String label = '',
-    String value = '',
-    this.isDefault = false,
-  }) : labelController = TextEditingController(text: label),
-       valueController = TextEditingController(text: value);
+  CustomField({required this.id, required this.label, this.isDefault = false});
 
   factory CustomField.fromJson(Map<String, dynamic> json) {
     return CustomField(
       id: (json['id'] ?? DateTime.now().microsecondsSinceEpoch).toString(),
-      label: (json['label'] ?? '').toString(),
-      value: (json['value'] ?? '').toString(),
+      label: (json['label'] ?? '').toString().trim(),
       isDefault: json['isDefault'] == true,
     );
   }
 
   final String id;
-  final TextEditingController labelController;
-  final TextEditingController valueController;
+  final String label;
   bool isDefault;
-
-  String get label => labelController.text.trim();
-  String get value => valueController.text.trim();
-  bool get hasContent => label.isNotEmpty && value.isNotEmpty;
-
-  /// Speichert bei jeder Eingabe; bei Änderung der Bezeichnung eines
-  /// Standardfeldes wird auch der Standard aktualisiert.
-  void attach(VoidCallback onChanged, VoidCallback onDefaultChanged) {
-    labelController.addListener(() {
-      onChanged();
-      if (isDefault) onDefaultChanged();
-    });
-    valueController.addListener(onChanged);
-  }
-
-  void dispose() {
-    labelController.dispose();
-    valueController.dispose();
-  }
 
   Map<String, dynamic> toJson() => {
     'id': id,
-    'label': labelController.text,
-    'value': valueController.text,
+    'label': label,
     'isDefault': isDefault,
   };
 }
@@ -4436,9 +4463,7 @@ class GardenReview {
     );
     final defectsJson = (json['defects'] as Map<String, dynamic>? ?? {});
     for (final entry in defectsJson.entries) {
-      if (review.defects.containsKey(entry.key)) {
-        review.defects[entry.key] = entry.value == true;
-      }
+      review.defects[entry.key] = entry.value == true;
     }
     review.remarkController.text = (json['remark'] as String?) ?? '';
     review.photos.addAll(
