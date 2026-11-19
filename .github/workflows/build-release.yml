@@ -16,10 +16,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Repository auschecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Java 17 installieren (Gradle 8.14 vertraegt kein Java 25)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -56,7 +56,7 @@ jobs:
           cp "$APK" "Gartenbegehung_Vereine_${VERSION}.apk"
 
       - name: APK als Artefakt hochladen
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: Android-APK
           path: Gartenbegehung_Vereine_*.apk
@@ -67,7 +67,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Repository auschecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Flutter installieren
         uses: subosito/flutter-action@v2
@@ -116,7 +116,7 @@ jobs:
           Get-ChildItem installer
 
       - name: Windows-Installer als Artefakt hochladen
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: Windows-Setup
           path: installer/*.exe
@@ -127,9 +127,14 @@ jobs:
     needs: [build-apk, build-windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    # Das Release anlegen braucht Schreibrecht auf das Repository; ohne diese
+    # Angabe ist der Schlüssel des Workflows nur lesend („Resource not
+    # accessible by integration“).
+    permissions:
+      contents: write
     steps:
       - name: Artefakte herunterladen
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           path: artifacts
 
