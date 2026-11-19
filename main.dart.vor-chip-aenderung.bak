@@ -1,0 +1,4574 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:archive/archive.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'
+    show ByteData, FilteringTextInputFormatter, TextInputFormatter, rootBundle;
+import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:svg_datenordner/svg_datenordner.dart';
+
+import 'app_config.dart';
+import 'kgv_anbindung.dart';
+import 'legal_text.dart';
+import 'photo_support.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const GartenbegehungApp());
+}
+
+class GartenbegehungApp extends StatelessWidget {
+  const GartenbegehungApp({super.key});
+
+  static String get appTitle => AppConfig.current.appTitle;
+  static const String appVersion = 'v 4.1.0';
+  static String get storageKey => AppConfig.current.storageKey;
+  static String get organizationName => AppConfig.current.organizationName;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: appTitle,
+      theme: ThemeData(
+        // Optik wie die Kleingartenverwaltung: weiß, kühle Hellgrau-Flächen,
+        // dünne Rahmen, flache Karten. Hell, damit die App im Freien gut
+        // ablesbar ist. Akzentfarbe: Grün (Stadtverband); für Blau wie in der
+        // Kleingartenverwaltung genügt es, seedColor zu ändern.
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.green).copyWith(
+          surface: Colors.white,
+          surfaceContainerLowest: Colors.white,
+          surfaceContainerLow: const Color(0xFFF7F9FB),
+          surfaceContainer: const Color(0xFFF2F5F8),
+          surfaceContainerHigh: const Color(0xFFEEF2F6),
+          surfaceContainerHighest: const Color(0xFFE9EEF3),
+          outlineVariant: const Color(0xFFE1E6EC),
+          surfaceTint: Colors.transparent,
+        ),
+        scaffoldBackgroundColor: Colors.white,
+        cardTheme: CardThemeData(
+          color: Colors.white,
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: Color(0xFFE1E6EC)),
+          ),
+        ),
+        useMaterial3: true,
+      ),
+      home: const SplashScreen(),
+    );
+  }
+}
+
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
+
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _rotation;
+  late Animation<double> _opacity;
+
+  bool _showContent = false;
+  bool _accepted = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 2),
+    );
+
+    _rotation = Tween<double>(
+      begin: -1.0,
+      end: 0.0,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
+
+    _opacity = Tween<double>(begin: 0, end: 1).animate(_controller);
+
+    _startAnimation();
+  }
+
+  Future<void> _startAnimation() async {
+    _controller.forward();
+    await Future.delayed(const Duration(seconds: 3));
+    if (!mounted) return;
+    setState(() {
+      _showContent = true;
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _startApp() {
+    Navigator.of(
+      context,
+    ).pushReplacement(MaterialPageRoute(builder: (_) => const BegehungPage()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFF2E7D32), Color(0xFF66BB6A)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: AnimatedBuilder(
+                animation: _controller,
+                builder: (context, child) {
+                  return Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Opacity(
+                        opacity: _opacity.value,
+                        child: Transform.rotate(
+                          angle: _rotation.value,
+                          child: Container(
+                            width: 190,
+                            height: 190,
+                            decoration: const BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            padding: const EdgeInsets.all(12),
+                            child: ClipOval(
+                              child: Image.asset(
+                                AppConfig.current.logoAsset,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, __, ___) => const Icon(
+                                  Icons.eco,
+                                  size: 90,
+                                  color: Colors.green,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 30),
+                      AnimatedOpacity(
+                        duration: const Duration(milliseconds: 800),
+                        opacity: _showContent ? 1 : 0,
+                        child: Column(
+                          children: [
+                            const Text(
+                              'Gartenbegehung',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 26,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'by',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 18,
+                                color: Colors.white70,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Stadtverband der Gartenfreunde Halle/Saale e. V.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w500,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              GartenbegehungApp.appVersion,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                color: Colors.white70,
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                            Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.15),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: const Text(
+                                'Diese App dient der Erfassung und Dokumentation von Gartenbegehungen.\n'
+                                'Die Nutzung erfolgt für Vereins- und Prüfzwecke.\n'
+                                'Bitte prüfen Sie alle Eingaben sorgfältig und sichern Sie wichtige Daten regelmäßig per Backup.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  color: Colors.white,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            CheckboxListTile(
+                              value: _accepted,
+                              onChanged: (value) {
+                                setState(() {
+                                  _accepted = value ?? false;
+                                });
+                              },
+                              title: const Text(
+                                'Ich habe den Hinweis gelesen',
+                                style: TextStyle(color: Colors.white),
+                              ),
+                              checkColor: Colors.green,
+                              activeColor: Colors.white,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                            TextButton.icon(
+                              onPressed: () => showDialog<void>(
+                                context: context,
+                                builder: (_) => const LegalInfoDialog(),
+                              ),
+                              icon: const Icon(
+                                Icons.policy_outlined,
+                                color: Colors.white,
+                              ),
+                              label: const Text(
+                                'AGB & rechtliche Hinweise anzeigen',
+                                style: TextStyle(color: Colors.white),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton(
+                                onPressed: _accepted ? _startApp : null,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  foregroundColor: const Color(0xFF2E7D32),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 16,
+                                  ),
+                                  textStyle: const TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                child: const Text('App starten'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class LegalInfoDialog extends StatelessWidget {
+  const LegalInfoDialog({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Row(
+        children: [
+          const Icon(Icons.policy_outlined),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'AGB & rechtliche Hinweise',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 760,
+        child: SingleChildScrollView(
+          child: SelectableText(
+            legalTextFor(AppConfig.current),
+            style: const TextStyle(height: 1.35),
+          ),
+        ),
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Schließen'),
+        ),
+      ],
+    );
+  }
+}
+
+class BegehungPage extends StatefulWidget {
+  const BegehungPage({super.key});
+
+  @override
+  State<BegehungPage> createState() => _BegehungPageState();
+}
+
+class _BegehungPageState extends State<BegehungPage>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
+
+  final TextEditingController _vereinController = TextEditingController();
+  final TextEditingController _teilnehmerController = TextEditingController();
+  final TextEditingController _gesamtGaertenController =
+      TextEditingController();
+  // Zuschaltbare, frei beschreibbare Felder (Grunddaten des Vereins).
+  final List<CustomField> _customFields = [];
+  static String get _customFieldDefaultsKey =>
+      '${GartenbegehungApp.storageKey}_vereinsfelder';
+  final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _gardenInputController = TextEditingController();
+
+  // 4.2.0: gemeinsamer Datenordner der Kleingartenverwaltung (pro Gerät)
+  final KgvAnbindung _kgv = KgvAnbindung(app: 'Gartenbegehung');
+  String _kgvStatus = '';
+  bool _kgvBusy = false;
+
+  DateTime _datum = DateTime.now();
+  String _selectedGarden = '';
+  Uint8List? _vereinSignatureBytes;
+  String _vereinSignatureName = '';
+  DateTime? _vereinSignatureDate;
+
+  Uint8List? _prueferSignatureBytes;
+  String _prueferSignatureName = '';
+  DateTime? _prueferSignatureDate;
+
+  final Map<String, GardenReview> _reviews = {};
+  bool _isLoadingData = false;
+
+  final List<ProtocolSection> _protocolSections = [
+    ProtocolSection(
+      title: '1. Gesamteindruck der Anlage (Außenbereich)',
+      maxPoints: 5,
+      items: [
+        ProtocolItem(
+          label:
+              'Eingangsbereich, Vereinsname, Schaukästen und Einfriedung (Außenzaun und/oder Außenhecke)',
+          maxPoints: 5,
+        ),
+      ],
+    ),
+    ProtocolSection(
+      title: '2. Gesamteindruck der Anlage (Innenbereich)',
+      maxPoints: 25,
+      items: [
+        ProtocolItem(
+          label:
+              'Wegezustand, Begeh- und Befahrbarkeit, Pflegezustand, Gemeinschaftsflächen',
+          maxPoints: 5,
+        ),
+        ProtocolItem(
+          label: 'Bänke, Vereinsheim und Vereinslauben',
+          maxPoints: 5,
+        ),
+        ProtocolItem(
+          label: 'Einfriedung der Parzellen, Hecken und/oder Zäune',
+          maxPoints: 10,
+        ),
+        ProtocolItem(
+          label: 'Lageplan der Gartenanlage vorhanden',
+          maxPoints: 5,
+        ),
+      ],
+    ),
+    ProtocolSection(
+      title: '3. Kleingärtnerische Nutzung gemäß Bundeskleingartengesetz',
+      maxPoints: 40,
+      items: [
+        ProtocolItem(
+          label: 'Verwirklichung der Drittelwirtschaft',
+          maxPoints: 10,
+        ),
+        ProtocolItem(label: 'Pflegezustand der Gärten', maxPoints: 10),
+        ProtocolItem(
+          label: 'Pflegezustand der Gärten bei Leerstand',
+          maxPoints: 10,
+        ),
+        ProtocolItem(
+          label: 'Keine Waldbäume und gartenfremde Gehölze in den Parzellen',
+          maxPoints: 10,
+        ),
+      ],
+    ),
+    ProtocolSection(
+      title: '4. Vorstandsarbeit und Vereinsaktivitäten',
+      maxPoints: 30,
+      items: [
+        ProtocolItem(
+          label:
+              'Teilnahme an SVG-Veranstaltungen innerhalb der letzten 2 Jahre',
+          maxPoints: 5,
+        ),
+        ProtocolItem(
+          label:
+              'Zahlungsmoral, Termintreue und Meldung innerhalb der letzten 2 Jahre',
+          maxPoints: 5,
+        ),
+        ProtocolItem(
+          label: 'Mitgliederversammlungen innerhalb der letzten 2 Jahre',
+          maxPoints: 5,
+        ),
+        ProtocolItem(label: 'Ordnung bei Pachtverträgen', maxPoints: 5),
+        ProtocolItem(
+          label:
+              'Öffentliche Zugängigkeit während der Tagesstunden in der Saison',
+          maxPoints: 10,
+        ),
+      ],
+    ),
+  ];
+
+  final List<String> _defectFields = const [
+    '1/3 Wirtschaft fehlt',
+    'Zu hohe Hecke am Weg',
+    'Zu hohe Innenhecke',
+    'Beete fehlen',
+    'Obstbäume fehlen',
+    'Waldbäume/ Koniferen vorhanden',
+    'Bäume zu hoch',
+    'Außenrabatte verwildert',
+    'Swimmingpool eingelassen',
+    'Rasenfläche zu groß',
+    'Garten verwildert',
+    'herumliegendes Fallobst vom letzten Jahr',
+    'herumliegendes Schnittgut/organische Reste',
+    'kein erfolgter Rasenschnitt (kniehoch)',
+    'flächige Verunkrautung',
+    'Überwuchs von Pflanzen/ Bäume zur Nachbarparzelle',
+    'Vermüllung der Parzelle',
+    'unzulässige Bebauung und Versiegelung von Flächen',
+    'Laubenanbau neu',
+    'Solaranlage vorhanden',
+    'Invasive Pflanzen vorhanden',
+    'flächig mit Wurzelunkräutern verkrautete Gemüsebeete',
+    'verkrautete Flächen vor der Parzelle',
+    'keine Bewirtschaftung von Gemüsebeeten',
+    'blühende und aussamende Wildvegetation (z.B. Baumsämlinge, Wildpflanzen, Unkräuter,….)',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(
+      length: AppConfig.current.includeClubRating ? 3 : 2,
+      vsync: this,
+    );
+
+    _vereinController.addListener(_saveData);
+    _teilnehmerController.addListener(_saveData);
+    _gesamtGaertenController.addListener(_saveData);
+    _loadSavedData();
+    _kgv.laden().then((_) => _kgvStatusAktualisieren());
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    _vereinController.dispose();
+    _teilnehmerController.dispose();
+    _gesamtGaertenController.dispose();
+    _searchController.dispose();
+    _gardenInputController.dispose();
+    for (final review in _reviews.values) {
+      review.remarkController.dispose();
+    }
+    for (final field in _customFields) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
+  GardenReview _ensureReview(String number) {
+    final cleaned = _normalizeGardenNumber(number);
+    final review = _reviews.putIfAbsent(
+      cleaned,
+      () => GardenReview(number: cleaned),
+    );
+    review.remarkController.removeListener(_saveData);
+    review.remarkController.addListener(_saveData);
+    return review;
+  }
+
+  String _normalizeGardenNumber(String value) {
+    return value.trim().toUpperCase().replaceAll(RegExp(r'\s+'), ' ');
+  }
+
+  List<String> get _gardenNumbers {
+    final list = _reviews.keys.toList();
+    list.sort(_compareGardenNumbers);
+    return list;
+  }
+
+  List<String> get _filteredGardenNumbers {
+    final query = _searchController.text.trim().toUpperCase();
+    final list = _gardenNumbers;
+    if (query.isEmpty) return list;
+    return list.where((g) => g.contains(query)).toList();
+  }
+
+  int get _completedCount => _reviews.values
+      .where((review) => review.status == GardenStatus.finished)
+      .length;
+
+  int get _photoCount =>
+      _reviews.values.fold(0, (sum, review) => sum + review.photos.length);
+
+  int get _protocolTotal =>
+      _protocolSections.fold(0, (sum, section) => sum + section.totalPoints);
+
+  int get _totalGardensCount {
+    final value = int.tryParse(_gesamtGaertenController.text.trim()) ?? 0;
+    return value.clamp(0, 700);
+  }
+
+  int get _gardensWithDefects => _reviews.values
+      .where((review) => review.defects.values.any((v) => v))
+      .length;
+
+  int get _gardensWithoutDefects => _reviews.values
+      .where((review) => review.checkedWithoutDefects && !review.hasDefects)
+      .length;
+
+  double get _defectPercent => _totalGardensCount == 0
+      ? 0
+      : (_gardensWithDefects / _totalGardensCount) * 100;
+
+  double get _withoutDefectsPercent => _totalGardensCount == 0
+      ? 0
+      : (_gardensWithoutDefects / _totalGardensCount) * 100;
+
+  Map<String, int> get _defectStats {
+    final stats = {for (final key in _defectFields) key: 0};
+    for (final review in _reviews.values) {
+      review.defects.forEach((key, value) {
+        if (value && stats.containsKey(key)) {
+          stats[key] = (stats[key] ?? 0) + 1;
+        }
+      });
+    }
+    return stats;
+  }
+
+  void _showMessage(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Color _statusColor(GardenStatus status) {
+    switch (status) {
+      case GardenStatus.open:
+        return Colors.grey;
+      case GardenStatus.inProgress:
+        return Colors.orange;
+      case GardenStatus.finished:
+        return Colors.green;
+    }
+  }
+
+  String _statusLabel(GardenStatus status) {
+    switch (status) {
+      case GardenStatus.open:
+        return 'offen';
+      case GardenStatus.inProgress:
+        return 'in Bearbeitung';
+      case GardenStatus.finished:
+        return 'fertig';
+    }
+  }
+
+  Widget _buildStatusChip(GardenStatus status) {
+    return Chip(
+      label: Text(
+        _statusLabel(status),
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      backgroundColor: _statusColor(status),
+    );
+  }
+
+  int _compareGardenNumbers(String a, String b) {
+    final pa = _parseGardenNumber(a);
+    final pb = _parseGardenNumber(b);
+
+    final numCompare = pa.number.compareTo(pb.number);
+    if (numCompare != 0) return numCompare;
+
+    final suffixCompare = pa.suffix.compareTo(pb.suffix);
+    if (suffixCompare != 0) return suffixCompare;
+
+    return a.compareTo(b);
+  }
+
+  _GardenNumberParts _parseGardenNumber(String input) {
+    final value = _normalizeGardenNumber(input);
+    final match = RegExp(r'^(\d+)\s*([A-ZÄÖÜ]*)$').firstMatch(value);
+
+    if (match != null) {
+      return _GardenNumberParts(
+        number: int.tryParse(match.group(1) ?? '') ?? 999999,
+        suffix: match.group(2) ?? '',
+      );
+    }
+
+    final fallback = RegExp(r'(\d+)').firstMatch(value);
+    if (fallback != null) {
+      return _GardenNumberParts(
+        number: int.tryParse(fallback.group(1) ?? '') ?? 999999,
+        suffix: value.replaceAll(RegExp(r'\d'), '').trim(),
+      );
+    }
+
+    return _GardenNumberParts(number: 999999, suffix: value);
+  }
+
+  void _addOrSelectGarden() {
+    final input = _normalizeGardenNumber(_gardenInputController.text);
+    if (input.isEmpty) return;
+
+    setState(() {
+      _selectedGarden = input;
+      _ensureReview(input);
+      _gardenInputController.clear();
+    });
+    _saveData();
+  }
+
+  Future<void> _loadSavedData() async {
+    _isLoadingData = true;
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(GartenbegehungApp.storageKey);
+
+    if (raw == null || raw.isEmpty) {
+      await _applyDefaultCustomFields(prefs);
+      _isLoadingData = false;
+      if (mounted) setState(() {});
+      return;
+    }
+
+    try {
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      _applyBackupData(data, clearFirst: true);
+      if (!data.containsKey('customFields')) {
+        await _applyDefaultCustomFields(prefs);
+      }
+    } catch (e) {
+      await prefs.remove(GartenbegehungApp.storageKey);
+      if (mounted) {
+        setState(() {
+          _selectedGarden = '';
+        });
+      }
+      _showMessage('Alte oder fehlerhafte App-Daten wurden zurückgesetzt.');
+    } finally {
+      _isLoadingData = false;
+    }
+  }
+
+  // Standardfelder des Vereins: werden getrennt von den Begehungsdaten
+  // gespeichert und überstehen deshalb "Alles zurücksetzen".
+  Future<void> _applyDefaultCustomFields(SharedPreferences prefs) async {
+    for (final field in _customFields) {
+      field.dispose();
+    }
+    _customFields.clear();
+    final raw = prefs.getString(_customFieldDefaultsKey);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      for (final entry in list) {
+        final map = entry as Map<String, dynamic>;
+        _customFields.add(
+          CustomField(
+            id: (map['id'] ?? '').toString(),
+            label: (map['label'] ?? '').toString(),
+            isDefault: true,
+          )..attach(_saveData, _saveCustomFieldDefaults),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveCustomFieldDefaults() async {
+    final prefs = await SharedPreferences.getInstance();
+    final defaults = _customFields
+        .where((f) => f.isDefault && f.labelController.text.trim().isNotEmpty)
+        .map((f) => {'id': f.id, 'label': f.labelController.text.trim()})
+        .toList();
+    await prefs.setString(_customFieldDefaultsKey, jsonEncode(defaults));
+  }
+
+  Future<void> _saveData() async {
+    if (_isLoadingData) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      GartenbegehungApp.storageKey,
+      jsonEncode(_buildBackupData()),
+    );
+  }
+
+  Map<String, dynamic> _buildBackupData({
+    Map<String, List<String>>? photoNamesByGarden,
+  }) {
+    return {
+      'datum': _datum.toIso8601String(),
+      'verein': _vereinController.text,
+      'teilnehmer': _teilnehmerController.text,
+      'gesamtGaerten': _totalGardensCount,
+      'customFields': _customFields.map((f) => f.toJson()).toList(),
+      'selectedGarden': _selectedGarden,
+      'vereinSignatureName': _vereinSignatureName,
+      'vereinSignatureDate': _vereinSignatureDate?.toIso8601String(),
+      'vereinSignaturePngBase64': _vereinSignatureBytes == null
+          ? null
+          : base64Encode(_vereinSignatureBytes!),
+      'prueferSignatureName': _prueferSignatureName,
+      'prueferSignatureDate': _prueferSignatureDate?.toIso8601String(),
+      'prueferSignaturePngBase64': _prueferSignatureBytes == null
+          ? null
+          : base64Encode(_prueferSignatureBytes!),
+      'protocolSections': _protocolSections
+          .map(
+            (section) => {
+              'title': section.title,
+              'maxPoints': section.maxPoints,
+              'items': section.items
+                  .map(
+                    (item) => {
+                      'label': item.label,
+                      'maxPoints': item.maxPoints,
+                      'currentPoints': item.currentPoints,
+                    },
+                  )
+                  .toList(),
+            },
+          )
+          .toList(),
+      'reviews': _reviews.values.map((review) {
+        final json = review.toJson();
+        if (photoNamesByGarden != null) {
+          json['photos'] = photoNamesByGarden[review.number] ?? <String>[];
+        }
+        return json;
+      }).toList(),
+    };
+  }
+
+  void _applyBackupData(Map<String, dynamic> data, {required bool clearFirst}) {
+    if (clearFirst) {
+      for (final review in _reviews.values) {
+        review.remarkController.dispose();
+      }
+      _reviews.clear();
+      for (final field in _customFields) {
+        field.dispose();
+      }
+      _customFields.clear();
+    }
+
+    for (final entry in (data['customFields'] as List<dynamic>? ?? [])) {
+      final field = CustomField.fromJson(entry as Map<String, dynamic>);
+      field.attach(_saveData, _saveCustomFieldDefaults);
+      _customFields.add(field);
+    }
+
+    _vereinController.text = (data['verein'] as String?) ?? '';
+    _teilnehmerController.text = (data['teilnehmer'] as String?) ?? '';
+
+    final gesamtGaertenRaw = data['gesamtGaerten'];
+    final gesamtGaerten =
+        (int.tryParse(gesamtGaertenRaw?.toString() ?? '') ?? 0).clamp(0, 700);
+    _gesamtGaertenController.text = gesamtGaerten == 0 ? '' : '$gesamtGaerten';
+
+    final savedDate = data['datum'] as String?;
+    if (savedDate != null && savedDate.isNotEmpty) {
+      _datum = DateTime.tryParse(savedDate) ?? _datum;
+    }
+
+    final rawSelectedGarden = data['selectedGarden'];
+    _selectedGarden = _normalizeGardenNumber(
+      rawSelectedGarden == null ? '' : rawSelectedGarden.toString(),
+    );
+
+    _vereinSignatureName = (data['vereinSignatureName'] as String?) ?? '';
+    final vereinSignatureDateRaw = data['vereinSignatureDate'] as String?;
+    _vereinSignatureDate =
+        vereinSignatureDateRaw == null || vereinSignatureDateRaw.isEmpty
+        ? null
+        : DateTime.tryParse(vereinSignatureDateRaw);
+    final vereinSignatureBase64 = data['vereinSignaturePngBase64'] as String?;
+    if (vereinSignatureBase64 == null || vereinSignatureBase64.isEmpty) {
+      _vereinSignatureBytes = null;
+    } else {
+      try {
+        _vereinSignatureBytes = base64Decode(vereinSignatureBase64);
+      } catch (_) {
+        _vereinSignatureBytes = null;
+      }
+    }
+
+    _prueferSignatureName = (data['prueferSignatureName'] as String?) ?? '';
+    final prueferSignatureDateRaw = data['prueferSignatureDate'] as String?;
+    _prueferSignatureDate =
+        prueferSignatureDateRaw == null || prueferSignatureDateRaw.isEmpty
+        ? null
+        : DateTime.tryParse(prueferSignatureDateRaw);
+    final prueferSignatureBase64 = data['prueferSignaturePngBase64'] as String?;
+    if (prueferSignatureBase64 == null || prueferSignatureBase64.isEmpty) {
+      _prueferSignatureBytes = null;
+    } else {
+      try {
+        _prueferSignatureBytes = base64Decode(prueferSignatureBase64);
+      } catch (_) {
+        _prueferSignatureBytes = null;
+      }
+    }
+
+    // Rückwärtskompatibilität zu alten Backups mit nur einer Unterschrift.
+    final oldSignatureBase64 = data['signaturePngBase64'] as String?;
+    if (_prueferSignatureBytes == null &&
+        oldSignatureBase64 != null &&
+        oldSignatureBase64.isNotEmpty) {
+      try {
+        _prueferSignatureBytes = base64Decode(oldSignatureBase64);
+        _prueferSignatureName = (data['signatureName'] as String?) ?? '';
+        final oldSignatureDateRaw = data['signatureDate'] as String?;
+        _prueferSignatureDate =
+            oldSignatureDateRaw == null || oldSignatureDateRaw.isEmpty
+            ? null
+            : DateTime.tryParse(oldSignatureDateRaw);
+      } catch (_) {}
+    }
+
+    final protocolData = (data['protocolSections'] as List<dynamic>?) ?? [];
+    for (var s = 0; s < _protocolSections.length; s++) {
+      if (s >= protocolData.length) break;
+      final sectionMap = protocolData[s] as Map<String, dynamic>;
+      final itemData = (sectionMap['items'] as List<dynamic>?) ?? [];
+      for (var i = 0; i < _protocolSections[s].items.length; i++) {
+        if (i >= itemData.length) break;
+        final itemMap = itemData[i] as Map<String, dynamic>;
+        _protocolSections[s].items[i].currentPoints =
+            (itemMap['currentPoints'] as num?)?.toInt() ?? 0;
+      }
+    }
+
+    final reviewsData = (data['reviews'] as List<dynamic>?) ?? [];
+    for (final entry in reviewsData) {
+      final review = GardenReview.fromJson(entry as Map<String, dynamic>);
+      review.remarkController.addListener(_saveData);
+      _reviews[review.number] = review;
+    }
+
+    if (_selectedGarden.isEmpty && _reviews.isNotEmpty) {
+      _selectedGarden = _gardenNumbers.first;
+    }
+
+    if (mounted) setState(() {});
+  }
+
+  Future<String?> _askFileName({
+    required String initialName,
+    required String title,
+  }) async {
+    final controller = TextEditingController(text: initialName);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(
+            labelText: 'Dateiname',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return result;
+  }
+
+  String _extensionFromPath(String path) => imageExtension(path);
+
+  String _safeFilePart(String value) {
+    return value.trim().replaceAll(RegExp(r'[^A-Z0-9a-z_-]+'), '_');
+  }
+
+  bool _isDataImage(String value) => isDataImage(value);
+
+  Uint8List? _bytesFromDataImage(String value) => bytesFromDataImage(value);
+
+  String _dataImageFromBytes(Uint8List bytes, String extension) =>
+      dataImageFromBytes(bytes, extension);
+
+  Future<Uint8List?> _createBackupZipBytes({
+    required Map<String, List<String>> photoNamesByGarden,
+  }) async {
+    final archive = Archive();
+
+    for (final review in _reviews.values) {
+      final names = <String>[];
+      var index = 1;
+
+      for (final path in review.photos) {
+        Uint8List? bytes;
+
+        if (_isDataImage(path)) {
+          bytes = _bytesFromDataImage(path);
+        } else {
+          try {
+            final file = File(path);
+            if (!await file.exists()) continue;
+            bytes = await file.readAsBytes();
+          } catch (_) {
+            continue;
+          }
+        }
+
+        if (bytes == null) continue;
+
+        final ext = _extensionFromPath(path);
+        final relativeName =
+            'photos/garden_${_safeFilePart(review.number)}_$index$ext';
+        archive.addFile(ArchiveFile(relativeName, bytes.length, bytes));
+        names.add(relativeName);
+        index++;
+      }
+
+      photoNamesByGarden[review.number] = names;
+    }
+
+    final backupJson = const JsonEncoder.withIndent(
+      '  ',
+    ).convert(_buildBackupData(photoNamesByGarden: photoNamesByGarden));
+    final backupBytes = utf8.encode(backupJson);
+    archive.addFile(
+      ArchiveFile('backup.json', backupBytes.length, backupBytes),
+    );
+
+    final zipped = ZipEncoder().encode(archive);
+    if (zipped == null) return null;
+    return Uint8List.fromList(zipped);
+  }
+
+  Future<void> _exportBackupZip() async {
+    try {
+      final defaultName =
+          '${AppConfig.current.backupFilePrefix}_backup_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.zip';
+      final chosenName = await _askFileName(
+        initialName: defaultName,
+        title: 'Backup-Dateiname wählen',
+      );
+      if (chosenName == null || chosenName.isEmpty) return;
+
+      final safeName = chosenName.toLowerCase().endsWith('.zip')
+          ? chosenName
+          : '$chosenName.zip';
+
+      final photoNamesByGarden = <String, List<String>>{};
+      final zipped = await _createBackupZipBytes(
+        photoNamesByGarden: photoNamesByGarden,
+      );
+
+      if (zipped == null) {
+        _showMessage('Backup konnte nicht erstellt werden.');
+        return;
+      }
+
+      if (kIsWeb) {
+        await Share.shareXFiles(
+          [XFile.fromData(zipped, mimeType: 'application/zip', name: safeName)],
+          text: 'Backup ${GartenbegehungApp.appTitle}',
+          subject: 'Backup ${GartenbegehungApp.appTitle}',
+        );
+
+        _showMessage('Backup wurde zum Speichern/Teilen bereitgestellt.');
+        return;
+      }
+
+      // Android öffnet damit den Systemdialog „Speichern unter“ (z. B.
+      // Interner Speicher, Downloads, SD-Karte oder eine Cloud-App).
+      // Unter Windows liefert file_picker den ausgewählten Dateipfad zurück;
+      // dort muss die Datei anschließend selbst geschrieben werden.
+      final selectedPath = await FilePicker.saveFile(
+        dialogTitle: 'Backup speichern',
+        fileName: safeName,
+        type: FileType.custom,
+        allowedExtensions: const ['zip'],
+        bytes: Uint8List.fromList(zipped),
+      );
+
+      if (selectedPath == null) return;
+
+      if (!Platform.isAndroid && !Platform.isIOS) {
+        await File.fromUri(selectedPath).writeAsBytes(zipped, flush: true);
+      }
+
+      _showMessage('Backup wurde gespeichert.');
+    } catch (e) {
+      _showMessage('Fehler beim Backup: $e');
+    }
+  }
+
+  Future<void> _importBackupZip() async {
+    try {
+      final picked = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['zip'],
+        dialogTitle: 'Backup-Datei auswählen',
+      );
+      if (picked == null || picked.isEmpty) return;
+
+      final pickedFile = picked.single;
+      final fileBytes = await pickedFile.readAsBytes();
+
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Backup einlesen?'),
+          content: const Text(
+            'Die aktuellen Daten in der App werden durch den Inhalt des Backups ersetzt.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Einlesen'),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+
+      final archive = ZipDecoder().decodeBytes(fileBytes);
+      ArchiveFile? jsonFile;
+      final photoData = <String, Uint8List>{};
+
+      for (final entry in archive) {
+        if (!entry.isFile) continue;
+        if (entry.name == 'backup.json') {
+          jsonFile = entry;
+        } else if (entry.name.startsWith('photos/')) {
+          photoData[entry.name] = Uint8List.fromList(
+            entry.content as List<int>,
+          );
+        }
+      }
+
+      if (jsonFile == null) {
+        _showMessage('backup.json wurde in der ZIP-Datei nicht gefunden.');
+        return;
+      }
+
+      final backupMap =
+          jsonDecode(utf8.decode(jsonFile.content as List<int>))
+              as Map<String, dynamic>;
+
+      Directory? restoreDir;
+      if (!kIsWeb) {
+        final docsDir = await getApplicationDocumentsDirectory();
+        restoreDir = Directory(
+          '${docsDir.path}${Platform.pathSeparator}backup_restore_photos',
+        );
+        if (!await restoreDir.exists()) {
+          await restoreDir.create(recursive: true);
+        }
+      }
+
+      final reviews = (backupMap['reviews'] as List<dynamic>?) ?? [];
+      for (final entry in reviews) {
+        final reviewMap = entry as Map<String, dynamic>;
+        final restoredPaths = <String>[];
+        final photoNames = (reviewMap['photos'] as List<dynamic>? ?? []).map(
+          (e) => e.toString(),
+        );
+        for (final name in photoNames) {
+          final bytes = photoData[name];
+          if (bytes == null) continue;
+          final filename = name.split('/').last;
+          if (kIsWeb) {
+            restoredPaths.add(
+              _dataImageFromBytes(bytes, _extensionFromPath(filename)),
+            );
+          } else {
+            final outFile = File(
+              '${restoreDir!.path}${Platform.pathSeparator}$filename',
+            );
+            await outFile.writeAsBytes(bytes, flush: true);
+            restoredPaths.add(outFile.path);
+          }
+        }
+        reviewMap['photos'] = restoredPaths;
+      }
+
+      _applyBackupData(backupMap, clearFirst: true);
+      await _saveData();
+      if (backupMap.containsKey('customFields')) {
+        await _saveCustomFieldDefaults();
+      }
+      _showMessage('Backup erfolgreich eingelesen.');
+    } catch (e) {
+      _showMessage('Fehler beim Einlesen des Backups: $e');
+    }
+  }
+
+  Future<void> _mergeBackupZip() async {
+    try {
+      final picked = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['zip'],
+        dialogTitle: 'Backup zum Zusammenführen auswählen',
+      );
+      if (picked == null || picked.isEmpty) return;
+
+      final pickedFile = picked.single;
+      final fileBytes = await pickedFile.readAsBytes();
+
+      final overwriteDuplicates = await showDialog<bool?>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Backup zusammenführen?'),
+          content: const Text(
+            'Die Gärten aus dem Backup werden zu den vorhandenen Daten hinzugefügt. Wenn eine Gartennummer bereits vorhanden ist, kannst du sie überspringen oder überschreiben.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(null),
+              child: const Text('Abbrechen'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Doppelte überspringen'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Doppelte überschreiben'),
+            ),
+          ],
+        ),
+      );
+      if (overwriteDuplicates == null) return;
+
+      final archive = ZipDecoder().decodeBytes(fileBytes);
+      ArchiveFile? jsonFile;
+      final photoData = <String, Uint8List>{};
+
+      for (final entry in archive) {
+        if (!entry.isFile) continue;
+        if (entry.name == 'backup.json') {
+          jsonFile = entry;
+        } else if (entry.name.startsWith('photos/')) {
+          photoData[entry.name] = Uint8List.fromList(
+            entry.content as List<int>,
+          );
+        }
+      }
+
+      if (jsonFile == null) {
+        _showMessage('backup.json wurde in der ZIP-Datei nicht gefunden.');
+        return;
+      }
+
+      final backupMap =
+          jsonDecode(utf8.decode(jsonFile.content as List<int>))
+              as Map<String, dynamic>;
+
+      Directory? restoreDir;
+      if (!kIsWeb) {
+        final docsDir = await getApplicationDocumentsDirectory();
+        restoreDir = Directory(
+          '${docsDir.path}${Platform.pathSeparator}backup_merge_photos',
+        );
+        if (!await restoreDir.exists()) {
+          await restoreDir.create(recursive: true);
+        }
+      }
+
+      var added = 0;
+      var updated = 0;
+      var skipped = 0;
+      final reviews = (backupMap['reviews'] as List<dynamic>?) ?? [];
+
+      for (final entry in reviews) {
+        final reviewMap = Map<String, dynamic>.from(entry as Map);
+        final restoredPaths = <String>[];
+        final photoNames = (reviewMap['photos'] as List<dynamic>? ?? []).map(
+          (e) => e.toString(),
+        );
+
+        for (final name in photoNames) {
+          final bytes = photoData[name];
+          if (bytes == null) continue;
+          final filename =
+              'merge_${DateTime.now().microsecondsSinceEpoch}_${name.split('/').last}';
+          if (kIsWeb) {
+            restoredPaths.add(
+              _dataImageFromBytes(bytes, _extensionFromPath(filename)),
+            );
+          } else {
+            final outFile = File(
+              '${restoreDir!.path}${Platform.pathSeparator}$filename',
+            );
+            await outFile.writeAsBytes(bytes, flush: true);
+            restoredPaths.add(outFile.path);
+          }
+        }
+        reviewMap['photos'] = restoredPaths;
+
+        final review = GardenReview.fromJson(reviewMap);
+        final number = _normalizeGardenNumber(review.number);
+        review.number = number;
+
+        if (_reviews.containsKey(number)) {
+          if (!overwriteDuplicates) {
+            review.remarkController.dispose();
+            skipped++;
+            continue;
+          }
+          _reviews[number]?.remarkController.dispose();
+          updated++;
+        } else {
+          added++;
+        }
+
+        review.remarkController.addListener(_saveData);
+        _reviews[number] = review;
+      }
+
+      final currentTotal = _totalGardensCount;
+      final backupTotal = int.tryParse('${backupMap['gesamtGaerten']}') ?? 0;
+      if (currentTotal == 0 && backupTotal > 0) {
+        _gesamtGaertenController.text = '${backupTotal.clamp(0, 700)}';
+      }
+      if (_selectedGarden.isEmpty && _reviews.isNotEmpty) {
+        _selectedGarden = _gardenNumbers.first;
+      }
+
+      setState(() {});
+      await _saveData();
+      _showMessage(
+        'Zusammengeführt: $added neu, $updated überschrieben, $skipped übersprungen.',
+      );
+    } catch (e) {
+      _showMessage('Fehler beim Zusammenführen: $e');
+    }
+  }
+
+  Future<Uint8List> _signaturePointsToPng(List<Offset?> points) async {
+    const width = 700.0;
+    const height = 260.0;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+
+    final background = Paint()..color = Colors.white;
+    canvas.drawRect(const Rect.fromLTWH(0, 0, width, height), background);
+
+    final borderPaint = Paint()
+      ..color = Colors.black26
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    canvas.drawRect(const Rect.fromLTWH(0, 0, width, height), borderPaint);
+
+    final linePaint = Paint()
+      ..color = Colors.black
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    for (var i = 0; i < points.length - 1; i++) {
+      final current = points[i];
+      final next = points[i + 1];
+      if (current != null && next != null) {
+        canvas.drawLine(
+          Offset(current.dx * width, current.dy * height),
+          Offset(next.dx * width, next.dy * height),
+          linePaint,
+        );
+      }
+    }
+
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(width.toInt(), height.toInt());
+    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+    return byteData!.buffer.asUint8List();
+  }
+
+  Future<void> _captureSignature({required bool forVerein}) async {
+    final nameController = TextEditingController(
+      text: forVerein
+          ? (_vereinSignatureName.isNotEmpty
+                ? _vereinSignatureName
+                : _vereinController.text.trim())
+          : (_prueferSignatureName.isNotEmpty
+                ? _prueferSignatureName
+                : _teilnehmerController.text.trim()),
+    );
+    final points = <Offset?>[];
+    final title = forVerein
+        ? 'Unterschrift Verein'
+        : 'Unterschrift Prüfer / Teilnehmer';
+
+    final result = await showDialog<_SignatureResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final mediaQuery = MediaQuery.of(context);
+          return Dialog(
+            insetPadding: EdgeInsets.symmetric(
+              horizontal: mediaQuery.size.width < 600 ? 8 : 24,
+              vertical: 12,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 780,
+                maxHeight: mediaQuery.size.height - 24,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          tooltip: 'Abbrechen',
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text(
+                              'Mit der Unterschrift wird die Kenntnisnahme des Protokolls bestätigt. Diese digitale Unterschrift ersetzt keine qualifizierte elektronische Signatur und keine gesetzlich vorgeschriebene Schriftform.',
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: nameController,
+                              decoration: InputDecoration(
+                                labelText: forVerein
+                                    ? 'Name Vertreter Verein'
+                                    : 'Name Vertreter Prüfer / Teilnehmer',
+                                border: const OutlineInputBorder(),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'Bitte im weißen Feld mit Finger oder Stift unterschreiben.',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 6),
+                            AspectRatio(
+                              aspectRatio: 700 / 260,
+                              child: LayoutBuilder(
+                                builder: (context, constraints) {
+                                  Offset normalized(Offset position) {
+                                    return Offset(
+                                      (position.dx / constraints.maxWidth)
+                                          .clamp(0.0, 1.0),
+                                      (position.dy / constraints.maxHeight)
+                                          .clamp(0.0, 1.0),
+                                    );
+                                  }
+
+                                  return Container(
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      border: Border.all(color: Colors.black26),
+                                    ),
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onPanStart: (details) {
+                                        setDialogState(() {
+                                          points.add(
+                                            normalized(details.localPosition),
+                                          );
+                                        });
+                                      },
+                                      onPanUpdate: (details) {
+                                        setDialogState(() {
+                                          points.add(
+                                            normalized(details.localPosition),
+                                          );
+                                        });
+                                      },
+                                      onPanEnd: (_) {
+                                        setDialogState(() {
+                                          points.add(null);
+                                        });
+                                      },
+                                      child: CustomPaint(
+                                        painter: SignaturePainter(points),
+                                        child: const SizedBox.expand(),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          child: const Text('Abbrechen'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () {
+                            setDialogState(points.clear);
+                          },
+                          child: const Text('Neu zeichnen'),
+                        ),
+                        FilledButton(
+                          onPressed: points.whereType<Offset>().length < 2
+                              ? null
+                              : () async {
+                                  final bytes = await _signaturePointsToPng(
+                                    points,
+                                  );
+                                  if (!context.mounted) return;
+                                  Navigator.of(context).pop(
+                                    _SignatureResult(
+                                      bytes: bytes,
+                                      name: nameController.text.trim(),
+                                    ),
+                                  );
+                                },
+                          child: const Text('Speichern'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    nameController.dispose();
+
+    if (result == null) return;
+
+    setState(() {
+      if (forVerein) {
+        _vereinSignatureBytes = result.bytes;
+        _vereinSignatureName = result.name;
+        _vereinSignatureDate = DateTime.now();
+      } else {
+        _prueferSignatureBytes = result.bytes;
+        _prueferSignatureName = result.name;
+        _prueferSignatureDate = DateTime.now();
+      }
+    });
+    await _saveData();
+    _showMessage('$title wurde gespeichert.');
+  }
+
+  Future<void> _deleteSignature({required bool forVerein}) async {
+    setState(() {
+      if (forVerein) {
+        _vereinSignatureBytes = null;
+        _vereinSignatureName = '';
+        _vereinSignatureDate = null;
+      } else {
+        _prueferSignatureBytes = null;
+        _prueferSignatureName = '';
+        _prueferSignatureDate = null;
+      }
+    });
+    await _saveData();
+    _showMessage(
+      forVerein
+          ? 'Unterschrift Verein wurde gelöscht.'
+          : 'Unterschrift Prüfer / Teilnehmer wurde gelöscht.',
+    );
+  }
+
+  Future<void> _confirmResetAllData() async {
+    final firstConfirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Alles zurücksetzen?'),
+        content: const Text(
+          'Möchtest du wirklich alle Eingaben, Fotos und Bewertungen löschen und die Felder zurücksetzen?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(context).pop(true),
+            icon: const Icon(Icons.warning_amber_rounded),
+            label: const Text('Weiter'),
+          ),
+        ],
+      ),
+    );
+
+    if (firstConfirm != true) return;
+
+    final exportBackup = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Backup vorher exportieren?'),
+        content: const Text(
+          'Vor dem Zurücksetzen kannst du die aktuellen Daten als Backup-Datei speichern.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Ohne Backup weiter'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Backup speichern'),
+          ),
+        ],
+      ),
+    );
+
+    if (exportBackup == true) {
+      await _exportBackupZip();
+    }
+
+    final secondConfirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Wirklich endgültig löschen?'),
+        content: const Text(
+          'Dieser Schritt löscht alle Felder, Bewertungen und Fotos in der App.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.of(context).pop(true),
+            icon: const Icon(Icons.delete_forever),
+            label: const Text('Endgültig zurücksetzen'),
+          ),
+        ],
+      ),
+    );
+
+    if (secondConfirm == true) {
+      await _resetAllData();
+    }
+  }
+
+  Future<void> _resetAllData() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(GartenbegehungApp.storageKey);
+
+    for (final review in _reviews.values) {
+      review.remarkController.dispose();
+    }
+
+    _reviews.clear();
+
+    for (final section in _protocolSections) {
+      for (final item in section.items) {
+        item.currentPoints = 0;
+      }
+    }
+
+    _vereinController.clear();
+    _teilnehmerController.clear();
+    _gesamtGaertenController.clear();
+    await _applyDefaultCustomFields(prefs);
+    _searchController.clear();
+    _gardenInputController.clear();
+    _datum = DateTime.now();
+    _selectedGarden = '';
+    _vereinSignatureBytes = null;
+    _vereinSignatureName = '';
+    _vereinSignatureDate = null;
+    _prueferSignatureBytes = null;
+    _prueferSignatureName = '';
+    _prueferSignatureDate = null;
+
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _datum,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) {
+      setState(() => _datum = picked);
+      _saveData();
+    }
+  }
+
+  Future<String?> _persistPickedPhoto(
+    XFile image, {
+    required String gardenNumber,
+  }) async {
+    try {
+      final extension = _extensionFromPath(
+        image.name.isEmpty ? image.path : image.name,
+      );
+      final bytes = await image.readAsBytes();
+      if (bytes.isEmpty) return null;
+
+      if (kIsWeb) {
+        return _dataImageFromBytes(bytes, extension);
+      }
+
+      final documentsDirectory = await getApplicationDocumentsDirectory();
+      final photoDirectory = Directory(
+        '${documentsDirectory.path}${Platform.pathSeparator}garden_photos',
+      );
+      if (!await photoDirectory.exists()) {
+        await photoDirectory.create(recursive: true);
+      }
+
+      final targetName =
+          'garden_${_safeFilePart(gardenNumber)}_${DateTime.now().microsecondsSinceEpoch}$extension';
+      final targetFile = File(
+        '${photoDirectory.path}${Platform.pathSeparator}$targetName',
+      );
+      await targetFile.writeAsBytes(bytes, flush: true);
+      return targetFile.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _capturePhoto() async {
+    if (_selectedGarden.isEmpty) {
+      _showMessage('Bitte zuerst eine Gartennummer auswählen oder anlegen.');
+      return;
+    }
+
+    final review = _ensureReview(_selectedGarden);
+    final picker = ImagePicker();
+    final image = await picker.pickImage(
+      source: ImageSource.camera,
+      imageQuality: 75,
+    );
+    if (image == null) return;
+
+    final storedPhoto = await _persistPickedPhoto(
+      image,
+      gardenNumber: review.number,
+    );
+    if (storedPhoto == null) {
+      _showMessage('Das aufgenommene Foto konnte nicht gespeichert werden.');
+      return;
+    }
+
+    setState(() {
+      review.photos.add(storedPhoto);
+      if (review.status != GardenStatus.finished) {
+        review.status = GardenStatus.inProgress;
+      }
+    });
+    _saveData();
+  }
+
+  Future<void> _renameSelectedGarden() async {
+    if (_selectedGarden.isEmpty) return;
+
+    final controller = TextEditingController(text: _selectedGarden);
+    final newNumber = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Gartennummer ändern'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(
+            labelText: 'Neue Gartennummer',
+            border: OutlineInputBorder(),
+          ),
+          onSubmitted: (value) => Navigator.of(context).pop(value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: const Text('Ändern'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+
+    final cleaned = _normalizeGardenNumber(newNumber ?? '');
+    if (cleaned.isEmpty || cleaned == _selectedGarden) return;
+
+    if (_reviews.containsKey(cleaned)) {
+      _showMessage('Garten $cleaned ist bereits vorhanden.');
+      return;
+    }
+
+    final review = _reviews.remove(_selectedGarden);
+    if (review == null) return;
+
+    setState(() {
+      review.number = cleaned;
+      _reviews[cleaned] = review;
+      _selectedGarden = cleaned;
+      _searchController.clear();
+    });
+    await _saveData();
+    _showMessage('Gartennummer wurde geändert.');
+  }
+
+  Future<void> _uploadPhotos() async {
+    if (_selectedGarden.isEmpty) {
+      _showMessage('Bitte zuerst eine Gartennummer auswählen oder anlegen.');
+      return;
+    }
+
+    final picked = await FilePicker.pickFiles(
+      type: FileType.image,
+    );
+    if (picked == null || picked.isEmpty) return;
+
+    final review = _ensureReview(_selectedGarden);
+    final addedPhotos = <String>[];
+
+    Directory? photoDir;
+    if (!kIsWeb) {
+      final docsDir = await getApplicationDocumentsDirectory();
+      photoDir = Directory(
+        '${docsDir.path}${Platform.pathSeparator}garden_photos',
+      );
+      if (!await photoDir.exists()) {
+        await photoDir.create(recursive: true);
+      }
+    }
+
+    for (final file in picked) {
+      final ext = _extensionFromPath(file.name);
+      if (kIsWeb) {
+        final bytes = await file.readAsBytes();
+        addedPhotos.add(_dataImageFromBytes(bytes, ext));
+        continue;
+      }
+
+      final sourcePath = file.path;
+      if (sourcePath == null || sourcePath.isEmpty || photoDir == null) {
+        continue;
+      }
+      final sourceFile = File(sourcePath);
+      if (!await sourceFile.exists()) continue;
+
+      final targetName =
+          'garden_${_safeFilePart(_selectedGarden)}_${DateTime.now().microsecondsSinceEpoch}$ext';
+      final targetFile = File(
+        '${photoDir.path}${Platform.pathSeparator}$targetName',
+      );
+      await sourceFile.copy(targetFile.path);
+      addedPhotos.add(targetFile.path);
+    }
+
+    if (addedPhotos.isEmpty) {
+      _showMessage('Es wurden keine Fotos übernommen.');
+      return;
+    }
+
+    setState(() {
+      review.photos.addAll(addedPhotos);
+      if (review.status != GardenStatus.finished) {
+        review.status = GardenStatus.inProgress;
+      }
+    });
+    await _saveData();
+    _showMessage('${addedPhotos.length} Foto(s) hinzugefügt.');
+  }
+
+  Future<void> _markSelectedGardenWithoutDefects() async {
+    if (_selectedGarden.isEmpty) {
+      _showMessage('Bitte zuerst eine Gartennummer auswählen oder anlegen.');
+      return;
+    }
+
+    final review = _ensureReview(_selectedGarden);
+    setState(() {
+      for (final key in review.defects.keys.toList()) {
+        review.defects[key] = false;
+      }
+      review.checkedWithoutDefects = true;
+      review.recheckEnabled = false;
+      review.fixedDefects.clear();
+      review.recheckDate = null;
+      review.status = GardenStatus.finished;
+    });
+    await _saveData();
+    _showMessage('Garten $_selectedGarden wurde ohne Mängel erfasst.');
+  }
+
+  Future<void> _deletePhoto(String path) async {
+    if (_selectedGarden.isEmpty) return;
+    final review = _ensureReview(_selectedGarden);
+
+    setState(() {
+      review.photos.remove(path);
+      if (!review.hasContent) {
+        review.status = GardenStatus.open;
+      }
+    });
+
+    try {
+      if (!_isDataImage(path)) {
+        final file = File(path);
+        if (await file.exists()) {
+          await file.delete();
+        }
+      }
+    } catch (_) {}
+
+    _saveData();
+  }
+
+  PdfColor _pdfDefectColor(double percent) {
+    if (percent > 75) {
+      return PdfColor(0.85, 0.2, 0.2);
+    }
+    if (percent >= 50) {
+      return PdfColor(0.95, 0.45, 0.2);
+    }
+    if (percent >= 30) {
+      return PdfColor(0.95, 0.8, 0.2);
+    }
+    return PdfColor(0.4, 0.73, 0.42);
+  }
+
+  pw.Widget _buildDefectChartPdf() {
+    if (_totalGardensCount <= 0) {
+      return pw.Container(
+        padding: const pw.EdgeInsets.all(10),
+        decoration: pw.BoxDecoration(border: pw.Border.all()),
+        child: pw.Text(
+          'Kein Diagramm möglich, da keine Gesamtanzahl der Gärten eingetragen ist.',
+        ),
+      );
+    }
+
+    final stats = _defectStats.entries.where((e) => e.value > 0).toList();
+
+    if (stats.isEmpty) {
+      return pw.Container(
+        padding: const pw.EdgeInsets.all(10),
+        decoration: pw.BoxDecoration(border: pw.Border.all()),
+        child: pw.Text('Keine Mängel für ein Diagramm vorhanden.'),
+      );
+    }
+
+    return pw.Container(
+      padding: const pw.EdgeInsets.all(10),
+      decoration: pw.BoxDecoration(border: pw.Border.all()),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            'Diagramm der Mängel in Abhängigkeit der Gesamtanzahl der Gärten',
+            style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 4),
+          pw.Text(
+            'Grundlage: $_totalGardensCount Gärten = 100 %',
+            style: const pw.TextStyle(fontSize: 9),
+          ),
+          pw.SizedBox(height: 10),
+          ...stats.map((entry) {
+            final percent = (entry.value / _totalGardensCount) * 100;
+            final barColor = _pdfDefectColor(percent);
+
+            return pw.Padding(
+              padding: const pw.EdgeInsets.only(bottom: 10),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    '${entry.key}: ${entry.value} von $_totalGardensCount Gärten (${percent.toStringAsFixed(1)} %)',
+                    style: const pw.TextStyle(fontSize: 9),
+                  ),
+                  pw.SizedBox(height: 3),
+                  pw.Container(
+                    height: 14,
+                    width: 400,
+                    decoration: pw.BoxDecoration(
+                      border: pw.Border.all(width: 0.5),
+                    ),
+                    child: pw.Row(
+                      children: [
+                        pw.Container(
+                          width: 400 * (percent.clamp(0, 100) / 100),
+                          height: 14,
+                          color: barColor,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+          pw.SizedBox(height: 6),
+          pw.Text(
+            'Farblogik: ab 30 % gelb, ab 50 % gelb/rot, über 75 % rot',
+            style: const pw.TextStyle(fontSize: 8),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _createPdf() async {
+    final pdf = pw.Document();
+    final dateText = DateFormat('dd.MM.yyyy').format(_datum);
+    final reviews =
+        _reviews.values.where((review) => review.hasContent).toList()
+          ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
+
+    pw.MemoryImage? logoImage;
+    try {
+      final logoBytes = await rootBundle.load(AppConfig.current.logoAsset);
+      logoImage = pw.MemoryImage(logoBytes.buffer.asUint8List());
+    } catch (_) {
+      logoImage = null;
+    }
+
+    pdf.addPage(
+      pw.MultiPage(
+        margin: const pw.EdgeInsets.all(24),
+        build: (context) => [
+          pw.Container(
+            padding: const pw.EdgeInsets.only(bottom: 12),
+            decoration: const pw.BoxDecoration(
+              border: pw.Border(bottom: pw.BorderSide(width: 1)),
+            ),
+            child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.center,
+              children: [
+                if (logoImage != null)
+                  pw.Image(logoImage, width: 56, height: 56),
+                if (logoImage != null) pw.SizedBox(width: 12),
+                pw.Expanded(
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        GartenbegehungApp.appTitle,
+                        style: pw.TextStyle(
+                          fontSize: 16,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                      pw.SizedBox(height: 4),
+                      pw.Text(
+                        GartenbegehungApp.organizationName,
+                        style: const pw.TextStyle(fontSize: 10),
+                      ),
+                      pw.SizedBox(height: 4),
+                      pw.Text(
+                        'Protokoll zur Gartenbegehung',
+                        style: const pw.TextStyle(fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                pw.Container(
+                  padding: const pw.EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: pw.BoxDecoration(border: pw.Border.all()),
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        'Datum',
+                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                      ),
+                      pw.Text(dateText),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 16),
+          pw.Container(
+            padding: const pw.EdgeInsets.all(10),
+            decoration: pw.BoxDecoration(border: pw.Border.all()),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  'Grunddaten',
+                  style: pw.TextStyle(
+                    fontSize: 13,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                pw.SizedBox(height: 8),
+                pw.Table(
+                  border: pw.TableBorder.all(),
+                  columnWidths: {
+                    0: const pw.FlexColumnWidth(2),
+                    1: const pw.FlexColumnWidth(5),
+                  },
+                  children: [
+                    _pdfRow(
+                      'Kleingartenverein',
+                      _vereinController.text.isEmpty
+                          ? '-'
+                          : _vereinController.text,
+                    ),
+                    _pdfRow(
+                      'Teilnehmer / Prüfer',
+                      _teilnehmerController.text.trim().isEmpty
+                          ? '-'
+                          : _teilnehmerController.text.trim(),
+                    ),
+                    for (final field in _customFields)
+                      if (field.hasContent) _pdfRow(field.label, field.value),
+                    _pdfRow('Anzahl bewerteter Gärten', '${reviews.length}'),
+                    _pdfRow('Gesamtzahl der Gärten', '$_totalGardensCount'),
+                    _pdfRow(
+                      'Gärten mit Mängeln',
+                      '$_gardensWithDefects (${_defectPercent.toStringAsFixed(1)} %)',
+                    ),
+                    _pdfRow(
+                      'Gärten ohne Mängel',
+                      '$_gardensWithoutDefects (${_withoutDefectsPercent.toStringAsFixed(1)} %)',
+                    ),
+                    if (AppConfig.current.includeClubRating)
+                      _pdfRow(
+                        'Gesamtpunktzahl Verein',
+                        '$_protocolTotal / 100',
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (AppConfig.current.includeClubRating) ...[
+            pw.SizedBox(height: 18),
+            pw.Text(
+              'Punkteprotokoll Verein',
+              style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
+            ),
+            pw.SizedBox(height: 8),
+            ..._protocolSections.map((section) {
+              return pw.Container(
+                margin: const pw.EdgeInsets.only(bottom: 12),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Container(
+                      width: double.infinity,
+                      padding: const pw.EdgeInsets.all(8),
+                      decoration: pw.BoxDecoration(border: pw.Border.all()),
+                      child: pw.Text(
+                        section.title,
+                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                      ),
+                    ),
+                    pw.Table(
+                      border: pw.TableBorder.all(),
+                      columnWidths: {
+                        0: const pw.FlexColumnWidth(6),
+                        1: const pw.FlexColumnWidth(1.5),
+                        2: const pw.FlexColumnWidth(1.5),
+                      },
+                      children: [
+                        pw.TableRow(
+                          children: [
+                            _pdfHeaderCell('Bewertungspunkt'),
+                            _pdfHeaderCell('Soll'),
+                            _pdfHeaderCell('Ist'),
+                          ],
+                        ),
+                        ...section.items.map(
+                          (item) => pw.TableRow(
+                            children: [
+                              _pdfCell(item.label),
+                              _pdfCell('0-${item.maxPoints}'),
+                              _pdfCell('${item.currentPoints}'),
+                            ],
+                          ),
+                        ),
+                        pw.TableRow(
+                          children: [
+                            _pdfHeaderCell('Abschnittssumme'),
+                            _pdfHeaderCell('0-${section.maxPoints}'),
+                            _pdfHeaderCell('${section.totalPoints}'),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+            pw.SizedBox(height: 10),
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.all(10),
+              decoration: pw.BoxDecoration(border: pw.Border.all()),
+              child: pw.Text(
+                'Gesamtpunktzahl Verein: $_protocolTotal / 100',
+                style: pw.TextStyle(
+                  fontSize: 12,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+          pw.SizedBox(height: 20),
+          pw.Text(
+            'Gartenbegehung je Parzelle',
+            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 8),
+          pw.Container(
+            padding: const pw.EdgeInsets.all(10),
+            decoration: pw.BoxDecoration(border: pw.Border.all()),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  'Gesamtübersicht der Anlage',
+                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                ),
+                pw.SizedBox(height: 6),
+                pw.Text(
+                  '$_totalGardensCount Gärten, davon $_gardensWithDefects mit Mängeln (${_defectPercent.toStringAsFixed(1)} %) und $_gardensWithoutDefects ohne Mängel (${_withoutDefectsPercent.toStringAsFixed(1)} %)',
+                ),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 8),
+          _buildDefectChartPdf(),
+          pw.SizedBox(height: 8),
+          ...reviews.map((review) {
+            final activeDefects = review.defects.entries
+                .where((entry) => entry.value)
+                .map((entry) => entry.key)
+                .toList();
+
+            final photoWidgets = review.photos
+                .map(buildPdfPhotoWidget)
+                .whereType<pw.Widget>()
+                .toList();
+
+            return pw.Container(
+              margin: const pw.EdgeInsets.only(bottom: 16),
+              padding: const pw.EdgeInsets.all(10),
+              decoration: pw.BoxDecoration(border: pw.Border.all()),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                      pw.Text(
+                        'Garten ${review.number}',
+                        style: pw.TextStyle(
+                          fontSize: 13,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                      pw.Text('Status: ${review.statusLabel}'),
+                    ],
+                  ),
+                  pw.SizedBox(height: 8),
+                  pw.Table(
+                    border: pw.TableBorder.all(),
+                    columnWidths: {
+                      0: const pw.FlexColumnWidth(2),
+                      1: const pw.FlexColumnWidth(6),
+                    },
+                    children: [
+                      _pdfRow(
+                        'Mängel',
+                        activeDefects.isEmpty
+                            ? (review.checkedWithoutDefects
+                                  ? 'ohne Mängel geprüft'
+                                  : 'keine Auswahl')
+                            : activeDefects.join(', '),
+                      ),
+                      _pdfRow(
+                        'Bemerkung',
+                        review.remarkController.text.trim().isEmpty
+                            ? '-'
+                            : review.remarkController.text.trim(),
+                      ),
+                      _pdfRow('Anzahl Fotos', '${review.photos.length}'),
+                    ],
+                  ),
+                  if (photoWidgets.isNotEmpty) ...[
+                    pw.SizedBox(height: 8),
+                    pw.Text(
+                      'Fotos',
+                      style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                    ),
+                    pw.SizedBox(height: 6),
+                    pw.Wrap(spacing: 8, runSpacing: 8, children: photoWidgets),
+                  ],
+                ],
+              ),
+            );
+          }),
+          pw.SizedBox(height: 24),
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.all(10),
+            decoration: pw.BoxDecoration(border: pw.Border.all()),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  'Digitale Kenntnisnahme',
+                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                ),
+                pw.SizedBox(height: 6),
+                pw.Text(
+                  'Mit den folgenden Unterschriften wird bestätigt, dass das Protokoll zur Kenntnis genommen wurde. Diese digitalen Unterschriften ersetzen keine qualifizierte elektronische Signatur und keine gesetzlich vorgeschriebene Schriftform.',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+                pw.SizedBox(height: 12),
+                pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    _signatureBox(
+                      title: 'Unterschrift Verein',
+                      role: 'Vertreter Verein',
+                      signatureBytes: _vereinSignatureBytes,
+                      name: _vereinSignatureName,
+                      date: _vereinSignatureDate,
+                    ),
+                    _signatureBox(
+                      title: 'Unterschrift Prüfer / Teilnehmer',
+                      role: 'Vertreter Prüfer / Teilnehmer',
+                      signatureBytes: _prueferSignatureBytes,
+                      name: _prueferSignatureName,
+                      date: _prueferSignatureDate,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+        footer: (context) => pw.Container(
+          alignment: pw.Alignment.centerRight,
+          margin: const pw.EdgeInsets.only(top: 10),
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.end,
+            children: [
+              pw.Text(
+                'Rechte: Stadtverband der Gartenfreunde Halle/Saale e. V.',
+                style: const pw.TextStyle(fontSize: 8),
+              ),
+              pw.Text(
+                'Entwicklung: Andreas Klemmstein & Stephanie Schelenz ${GartenbegehungApp.appVersion}',
+                style: const pw.TextStyle(fontSize: 8),
+              ),
+              pw.SizedBox(height: 2),
+              pw.Text(
+                'Seite ${context.pageNumber} / ${context.pagesCount}',
+                style: const pw.TextStyle(fontSize: 9),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final pdfBytes = await pdf.save();
+    final fileName =
+        '${AppConfig.current.backupFilePrefix}_protokoll_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.pdf';
+
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PdfPreviewPage(
+          bytes: pdfBytes,
+          fileName: fileName,
+        ),
+      ),
+    );
+  }
+
+  Future<pw.MemoryImage?> _loadPdfLogoImage() async {
+    try {
+      final logoBytes = await rootBundle.load(AppConfig.current.logoAsset);
+      return pw.MemoryImage(logoBytes.buffer.asUint8List());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  pw.Document _buildGardenPdfDocument(
+    GardenReview review, {
+    required pw.MemoryImage? logoImage,
+    required String dateText,
+  }) {
+    final pdf = pw.Document();
+    final activeDefects = review.defects.entries
+        .where((entry) => entry.value)
+        .map((entry) => entry.key)
+        .toList();
+
+    final photoWidgets = review.photos
+        .map(buildPdfPhotoWidget)
+        .whereType<pw.Widget>()
+        .toList();
+
+    pdf.addPage(
+      pw.MultiPage(
+        margin: const pw.EdgeInsets.all(24),
+        build: (context) => [
+          pw.Container(
+            padding: const pw.EdgeInsets.only(bottom: 12),
+            decoration: const pw.BoxDecoration(
+              border: pw.Border(bottom: pw.BorderSide(width: 1)),
+            ),
+            child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.center,
+              children: [
+                if (logoImage != null)
+                  pw.Image(logoImage, width: 56, height: 56),
+                if (logoImage != null) pw.SizedBox(width: 12),
+                pw.Expanded(
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        GartenbegehungApp.appTitle,
+                        style: pw.TextStyle(
+                          fontSize: 16,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                      pw.SizedBox(height: 4),
+                      pw.Text(
+                        GartenbegehungApp.organizationName,
+                        style: const pw.TextStyle(fontSize: 10),
+                      ),
+                      pw.SizedBox(height: 4),
+                      pw.Text(
+                        'Protokoll zur Gartenbegehung - Einzelgarten',
+                        style: const pw.TextStyle(fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                pw.Container(
+                  padding: const pw.EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: pw.BoxDecoration(border: pw.Border.all()),
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        'Datum',
+                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                      ),
+                      pw.Text(dateText),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 16),
+          pw.Container(
+            padding: const pw.EdgeInsets.all(10),
+            decoration: pw.BoxDecoration(border: pw.Border.all()),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  'Grunddaten',
+                  style: pw.TextStyle(
+                    fontSize: 13,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                pw.SizedBox(height: 8),
+                pw.Table(
+                  border: pw.TableBorder.all(),
+                  columnWidths: {
+                    0: const pw.FlexColumnWidth(2),
+                    1: const pw.FlexColumnWidth(5),
+                  },
+                  children: [
+                    _pdfRow(
+                      'Kleingartenverein',
+                      _vereinController.text.isEmpty
+                          ? '-'
+                          : _vereinController.text,
+                    ),
+                    _pdfRow(
+                      'Teilnehmer / Prüfer',
+                      _teilnehmerController.text.trim().isEmpty
+                          ? '-'
+                          : _teilnehmerController.text.trim(),
+                    ),
+                    for (final field in _customFields)
+                      if (field.hasContent) _pdfRow(field.label, field.value),
+                    _pdfRow('Garten', review.number),
+                    _pdfRow('Status', review.statusLabel),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 18),
+          pw.Container(
+            padding: const pw.EdgeInsets.all(10),
+            decoration: pw.BoxDecoration(border: pw.Border.all()),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  'Garten ${review.number}',
+                  style: pw.TextStyle(
+                    fontSize: 13,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                pw.SizedBox(height: 8),
+                pw.Text(
+                  'Mängel',
+                  style: pw.TextStyle(
+                    fontSize: 11,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                pw.SizedBox(height: 4),
+                if (activeDefects.isEmpty)
+                  pw.Text(
+                    review.checkedWithoutDefects
+                        ? 'ohne Mängel geprüft'
+                        : 'keine Auswahl',
+                    style: const pw.TextStyle(fontSize: 10),
+                  )
+                else
+                  pw.Table(
+                    border: pw.TableBorder.all(),
+                    columnWidths: review.recheckEnabled
+                        ? {
+                            0: const pw.FlexColumnWidth(6),
+                            1: const pw.FlexColumnWidth(2),
+                          }
+                        : {0: const pw.FlexColumnWidth(1)},
+                    children: [
+                      if (review.recheckEnabled)
+                        pw.TableRow(
+                          decoration: const pw.BoxDecoration(
+                            color: PdfColors.grey200,
+                          ),
+                          children: [
+                            _pdfHeaderCell('Mangel'),
+                            _pdfHeaderCell('Nachkontrolle'),
+                          ],
+                        ),
+                      for (final defect in activeDefects)
+                        pw.TableRow(
+                          children: [
+                            _pdfCell(defect),
+                            if (review.recheckEnabled)
+                              _pdfCheckCell(
+                                review.fixedDefects.contains(defect),
+                              ),
+                          ],
+                        ),
+                    ],
+                  ),
+                if (review.recheckEnabled && review.recheckDate != null) ...[
+                  pw.SizedBox(height: 4),
+                  pw.Text(
+                    'Letzte Nachkontrolle: ${DateFormat('dd.MM.yyyy').format(review.recheckDate!)}',
+                    style: const pw.TextStyle(fontSize: 9),
+                  ),
+                ],
+                pw.SizedBox(height: 10),
+                pw.Table(
+                  border: pw.TableBorder.all(),
+                  columnWidths: {
+                    0: const pw.FlexColumnWidth(2),
+                    1: const pw.FlexColumnWidth(6),
+                  },
+                  children: [
+                    _pdfRow(
+                      'Bemerkung',
+                      review.remarkController.text.trim().isEmpty
+                          ? '-'
+                          : review.remarkController.text.trim(),
+                    ),
+                    _pdfRow('Anzahl Fotos', '${review.photos.length}'),
+                  ],
+                ),
+                if (photoWidgets.isNotEmpty) ...[
+                  pw.SizedBox(height: 8),
+                  pw.Text(
+                    'Fotos',
+                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                  ),
+                  pw.SizedBox(height: 6),
+                  pw.Wrap(spacing: 8, runSpacing: 8, children: photoWidgets),
+                ],
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 24),
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.all(10),
+            decoration: pw.BoxDecoration(border: pw.Border.all()),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  'Digitale Kenntnisnahme',
+                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                ),
+                pw.SizedBox(height: 6),
+                pw.Text(
+                  'Mit den folgenden Unterschriften wird bestätigt, dass das Protokoll zur Kenntnis genommen wurde. Diese digitalen Unterschriften ersetzen keine qualifizierte elektronische Signatur und keine gesetzlich vorgeschriebene Schriftform.',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+                pw.SizedBox(height: 12),
+                pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    _signatureBox(
+                      title: 'Unterschrift Verein',
+                      role: 'Vertreter Verein',
+                      signatureBytes: _vereinSignatureBytes,
+                      name: _vereinSignatureName,
+                      date: _vereinSignatureDate,
+                    ),
+                    _signatureBox(
+                      title: 'Unterschrift Prüfer / Teilnehmer',
+                      role: 'Vertreter Prüfer / Teilnehmer',
+                      signatureBytes: _prueferSignatureBytes,
+                      name: _prueferSignatureName,
+                      date: _prueferSignatureDate,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+        footer: (context) => pw.Container(
+          alignment: pw.Alignment.centerRight,
+          margin: const pw.EdgeInsets.only(top: 10),
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.end,
+            children: [
+              pw.Text(
+                'Rechte: Stadtverband der Gartenfreunde Halle/Saale e. V.',
+                style: const pw.TextStyle(fontSize: 8),
+              ),
+              pw.Text(
+                'Entwicklung: Andreas Klemmstein & Stephanie Schelenz ${GartenbegehungApp.appVersion}',
+                style: const pw.TextStyle(fontSize: 8),
+              ),
+              pw.SizedBox(height: 2),
+              pw.Text(
+                'Seite ${context.pageNumber} / ${context.pagesCount}',
+                style: const pw.TextStyle(fontSize: 9),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return pdf;
+  }
+
+  // ------------------------------------------------- Kleingartenverwaltung
+  // 4.2.0: Gartennummern und Verein aus dem gemeinsamen Datenordner laden,
+  // Begehungsprotokolle dort bei der Parzelle ablegen.
+
+  Future<void> _kgvStatusAktualisieren() async {
+    final text = await _kgv.status();
+    if (mounted) setState(() => _kgvStatus = text);
+  }
+
+  Future<void> _datenordnerWaehlen() async {
+    final path = await FilePicker.getDirectoryPath(
+      dialogTitle: 'Datenordner der Kleingartenverwaltung wählen',
+    );
+    if (path == null || !mounted) return;
+    setState(() => _kgvBusy = true);
+    await _kgv.setzen(path);
+    await _kgvStatusAktualisieren();
+    if (mounted) setState(() => _kgvBusy = false);
+  }
+
+  Future<void> _datenordnerTrennen() async {
+    setState(() => _kgvBusy = true);
+    await _kgv.setzen(null);
+    await _kgvStatusAktualisieren();
+    if (mounted) setState(() => _kgvBusy = false);
+  }
+
+  /// Übernimmt Vereinsname, Gesamtzahl und alle Gartennummern. Vorhandene
+  /// Gärten mit ihren Mängeln, Fotos und Bemerkungen bleiben unverändert.
+  Future<void> _ausKgvLaden() async {
+    KgvDaten? gelesen;
+    try {
+      gelesen = await _kgv.lesen();
+    } catch (e) {
+      _showMessage('Datenordner nicht lesbar: $e');
+      return;
+    }
+    if (gelesen == null) {
+      _showMessage(
+        'Im Datenordner liegen noch keine Daten der Kleingartenverwaltung.',
+      );
+      return;
+    }
+    final kgv = gelesen;
+    final nummern = kgv.parzellennummern();
+    final gesamt = kgv.stammdaten['gesamtanzahlGaerten'];
+    final anzahl = (gesamt is num && gesamt > 0 ? gesamt.toInt() : nummern.length)
+        .clamp(0, 700);
+    final vorher = _reviews.length;
+    setState(() {
+      if (kgv.vereinsname.isNotEmpty) _vereinController.text = kgv.vereinsname;
+      _gesamtGaertenController.text = anzahl == 0 ? '' : '$anzahl';
+      for (final nummer in nummern) {
+        _ensureReview(nummer);
+      }
+    });
+    await _saveData();
+    final neu = _reviews.length - vorher;
+    _showMessage(
+      'Verein übernommen, $neu Gärten neu in die Liste aufgenommen '
+      '(insgesamt ${_reviews.length}).',
+    );
+  }
+
+  /// Legt für jeden erfassten Garten das Protokoll im Datenordner ab:
+  /// dokumente/Begehung/Parzelle <Nr>/Begehung_<Nr>_<JJJJ-MM-TT>.pdf
+  /// Ohne Datumsordner – die Kleingartenverwaltung zeigt nur Dateien direkt
+  /// im Parzellenordner. Eine erneute Ablage am selben Begehungstag ersetzt
+  /// die Datei (neuere Fassung desselben Protokolls).
+  Future<void> _pdfsImDatenordnerAblegen() async {
+    final ordner = _kgv.ordner;
+    if (ordner == null) return;
+    final reviews =
+        _reviews.values.where((review) => review.hasContent).toList()
+          ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
+    if (reviews.isEmpty) {
+      _showMessage('Es sind noch keine Gärten mit Daten erfasst.');
+      return;
+    }
+    setState(() => _kgvBusy = true);
+    try {
+      if (!await ordner.erreichbar()) {
+        _showMessage('Datenordner nicht erreichbar: ${ordner.wurzel}');
+        return;
+      }
+      KgvDaten? kgv;
+      try {
+        kgv = await _kgv.lesen();
+      } catch (_) {
+        // ohne Daten der Verwaltung: Gartennummer wie in der Begehung
+      }
+      final dateText = DateFormat('dd.MM.yyyy').format(_datum);
+      final dateiDatum = DateFormat('yyyy-MM-dd').format(_datum);
+      final logoImage = await _loadPdfLogoImage();
+      var anzahl = 0;
+      for (final review in reviews) {
+        // Schreibweise der Kleingartenverwaltung übernehmen (z. B. „12a“),
+        // damit der Ordner „Parzelle 12a“ exakt passt.
+        final parzelle =
+            (kgv?.parzelle(review.number)?['parzelle'] ?? review.number)
+                .toString();
+        final pdf = _buildGardenPdfDocument(
+          review,
+          logoImage: logoImage,
+          dateText: dateText,
+        );
+        final bytes = await pdf.save();
+        final zielOrdner = ordner.dokumentOrdner('Begehung', parzelle);
+        await zielOrdner.create(recursive: true);
+        final name = Datenordner.dateinameSicher(
+          'Begehung_${parzelle}_$dateiDatum.pdf',
+        );
+        await File(
+          '${zielOrdner.path}${Platform.pathSeparator}$name',
+        ).writeAsBytes(bytes, flush: true);
+        anzahl++;
+      }
+      _showMessage(
+        '$anzahl Begehungsprotokolle abgelegt (dokumente › Begehung › Parzelle …).',
+      );
+    } catch (e) {
+      _showMessage('Ablage im Datenordner fehlgeschlagen: $e');
+    } finally {
+      if (mounted) setState(() => _kgvBusy = false);
+    }
+  }
+
+  Widget _buildKgvKarte() {
+    final verbunden = _kgv.aktiv;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.sync_alt),
+                SizedBox(width: 8),
+                Text(
+                  'Kleingartenverwaltung',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              verbunden
+                  ? _kgv.pfad
+                  : 'Kein Datenordner verbunden. Die Begehung funktioniert auch ohne.',
+              style: const TextStyle(fontSize: 12),
+            ),
+            if (verbunden && _kgvStatus.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                _kgvStatus,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _kgvBusy ? null : _datenordnerWaehlen,
+                  icon: const Icon(Icons.folder_shared_outlined),
+                  label: Text(
+                    verbunden ? 'Anderen Datenordner' : 'Datenordner wählen',
+                  ),
+                ),
+                if (verbunden) ...[
+                  FilledButton.tonalIcon(
+                    onPressed: _kgvBusy ? null : _ausKgvLaden,
+                    icon: const Icon(Icons.download_outlined),
+                    label: const Text('Verein und Gärten laden'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: _kgvBusy ? null : _pdfsImDatenordnerAblegen,
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    label: const Text('PDFs im Datenordner ablegen'),
+                  ),
+                  TextButton.icon(
+                    onPressed: _kgvBusy ? null : _datenordnerTrennen,
+                    icon: const Icon(Icons.link_off_outlined),
+                    label: const Text('Trennen'),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _createGardenPdf(GardenReview review) async {
+    final dateText = DateFormat('dd.MM.yyyy').format(_datum);
+    final logoImage = await _loadPdfLogoImage();
+    final pdf = _buildGardenPdfDocument(
+      review,
+      logoImage: logoImage,
+      dateText: dateText,
+    );
+    final pdfBytes = await pdf.save();
+    final fileName =
+        '${AppConfig.current.backupFilePrefix}_garten_${_safeFilePart(review.number)}_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.pdf';
+
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PdfPreviewPage(
+          bytes: pdfBytes,
+          fileName: fileName,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _exportAllGardenPdfsZip() async {
+    try {
+      final reviews =
+          _reviews.values.where((review) => review.hasContent).toList()
+            ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
+
+      if (reviews.isEmpty) {
+        _showMessage('Es sind noch keine Gärten mit Daten erfasst.');
+        return;
+      }
+
+      final defaultName =
+          '${AppConfig.current.backupFilePrefix}_garten_protokolle_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.zip';
+      final chosenName = await _askFileName(
+        initialName: defaultName,
+        title: 'Dateiname für die Garten-PDFs wählen',
+      );
+      if (chosenName == null || chosenName.isEmpty) return;
+
+      final safeName = chosenName.toLowerCase().endsWith('.zip')
+          ? chosenName
+          : '$chosenName.zip';
+
+      final dateText = DateFormat('dd.MM.yyyy').format(_datum);
+      final logoImage = await _loadPdfLogoImage();
+
+      final archive = Archive();
+      for (final review in reviews) {
+        final pdf = _buildGardenPdfDocument(
+          review,
+          logoImage: logoImage,
+          dateText: dateText,
+        );
+        final bytes = await pdf.save();
+        final name = 'Garten_${_safeFilePart(review.number)}.pdf';
+        archive.addFile(ArchiveFile(name, bytes.length, bytes));
+      }
+
+      final zipped = ZipEncoder().encode(archive);
+      if (zipped == null) {
+        _showMessage('Garten-PDFs konnten nicht erstellt werden.');
+        return;
+      }
+      final zippedBytes = Uint8List.fromList(zipped);
+
+      if (kIsWeb) {
+        await Share.shareXFiles(
+          [
+            XFile.fromData(
+              zippedBytes,
+              mimeType: 'application/zip',
+              name: safeName,
+            ),
+          ],
+          text: 'Garten-Protokolle ${GartenbegehungApp.appTitle}',
+          subject: 'Garten-Protokolle ${GartenbegehungApp.appTitle}',
+        );
+
+        _showMessage('Garten-PDFs wurden zum Speichern/Teilen bereitgestellt.');
+        return;
+      }
+
+      final selectedPath = await FilePicker.saveFile(
+        dialogTitle: 'Garten-PDFs speichern',
+        fileName: safeName,
+        type: FileType.custom,
+        allowedExtensions: const ['zip'],
+        bytes: zippedBytes,
+      );
+
+      if (selectedPath == null) return;
+
+      if (!Platform.isAndroid && !Platform.isIOS) {
+        await File.fromUri(selectedPath).writeAsBytes(zippedBytes, flush: true);
+      }
+
+      _showMessage(
+        'Garten-PDFs wurden als ZIP gespeichert (${reviews.length} Gärten).',
+      );
+    } catch (e) {
+      _showMessage('Fehler beim Erstellen der Garten-PDFs: $e');
+    }
+  }
+
+  pw.TableRow _pdfRow(String label, String value) {
+    return pw.TableRow(children: [_pdfHeaderCell(label), _pdfCell(value)]);
+  }
+
+  pw.Widget _pdfHeaderCell(String text) {
+    return pw.Container(
+      padding: const pw.EdgeInsets.all(6),
+      child: pw.Text(
+        text,
+        style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
+      ),
+    );
+  }
+
+  pw.Widget _pdfCheckCell(bool checked) {
+    return pw.Container(
+      padding: const pw.EdgeInsets.all(6),
+      child: pw.Row(
+        children: [
+          pw.Container(
+            width: 10,
+            height: 10,
+            decoration: pw.BoxDecoration(border: pw.Border.all()),
+            child: checked
+                ? pw.Center(
+                    child: pw.Container(
+                      width: 6,
+                      height: 6,
+                      color: PdfColors.black,
+                    ),
+                  )
+                : null,
+          ),
+          pw.SizedBox(width: 6),
+          pw.Text(
+            checked ? 'behoben' : 'offen',
+            style: const pw.TextStyle(fontSize: 10),
+          ),
+        ],
+      ),
+    );
+  }
+
+  pw.Widget _pdfCell(String text) {
+    return pw.Container(
+      padding: const pw.EdgeInsets.all(6),
+      child: pw.Text(text, style: const pw.TextStyle(fontSize: 10)),
+    );
+  }
+
+  pw.Widget _signatureBox({
+    required String title,
+    required String role,
+    required Uint8List? signatureBytes,
+    required String name,
+    required DateTime? date,
+  }) {
+    return pw.SizedBox(
+      width: 245,
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            title,
+            style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 6),
+          pw.Container(
+            height: 70,
+            width: double.infinity,
+            alignment: pw.Alignment.bottomLeft,
+            child: signatureBytes == null
+                ? pw.SizedBox()
+                : pw.Image(
+                    pw.MemoryImage(signatureBytes),
+                    fit: pw.BoxFit.contain,
+                  ),
+          ),
+          pw.Container(
+            height: 1,
+            color: PdfColors.black,
+            width: double.infinity,
+          ),
+          pw.SizedBox(height: 4),
+          pw.Text(role, style: const pw.TextStyle(fontSize: 9)),
+          pw.SizedBox(height: 2),
+          pw.Text(
+            'Name: ${name.isEmpty ? '-' : name}',
+            style: const pw.TextStyle(fontSize: 8),
+          ),
+          pw.Text(
+            'Datum/Zeit: ${date == null ? '-' : DateFormat('dd.MM.yyyy HH:mm').format(date)}',
+            style: const pw.TextStyle(fontSize: 8),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedReview = _selectedGarden.isEmpty
+        ? null
+        : _ensureReview(_selectedGarden);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(
+          children: [
+            SizedBox(
+              width: 30,
+              height: 30,
+              child: FutureBuilder<ByteData>(
+                future: rootBundle.load(AppConfig.current.logoAsset),
+                builder: (context, snapshot) {
+                  if (!snapshot.hasData) {
+                    return const Icon(Icons.eco);
+                  }
+                  return Image.memory(snapshot.data!.buffer.asUint8List());
+                },
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    GartenbegehungApp.appTitle,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    GartenbegehungApp.organizationName,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(64),
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: TabBar(
+              controller: _tabController,
+              dividerColor: Colors.transparent,
+              indicatorSize: TabBarIndicatorSize.tab,
+              indicator: BoxDecoration(
+                color: Theme.of(context).colorScheme.primary,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              labelColor: Theme.of(context).colorScheme.onPrimary,
+              unselectedLabelColor: Theme.of(
+                context,
+              ).colorScheme.onSurfaceVariant,
+              labelStyle: const TextStyle(fontWeight: FontWeight.bold),
+              unselectedLabelStyle: const TextStyle(
+                fontWeight: FontWeight.normal,
+              ),
+              tabs: [
+                const Tab(text: 'Gartenbegehung'),
+                if (AppConfig.current.includeClubRating)
+                  const Tab(text: 'Punkteprotokoll'),
+                const Tab(text: 'Übersicht'),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          IconButton(
+            onPressed: _createPdf,
+            icon: const Icon(Icons.picture_as_pdf),
+            tooltip: 'PDF erstellen',
+          ),
+          IconButton(
+            onPressed: _confirmResetAllData,
+            icon: const Icon(Icons.delete_outline),
+            tooltip: 'Alles zurücksetzen',
+          ),
+        ],
+      ),
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          _buildGardenTab(selectedReview),
+          if (AppConfig.current.includeClubRating) _buildProtocolTab(),
+          _buildOverviewTab(),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _createPdf,
+        icon: const Icon(Icons.picture_as_pdf),
+        label: const Text('PDF'),
+      ),
+    );
+  }
+
+  void _addCustomField() {
+    final field = CustomField(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+    );
+    field.attach(_saveData, _saveCustomFieldDefaults);
+    setState(() => _customFields.add(field));
+    _saveData();
+  }
+
+  void _removeCustomField(CustomField field) {
+    final wasDefault = field.isDefault;
+    setState(() => _customFields.remove(field));
+    WidgetsBinding.instance.addPostFrameCallback((_) => field.dispose());
+    _saveData();
+    if (wasDefault) _saveCustomFieldDefaults();
+  }
+
+  Widget _buildCustomFieldsSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final field in _customFields)
+          Padding(
+            key: ValueKey(field.id),
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(12, 12, 4, 4),
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: field.labelController,
+                          onChanged: (_) => setState(() {}),
+                          decoration: const InputDecoration(
+                            labelText: 'Bezeichnung des Feldes',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Feld entfernen',
+                        icon: const Icon(Icons.remove_circle_outline),
+                        onPressed: () => _removeCustomField(field),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: TextField(
+                      controller: field.valueController,
+                      minLines: 1,
+                      maxLines: 4,
+                      decoration: InputDecoration(
+                        labelText: field.label.isEmpty
+                            ? 'Inhalt'
+                            : field.label,
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  CheckboxListTile(
+                    dense: true,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: EdgeInsets.zero,
+                    value: field.isDefault,
+                    title: const Text('Als Standard für diesen Verein merken'),
+                    onChanged: (value) {
+                      setState(() => field.isDefault = value ?? false);
+                      _saveData();
+                      _saveCustomFieldDefaults();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: _addCustomField,
+            icon: const Icon(Icons.add),
+            label: const Text('Feld hinzufügen'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRecheckSection(GardenReview review) {
+    final activeDefects = review.defects.entries
+        .where((entry) => entry.value)
+        .map((entry) => entry.key)
+        .toList();
+    final fixedCount = activeDefects
+        .where((defect) => review.fixedDefects.contains(defect))
+        .length;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SwitchListTile(
+            value: review.recheckEnabled,
+            onChanged: (value) {
+              setState(() {
+                review.recheckEnabled = value;
+                if (value) {
+                  review.recheckDate ??= DateTime.now();
+                }
+              });
+              _saveData();
+            },
+            title: const Text('Nachkontrolle (optional)'),
+            subtitle: Text(
+              review.recheckEnabled
+                  ? '$fixedCount von ${activeDefects.length} Mängeln behoben'
+                  : 'Einschalten, um behobene Mängel abzuhaken',
+            ),
+          ),
+          if (review.recheckEnabled) ...[
+            for (final defect in activeDefects)
+              CheckboxListTile(
+                value: review.fixedDefects.contains(defect),
+                onChanged: (value) {
+                  setState(() {
+                    if (value == true) {
+                      review.fixedDefects.add(defect);
+                    } else {
+                      review.fixedDefects.remove(defect);
+                    }
+                    review.recheckDate = DateTime.now();
+                  });
+                  _saveData();
+                },
+                title: Text(defect),
+                subtitle: Text(
+                  review.fixedDefects.contains(defect) ? 'behoben' : 'offen',
+                ),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+            if (review.recheckDate != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: Text(
+                  'Letzte Nachkontrolle: ${DateFormat('dd.MM.yyyy').format(review.recheckDate!)}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGardenTab(GardenReview? selectedReview) {
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(12),
+            children: [
+              _buildKgvKarte(),
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: _pickDate,
+                              child: InputDecorator(
+                                decoration: const InputDecoration(
+                                  labelText: 'Datum',
+                                  border: OutlineInputBorder(),
+                                ),
+                                child: Text(
+                                  DateFormat('dd.MM.yyyy').format(_datum),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextField(
+                              controller: _vereinController,
+                              decoration: const InputDecoration(
+                                labelText: 'Kleingartenverein',
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _teilnehmerController,
+                        decoration: const InputDecoration(
+                          labelText: 'Teilnehmer / Prüfer',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _gesamtGaertenController,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: <TextInputFormatter>[
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        onChanged: (value) {
+                          final parsed = int.tryParse(value) ?? 0;
+                          final limited = parsed.clamp(0, 700);
+
+                          if ('$limited' != value.trim()) {
+                            _gesamtGaertenController.value = TextEditingValue(
+                              text: limited == 0 ? '' : '$limited',
+                              selection: TextSelection.collapsed(
+                                offset: limited == 0 ? 0 : '$limited'.length,
+                              ),
+                            );
+                          }
+
+                          setState(() {});
+                          _saveData();
+                        },
+                        decoration: const InputDecoration(
+                          labelText: 'Gesamtanzahl der Gärten (max. 700)',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final columns = constraints.maxWidth >= 1100
+                              ? 4
+                              : constraints.maxWidth >= 600
+                              ? 2
+                              : 1;
+                          final gap = 12.0;
+                          final cardWidth = columns == 1
+                              ? constraints.maxWidth
+                              : (constraints.maxWidth - gap * (columns - 1)) /
+                                    columns;
+
+                          Widget metricCard({
+                            required String value,
+                            required String label,
+                            required IconData icon,
+                          }) {
+                            return SizedBox(
+                              width: cardWidth,
+                              child: Card(
+                                margin: EdgeInsets.zero,
+                                child: ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 4,
+                                  ),
+                                  leading: Icon(icon),
+                                  title: Text(
+                                    value,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    label,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }
+
+                          return Wrap(
+                            spacing: gap,
+                            runSpacing: gap,
+                            children: [
+                              metricCard(
+                                value: '$_totalGardensCount',
+                                label: 'Gesamtzahl Anlage',
+                                icon: Icons.yard,
+                              ),
+                              metricCard(
+                                value: '$_completedCount',
+                                label: 'fertig bewertet',
+                                icon: Icons.check_circle_outline,
+                              ),
+                              metricCard(
+                                value: '$_gardensWithoutDefects',
+                                label: 'ohne Mängel',
+                                icon: Icons.verified_outlined,
+                              ),
+                              metricCard(
+                                value: '$_photoCount',
+                                label: 'gespeicherte Fotos',
+                                icon: Icons.photo_camera_outlined,
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Garten auswählen / neu anlegen',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _gardenInputController,
+                              textCapitalization: TextCapitalization.characters,
+                              decoration: const InputDecoration(
+                                labelText: 'z. B. 42 oder 42 B',
+                                border: OutlineInputBorder(),
+                              ),
+                              onSubmitted: (_) => _addOrSelectGarden(),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton(
+                            onPressed: _addOrSelectGarden,
+                            child: const Text('OK'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _searchController,
+                        onChanged: (_) => setState(() {}),
+                        textCapitalization: TextCapitalization.characters,
+                        decoration: const InputDecoration(
+                          labelText: 'Garten suchen',
+                          border: OutlineInputBorder(),
+                          prefixIcon: Icon(Icons.search),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (_gardenNumbers.isEmpty)
+                        const Text('Noch keine Gärten angelegt.')
+                      else
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: _filteredGardenNumbers.map((number) {
+                            final review = _reviews[number];
+                            return ChoiceChip(
+                              label: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(number),
+                                  if (review != null) ...[
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      width: 10,
+                                      height: 10,
+                                      decoration: BoxDecoration(
+                                        color: _statusColor(review.status),
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              selected: _selectedGarden == number,
+                              onSelected: (_) {
+                                setState(() {
+                                  _selectedGarden = number;
+                                  _ensureReview(number);
+                                });
+                                _saveData();
+                              },
+                            );
+                          }).toList(),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (selectedReview == null)
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text(
+                      'Bitte zuerst eine Gartennummer eingeben oder auswählen.',
+                    ),
+                  ),
+                )
+              else
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Bewertung Garten $_selectedGarden',
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.headlineSmall,
+                              ),
+                            ),
+                            IconButton.filledTonal(
+                              onPressed: _renameSelectedGarden,
+                              icon: const Icon(Icons.edit),
+                              tooltip: 'Gartennummer ändern',
+                            ),
+                            const SizedBox(width: 8),
+                            IconButton.filledTonal(
+                              onPressed: _markSelectedGardenWithoutDefects,
+                              icon: const Icon(Icons.verified),
+                              tooltip: 'Ohne Mängel erfassen',
+                            ),
+                            const SizedBox(width: 8),
+                            _buildStatusChip(selectedReview.status),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _renameSelectedGarden,
+                                icon: const Icon(Icons.edit),
+                                label: const Text('Gartennummer ändern'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: FilledButton.tonalIcon(
+                                onPressed: _markSelectedGardenWithoutDefects,
+                                icon: const Icon(Icons.verified),
+                                label: const Text('Ohne Mängel'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (selectedReview.checkedWithoutDefects &&
+                            !selectedReview.hasDefects) ...[
+                          const SizedBox(height: 8),
+                          const Chip(
+                            avatar: Icon(Icons.verified, size: 18),
+                            label: Text('ohne Mängel geprüft'),
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.tonalIcon(
+                            onPressed: _markSelectedGardenWithoutDefects,
+                            icon: const Icon(Icons.verified),
+                            label: const Text('Ohne Mängel erfassen'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Column(
+                          children: _defectFields.map((field) {
+                            final checked =
+                                selectedReview.defects[field] ?? false;
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: CheckboxListTile(
+                                  value: checked,
+                                  onChanged: (value) {
+                                    setState(() {
+                                      final checked = value ?? false;
+                                      selectedReview.defects[field] = checked;
+                                      if (!checked) {
+                                        selectedReview.fixedDefects.remove(
+                                          field,
+                                        );
+                                      }
+                                      if (checked) {
+                                        selectedReview.checkedWithoutDefects =
+                                            false;
+                                      }
+                                      if (!selectedReview.hasContent) {
+                                        selectedReview.status =
+                                            GardenStatus.open;
+                                      } else if (selectedReview.status !=
+                                          GardenStatus.finished) {
+                                        selectedReview.status =
+                                            GardenStatus.inProgress;
+                                      }
+                                    });
+                                    _saveData();
+                                  },
+                                  title: Text(field),
+                                  controlAffinity:
+                                      ListTileControlAffinity.leading,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    side: const BorderSide(
+                                      color: Colors.black12,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                        if (selectedReview.hasDefects) ...[
+                          const SizedBox(height: 8),
+                          _buildRecheckSection(selectedReview),
+                        ],
+                        const SizedBox(height: 16),
+                        Text(
+                          'Zusätzliche Felder (gelten für den ganzen Verein)',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: 8),
+                        _buildCustomFieldsSection(),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: selectedReview.remarkController,
+                          maxLines: 4,
+                          onChanged: (_) {
+                            setState(() {
+                              if (!selectedReview.hasContent) {
+                                selectedReview.status = GardenStatus.open;
+                              } else if (selectedReview.status !=
+                                  GardenStatus.finished) {
+                                selectedReview.status = GardenStatus.inProgress;
+                              }
+                            });
+                            _saveData();
+                          },
+                          decoration: const InputDecoration(
+                            labelText: 'Bemerkung',
+                            alignLabelWithHint: true,
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: [
+                            FilledButton.icon(
+                              onPressed: _capturePhoto,
+                              icon: const Icon(Icons.camera_alt),
+                              label: const Text('Foto machen'),
+                            ),
+                            FilledButton.tonalIcon(
+                              onPressed: _uploadPhotos,
+                              icon: const Icon(Icons.upload_file),
+                              label: const Text('Foto Upload'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () {
+                                setState(() {
+                                  selectedReview.status = GardenStatus.finished;
+                                });
+                                _saveData();
+                              },
+                              icon: const Icon(Icons.check_circle),
+                              label: const Text('Garten als fertig markieren'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () => _createGardenPdf(selectedReview),
+                              icon: const Icon(Icons.picture_as_pdf),
+                              label: const Text('PDF für diesen Garten'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Fotos zu Garten $_selectedGarden',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        if (selectedReview.photos.isEmpty)
+                          const Card(
+                            child: Padding(
+                              padding: EdgeInsets.all(16),
+                              child: Text('Noch keine Fotos gespeichert.'),
+                            ),
+                          )
+                        else
+                          Column(
+                            children: selectedReview.photos.map((path) {
+                              final dataImageBytes = _isDataImage(path)
+                                  ? _bytesFromDataImage(path)
+                                  : null;
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (dataImageBytes != null)
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Image.memory(
+                                          dataImageBytes,
+                                          // Seitenverhältnis des Fotos beibehalten
+                                          // (kein Beschnitt); auf großen Fenstern
+                                          // auf 640 px Breite begrenzt.
+                                          width: 640,
+                                          fit: BoxFit.contain,
+                                          errorBuilder: (_, __, ___) =>
+                                              Container(
+                                                width: double.infinity,
+                                                height: 200,
+                                                color: Colors.black12,
+                                                alignment: Alignment.center,
+                                                child: const Icon(
+                                                  Icons.broken_image,
+                                                ),
+                                              ),
+                                        ),
+                                      )
+                                    else if (!kIsWeb)
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Image.file(
+                                          File(path),
+                                          // Seitenverhältnis des Fotos beibehalten
+                                          // (kein Beschnitt); auf großen Fenstern
+                                          // auf 640 px Breite begrenzt.
+                                          width: 640,
+                                          fit: BoxFit.contain,
+                                          errorBuilder: (_, __, ___) =>
+                                              Container(
+                                                width: double.infinity,
+                                                height: 200,
+                                                color: Colors.black12,
+                                                alignment: Alignment.center,
+                                                child: const Icon(
+                                                  Icons.broken_image,
+                                                ),
+                                              ),
+                                        ),
+                                      )
+                                    else
+                                      Container(
+                                        width: double.infinity,
+                                        height: 160,
+                                        color: Colors.black12,
+                                        alignment: Alignment.center,
+                                        child: const Column(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Icon(Icons.image_not_supported),
+                                            SizedBox(height: 8),
+                                            Text(
+                                              'Bild konnte nicht gelesen werden.',
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    const SizedBox(height: 4),
+                                    OutlinedButton.icon(
+                                      onPressed: () => _deletePhoto(path),
+                                      icon: const Icon(Icons.delete_outline),
+                                      label: const Text('Bild löschen'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildProtocolTab() {
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        Card(
+          child: ListTile(
+            title: const Text('Gesamtübersicht der Anlage'),
+            subtitle: Text(
+              '$_totalGardensCount Gärten, davon $_gardensWithDefects mit Mängeln (${_defectPercent.toStringAsFixed(1)} %) und $_gardensWithoutDefects ohne Mängel (${_withoutDefectsPercent.toStringAsFixed(1)} %)',
+            ),
+          ),
+        ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Mängelstatistik',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Text('Ohne Mängel geprüft: $_gardensWithoutDefects'),
+                const SizedBox(height: 8),
+                ..._defectStats.entries.map(
+                  (e) => Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text('${e.key}: ${e.value}'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        ..._protocolSections.map((section) {
+          return Card(
+            margin: const EdgeInsets.only(bottom: 12),
+            child: ExpansionTile(
+              title: Text(section.title),
+              subtitle: Text(
+                'Abschnittssumme: ${section.totalPoints} / ${section.maxPoints}',
+              ),
+              children: section.items.map((item) {
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: Row(
+                    children: [
+                      Expanded(flex: 5, child: Text(item.label)),
+                      Expanded(
+                        child: Text(
+                          '0-${item.maxPoints}',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextFormField(
+                          initialValue: item.currentPoints == 0
+                              ? ''
+                              : '${item.currentPoints}',
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Ist',
+                            border: OutlineInputBorder(),
+                          ),
+                          onChanged: (value) {
+                            final parsed = int.tryParse(value) ?? 0;
+                            setState(() {
+                              item.currentPoints = parsed.clamp(
+                                0,
+                                item.maxPoints,
+                              );
+                            });
+                            _saveData();
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          );
+        }),
+        Card(
+          child: ListTile(
+            title: const Text('Gesamtpunktzahl Verein'),
+            trailing: Text(
+              '$_protocolTotal / 100',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSignaturePreviewCard({
+    required String title,
+    required String role,
+    required Uint8List? bytes,
+    required String name,
+    required DateTime? date,
+    required VoidCallback onCapture,
+    required VoidCallback? onDelete,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.black26),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 4),
+          Text(role),
+          const SizedBox(height: 8),
+          Container(
+            height: 110,
+            width: double.infinity,
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              border: Border.all(color: Colors.black26),
+              color: Colors.white,
+            ),
+            alignment: Alignment.centerLeft,
+            child: bytes == null
+                ? const Text('Noch keine Unterschrift erfasst.')
+                : Image.memory(bytes),
+          ),
+          const SizedBox(height: 8),
+          Text('Name: ${name.isEmpty ? '-' : name}'),
+          Text(
+            'Datum/Zeit: ${date == null ? '-' : DateFormat('dd.MM.yyyy HH:mm').format(date)}',
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: onCapture,
+                icon: const Icon(Icons.draw),
+                label: Text(
+                  bytes == null ? '$title erfassen' : '$title neu erfassen',
+                ),
+              ),
+              if (onDelete != null)
+                OutlinedButton.icon(
+                  onPressed: onDelete,
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Löschen'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOverviewTab() {
+    final reviews =
+        _reviews.values.where((review) => review.hasContent).toList()
+          ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
+
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        Card(
+          child: ListTile(
+            title: const Text('Datum'),
+            subtitle: Text(DateFormat('dd.MM.yyyy').format(_datum)),
+          ),
+        ),
+        Card(
+          child: ListTile(
+            title: const Text('Kleingartenverein'),
+            subtitle: Text(
+              _vereinController.text.isEmpty ? '-' : _vereinController.text,
+            ),
+          ),
+        ),
+        Card(
+          child: ListTile(
+            title: const Text('Teilnehmer / Prüfer'),
+            subtitle: Text(
+              _teilnehmerController.text.isEmpty
+                  ? '-'
+                  : _teilnehmerController.text,
+            ),
+          ),
+        ),
+        for (final field in _customFields)
+          if (field.hasContent)
+            Card(
+              child: ListTile(
+                title: Text(field.label),
+                subtitle: Text(field.value),
+              ),
+            ),
+        if (AppConfig.current.includeClubRating)
+          Card(
+            child: ListTile(
+              title: const Text('Gesamtpunktzahl Verein'),
+              subtitle: Text('$_protocolTotal / 100'),
+            ),
+          ),
+        const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            title: const Text('Gesamtübersicht der Anlage'),
+            subtitle: Text(
+              '$_totalGardensCount Gärten, davon $_gardensWithDefects mit Mängeln (${_defectPercent.toStringAsFixed(1)} %) und $_gardensWithoutDefects ohne Mängel (${_withoutDefectsPercent.toStringAsFixed(1)} %)',
+            ),
+          ),
+        ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Mängelstatistik',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Text('Ohne Mängel geprüft: $_gardensWithoutDefects'),
+                const SizedBox(height: 8),
+                ..._defectStats.entries.map(
+                  (e) => Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text('${e.key}: ${e.value}'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Unterschriften / Kenntnisnahme',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Die Unterschriften bestätigen die Kenntnisnahme des Protokolls. Sie ersetzen keine qualifizierte elektronische Signatur und keine gesetzlich vorgeschriebene Schriftform.',
+                ),
+                const SizedBox(height: 12),
+                _buildSignaturePreviewCard(
+                  title: 'Unterschrift Verein',
+                  role: 'Vertreter Verein',
+                  bytes: _vereinSignatureBytes,
+                  name: _vereinSignatureName,
+                  date: _vereinSignatureDate,
+                  onCapture: () => _captureSignature(forVerein: true),
+                  onDelete: _vereinSignatureBytes == null
+                      ? null
+                      : () => _deleteSignature(forVerein: true),
+                ),
+                const SizedBox(height: 12),
+                _buildSignaturePreviewCard(
+                  title: 'Unterschrift Prüfer / Teilnehmer',
+                  role: 'Vertreter Prüfer / Teilnehmer',
+                  bytes: _prueferSignatureBytes,
+                  name: _prueferSignatureName,
+                  date: _prueferSignatureDate,
+                  onCapture: () => _captureSignature(forVerein: false),
+                  onDelete: _prueferSignatureBytes == null
+                      ? null
+                      : () => _deleteSignature(forVerein: false),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        ...reviews.map((review) {
+          final activeDefects = review.defects.entries
+              .where((entry) => entry.value)
+              .map((entry) => entry.key)
+              .toList();
+
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Garten ${review.number}',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      _buildStatusChip(review.status),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Mängel: ${activeDefects.isEmpty ? (review.checkedWithoutDefects ? 'ohne Mängel geprüft' : 'keine Auswahl') : activeDefects.join(', ')}',
+                  ),
+                  if (review.recheckEnabled && activeDefects.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Nachkontrolle: ${activeDefects.where((d) => review.fixedDefects.contains(d)).length} von ${activeDefects.length} Mängeln behoben',
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  Text(
+                    'Bemerkung: ${review.remarkController.text.trim().isEmpty ? '-' : review.remarkController.text.trim()}',
+                  ),
+                  const SizedBox(height: 6),
+                  Text('Fotos: ${review.photos.length}'),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _createGardenPdf(review),
+                      icon: const Icon(Icons.picture_as_pdf),
+                      label: const Text('PDF für diesen Garten'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: _createPdf,
+          icon: const Icon(Icons.picture_as_pdf),
+          label: const Text('PDF erstellen'),
+        ),
+        const SizedBox(height: 12),
+        FilledButton.tonalIcon(
+          onPressed: _exportAllGardenPdfsZip,
+          icon: const Icon(Icons.folder_zip),
+          label: const Text('Garten-PDFs (ZIP) exportieren'),
+        ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: _exportBackupZip,
+          icon: const Icon(Icons.save_alt),
+          label: const Text('Backup erstellen'),
+        ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: _importBackupZip,
+          icon: const Icon(Icons.restore),
+          label: const Text('Backup einlesen'),
+        ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: _mergeBackupZip,
+          icon: const Icon(Icons.merge_type),
+          label: const Text('Backup zusammenführen'),
+        ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: _confirmResetAllData,
+          style: FilledButton.styleFrom(backgroundColor: Colors.red),
+          icon: const Icon(Icons.warning_amber_rounded),
+          label: const Text('Alles zurücksetzen'),
+        ),
+      ],
+    );
+  }
+}
+
+class PdfPreviewPage extends StatelessWidget {
+  const PdfPreviewPage({
+    super.key,
+    required this.bytes,
+    required this.fileName,
+  });
+
+  final Uint8List bytes;
+  final String fileName;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('PDF Vorschau'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Image.asset(
+              AppConfig.current.logoAsset,
+              width: 34,
+              height: 34,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => const Icon(Icons.picture_as_pdf),
+            ),
+          ),
+        ],
+      ),
+      body: PdfPreview(
+        build: (_) async => bytes,
+        pdfFileName: fileName,
+        allowPrinting: true,
+        allowSharing: true,
+        canChangePageFormat: false,
+        canChangeOrientation: false,
+        maxPageWidth: 820,
+        padding: const EdgeInsets.all(12),
+        loadingWidget: const Center(child: CircularProgressIndicator()),
+        onError: (context, error) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'PDF konnte nicht angezeigt werden.\\n$error',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+enum GardenStatus { open, inProgress, finished }
+
+class _SignatureResult {
+  _SignatureResult({required this.bytes, required this.name});
+
+  final Uint8List bytes;
+  final String name;
+}
+
+class SignaturePainter extends CustomPainter {
+  SignaturePainter(this.points);
+
+  final List<Offset?> points;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.black
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    for (var i = 0; i < points.length - 1; i++) {
+      final current = points[i];
+      final next = points[i + 1];
+      if (current != null && next != null) {
+        canvas.drawLine(
+          Offset(current.dx * size.width, current.dy * size.height),
+          Offset(next.dx * size.width, next.dy * size.height),
+          paint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(SignaturePainter oldDelegate) => true;
+}
+
+/// Frei beschreibbares, zuschaltbares Feld der Grunddaten.
+/// [isDefault] = bei neuer Begehung (z. B. nach "Alles zurücksetzen")
+/// wieder vorhanden (nur die Bezeichnung, der Inhalt wird neu eingetragen).
+class CustomField {
+  CustomField({
+    required this.id,
+    String label = '',
+    String value = '',
+    this.isDefault = false,
+  }) : labelController = TextEditingController(text: label),
+       valueController = TextEditingController(text: value);
+
+  factory CustomField.fromJson(Map<String, dynamic> json) {
+    return CustomField(
+      id: (json['id'] ?? DateTime.now().microsecondsSinceEpoch).toString(),
+      label: (json['label'] ?? '').toString(),
+      value: (json['value'] ?? '').toString(),
+      isDefault: json['isDefault'] == true,
+    );
+  }
+
+  final String id;
+  final TextEditingController labelController;
+  final TextEditingController valueController;
+  bool isDefault;
+
+  String get label => labelController.text.trim();
+  String get value => valueController.text.trim();
+  bool get hasContent => label.isNotEmpty && value.isNotEmpty;
+
+  /// Speichert bei jeder Eingabe; bei Änderung der Bezeichnung eines
+  /// Standardfeldes wird auch der Standard aktualisiert.
+  void attach(VoidCallback onChanged, VoidCallback onDefaultChanged) {
+    labelController.addListener(() {
+      onChanged();
+      if (isDefault) onDefaultChanged();
+    });
+    valueController.addListener(onChanged);
+  }
+
+  void dispose() {
+    labelController.dispose();
+    valueController.dispose();
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'label': labelController.text,
+    'value': valueController.text,
+    'isDefault': isDefault,
+  };
+}
+
+class GardenReview {
+  GardenReview({required this.number})
+    : defects = {
+        for (final key in const [
+          '1/3 Wirtschaft fehlt',
+          'Zu hohe Hecke am Weg',
+          'Zu hohe Innenhecke',
+          'Beete fehlen',
+          'Obstbäume fehlen',
+          'Waldbäume/ Koniferen vorhanden',
+          'Bäume zu hoch',
+          'Außenrabatte verwildert',
+          'Swimmingpool eingelassen',
+          'Rasenfläche zu groß',
+          'Garten verwildert',
+          'herumliegendes Fallobst vom letzten Jahr',
+          'herumliegendes Schnittgut/organische Reste',
+          'kein erfolgter Rasenschnitt (kniehoch)',
+          'flächige Verunkrautung',
+          'Überwuchs von Pflanzen/ Bäume zur Nachbarparzelle',
+          'Vermüllung der Parzelle',
+          'unzulässige Bebauung und Versiegelung von Flächen',
+          'Laubenanbau neu',
+          'Solaranlage vorhanden',
+          'Invasive Pflanzen vorhanden',
+          'flächig mit Wurzelunkräutern verkrautete Gemüsebeete',
+          'verkrautete Flächen vor der Parzelle',
+          'keine Bewirtschaftung von Gemüsebeeten',
+          'blühende und aussamende Wildvegetation (z.B. Baumsämlinge, Wildpflanzen, Unkräuter,….)',
+        ])
+          key: false,
+      };
+
+  factory GardenReview.fromJson(Map<String, dynamic> json) {
+    final review = GardenReview(
+      number: (json['number']?.toString() ?? '').trim().toUpperCase(),
+    );
+    final defectsJson = (json['defects'] as Map<String, dynamic>? ?? {});
+    for (final entry in defectsJson.entries) {
+      if (review.defects.containsKey(entry.key)) {
+        review.defects[entry.key] = entry.value == true;
+      }
+    }
+    review.remarkController.text = (json['remark'] as String?) ?? '';
+    review.photos.addAll(
+      ((json['photos'] as List<dynamic>?) ?? []).map((e) => e.toString()),
+    );
+    review.checkedWithoutDefects = json['checkedWithoutDefects'] == true;
+    review.recheckEnabled = json['recheckEnabled'] == true;
+    review.fixedDefects.addAll(
+      ((json['fixedDefects'] as List<dynamic>?) ?? []).map((e) => e.toString()),
+    );
+    final recheckDateText = json['recheckDate'] as String?;
+    review.recheckDate = recheckDateText == null
+        ? null
+        : DateTime.tryParse(recheckDateText);
+    final statusName = (json['status'] as String?) ?? 'open';
+    review.status = GardenStatus.values.firstWhere(
+      (value) => value.name == statusName,
+      orElse: () => GardenStatus.open,
+    );
+    return review;
+  }
+
+  String number;
+  final Map<String, bool> defects;
+  final TextEditingController remarkController = TextEditingController();
+  final List<String> photos = [];
+  bool checkedWithoutDefects = false;
+  GardenStatus status = GardenStatus.open;
+
+  // Nachkontrolle (optional): behobene Mängel abhaken.
+  bool recheckEnabled = false;
+  final Set<String> fixedDefects = {};
+  DateTime? recheckDate;
+
+  bool get hasDefects => defects.values.any((value) => value);
+
+  bool get hasContent =>
+      hasDefects ||
+      checkedWithoutDefects ||
+      remarkController.text.trim().isNotEmpty ||
+      photos.isNotEmpty;
+
+  Map<String, dynamic> toJson() {
+    return {
+      'number': number,
+      'defects': defects,
+      'checkedWithoutDefects': checkedWithoutDefects,
+      'remark': remarkController.text,
+      'photos': photos,
+      'status': status.name,
+      'recheckEnabled': recheckEnabled,
+      'fixedDefects': fixedDefects.toList(),
+      'recheckDate': recheckDate?.toIso8601String(),
+    };
+  }
+
+  String get statusLabel {
+    switch (status) {
+      case GardenStatus.finished:
+        return 'fertig';
+      case GardenStatus.inProgress:
+        return 'in Bearbeitung';
+      case GardenStatus.open:
+        return 'offen';
+    }
+  }
+}
+
+class ProtocolSection {
+  ProtocolSection({
+    required this.title,
+    required this.maxPoints,
+    required this.items,
+  });
+
+  final String title;
+  final int maxPoints;
+  final List<ProtocolItem> items;
+
+  int get totalPoints => items.fold(0, (sum, item) => sum + item.currentPoints);
+}
+
+class ProtocolItem {
+  ProtocolItem({
+    required this.label,
+    required this.maxPoints,
+    this.currentPoints = 0,
+  });
+
+  final String label;
+  final int maxPoints;
+  int currentPoints;
+}
+
+class _GardenNumberParts {
+  final int number;
+  final String suffix;
+
+  _GardenNumberParts({required this.number, required this.suffix});
+}
