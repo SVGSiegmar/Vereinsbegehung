@@ -1,33 +1,32 @@
-# Gartenbegehung – Wunschzettel und Merkzettel (Stand 21.11.2026)
+# Gartenbegehung – Wunschzettel und Merkzettel (Stand 21.11.2026, nachmittags)
 
 Ergänzung zu „ipad-portierung-analyse.md" (Phase 1, iPad-Portierung). Hier steht alles ab Phase 2 (ab 16.11.2026). Aktiver Arbeitsordner (Mac): `/Users/siegmarebert/X-Code-Projekte/Gartenbegehung/Flutter_Halle_Vereine_ohne_Bewertung/` (Repo: github.com/SVGSiegmar/Gartenbegehung, Branch `main`). Die alten Ordner `~/Gartenbegehung-App` und `~/Downloads/Gartenbegehung_Halle_Vereine_ohne_Bewertung_Quellcode` gibt es nicht mehr.
 
 ## Wo stehen wir? (21.11.2026)
 
+**Version 4.2.2 (47) ist von Apple freigegeben** (Meldung von Siegmar am 21.11.2026). Sie enthält die zusätzlichen Felder als Abhak-Zeilen am Ende der Mängelliste (siehe unten; am 20.11.2026 von Siegmar getestet: Werte gesetzt, gedruckt, App neu gestartet – alles in Ordnung) und die Akzentfarbe Blau wie in der Kleingartenverwaltung (Commit „Akzentfarbe Blau …").
+
 | Plattform | Stand |
 |---|---|
-| iOS | 4.2.1 (45) – bei Apple „Bereit für Vertrieb" |
-| macOS | 4.2.1 (46) – bei Apple „In Prüfung" |
-| Android (APK) | Build 45 aus GitHub Actions |
-| Windows (Installer) | Build 45 aus GitHub Actions |
-| Im Quellcode (`pubspec.yaml`) | **4.2.2+47** – noch nicht gebaut/eingereicht |
+| iOS und macOS | 4.2.2 (47) – von Apple freigegeben (Vorgänger: iOS 4.2.1 (45) bereit für Vertrieb, macOS 4.2.1 (46) war in Prüfung) |
+| Android (APK) und Windows (Installer) | zuletzt Build 45 aus GitHub Actions; **Build 47 über „Windows und Android bauen" noch erzeugen**, falls nicht schon geschehen |
+| Im Quellcode (`pubspec.yaml`) | 4.2.2+47 |
 
-Im Quellcode, aber noch in keinem Build (Apple, Android, Windows):
+**Nächste Schritte:**
 
-1. **Zusätzliche Felder** als Abhak-Zeilen am Ende der Mängelliste (siehe unten). Siegmar hat sie am 20.11.2026 getestet: Werte gesetzt, gedruckt, App neu gestartet – alles in Ordnung.
-2. **Akzentfarbe Blau** wie in der Kleingartenverwaltung (Commit „Akzentfarbe Blau …", 21.11.2026). Bisher war die App in Grün; Anlass war der Vergleich der vier Apps auf einem Bildschirmfoto (Kassenbuch, Kleingartenverwaltung, Gartenvergabe, Gartenbegehung). Noch nicht auf dem Mac angesehen.
-
-**Nächster Schritt:** Auf dem Mac `flutter run -d macos` und die blaue Optik ansehen. Wenn sie passt: Build 4.2.2 (47) für macOS und iOS (`flutter clean`, `flutter pub get`, `flutter build macos|ios --release`, dann Xcode Archive und Upload), Commits pushen, Workflow „Windows und Android bauen" starten. Falls Build 47 schon irgendwo hochgeladen wurde, vorher auf 48 erhöhen (Buildnummer darf bei Apple nur einmal vorkommen).
+1. Falls noch nicht geschehen: Commits pushen (GitHub Desktop) und auf github.com Actions, „Windows und Android bauen", „Run workflow" starten, damit APK und Windows-Installer ebenfalls 4.2.2 (47) mit den neuen Feldern und dem Blau haben.
+2. Freigabe an die Vereine weitergeben: Einlösecodes (iOS) und Download (macOS) im geschützten Bereich der Verbandswebseite aktualisieren, APK und Windows-Installer dort austauschen.
+3. Optional: Tag `v4.2.2` setzen (GitHub Desktop: History, Rechtsklick auf Commit, „Create Tag"), damit der Workflow ein dauerhaftes GitHub-Release anlegt.
 
 ## Wunschzettel (offen)
 
-- **Farben/Optik:** Blau ist umgestellt, aber noch nicht gesehen. Der genaue Blauton (`_akzentBlau` am Anfang von `lib/main.dart`, jetzt `0xFF1E88E5`) ist nach dem Screenshot geschätzt und kann mit dem Wert aus der Kleingartenverwaltung abgeglichen werden. Die Startseite (Willkommensbild mit dem Logo des Stadtverbands) ist noch grün (`gruen = Color(0xFF2E7D32)` in `lib/main.dart`); Statusfarben (fertig = grün, in Bearbeitung = orange) bleiben bewusst. Abstände, Schriftgrößen und Navigation sind noch nicht an die Kleingartenverwaltung angeglichen.
+- **Farben/Optik:** Blau ist umgestellt und mit 4.2.2 (47) ausgeliefert. Der genaue Blauton (`_akzentBlau` am Anfang von `lib/main.dart`, jetzt `0xFF1E88E5`) ist nach dem Screenshot geschätzt und kann mit dem Wert aus der Kleingartenverwaltung abgeglichen werden. Die Startseite (Willkommensbild mit dem Logo des Stadtverbands) ist noch grün (`gruen = Color(0xFF2E7D32)` in `lib/main.dart`); Statusfarben (fertig = grün, in Bearbeitung = orange) bleiben bewusst. Abstände, Schriftgrößen und Navigation sind noch nicht an die Kleingartenverwaltung angeglichen.
 - **Datenordner (4.2.0) auf iPad, Android und Windows testen** (die Ordnerauswahl ist dort eingeschränkt).
 - **Nachkontrolle, Einzelgarten-PDF und die neuen Felder** auf iPad und Windows durchklicken; Kamera-Aufnahme unter macOS prüfen (`image_picker` kann dort evtl. keine Kamera).
 - **Windows:** eigenes Programmsymbol (Logo) statt Flutter-Standard; Fenstergröße und -position merken.
 - **AGB-Text** (`lib/legal_text.dart`, Stand 16.11.2026) vom Verband gegenlesen lassen.
 - **Gemeinsamer Speicherort** (SQLite, parallele Bearbeitung, Synchronisierung) für Kassenbuch, Kleingartenverwaltung, Gartenvergabe, Gartenbegehung: eigenes Projekt „Datensynchronisierung von 4 Apps". Die zusätzlichen Felder müssten später in die gemeinsame Datenbank überführt werden.
-- **Dauerhafter Download:** Ein Tag wie `v4.2.2` im Repo (GitHub Desktop: History, Rechtsklick auf Commit, „Create Tag") lässt den Workflow ein GitHub-Release mit APK und Windows-Installer anlegen (statt 90 Tage Artefakt).
+- **Dauerhafter Download:** Ein Tag wie `v4.2.2` (siehe Nächste Schritte) im Repo (GitHub Desktop: History, Rechtsklick auf Commit, „Create Tag") lässt den Workflow ein GitHub-Release mit APK und Windows-Installer anlegen (statt 90 Tage Artefakt).
 - Optional: `Share.shareXFiles` (nur Web-Zweig) auf `SharePlus.instance.share` umstellen; vor einem Flutter-Upgrade prüfen, ob das Plugin `printing` Swift Package Manager auf iOS unterstützt.
 
 ## Zusätzliche Felder (umgesetzt 20.11.2026)
