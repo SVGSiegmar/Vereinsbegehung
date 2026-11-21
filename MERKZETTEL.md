@@ -26,11 +26,20 @@ Ergänzung zu „ipad-portierung-analyse.md" (Phase 1, iPad-Portierung). Hier st
 - **Grüne Reiter-Leiste, grüner PDF-Knopf, grüner „Übersicht"-Reiter passen nicht ins Farbkonzept:** das ist die Akzentfarbe Grün; im Quellcode bereits auf Blau umgestellt (Commit „Akzentfarbe Blau …", nach Build 47), erscheint ab dem nächsten Build. Der genaue Blauton (`_akzentBlau` am Anfang von `lib/main.dart`, jetzt `0xFF1E88E5`) ist nach dem Screenshot geschätzt und kann mit dem Wert aus der Kleingartenverwaltung abgeglichen werden. Die Startseite (Willkommensbild mit dem Logo des Stadtverbands) ist noch grün (`gruen = Color(0xFF2E7D32)` in `lib/main.dart`); Statusfarben (fertig = grün, in Bearbeitung = orange) bleiben bewusst. Abstände, Schriftgrößen und Navigation sind noch nicht an die Kleingartenverwaltung angeglichen.
 - **Datenordner (4.2.0) auf iPad, Android und Windows testen** (die Ordnerauswahl ist dort eingeschränkt).
 - **Nachkontrolle, Einzelgarten-PDF und die neuen Felder** auf iPad und Windows durchklicken; Kamera-Aufnahme unter macOS prüfen (`image_picker` kann dort evtl. keine Kamera).
-- **Windows:** eigenes Programmsymbol (Logo) statt Flutter-Standard; Fenstergröße und -position merken.
+- **Windows:** eigenes Programmsymbol (Logo) statt Flutter-Standard (siehe App-Symbole); Fenstergröße und -position merken.
 - **AGB-Text** (`lib/legal_text.dart`, Stand 16.11.2026) vom Verband gegenlesen lassen.
 - **Gemeinsamer Speicherort** (SQLite, parallele Bearbeitung, Synchronisierung) für Kassenbuch, Kleingartenverwaltung, Gartenvergabe, Gartenbegehung: eigenes Projekt „Datensynchronisierung von 4 Apps". Die zusätzlichen Felder müssten später in die gemeinsame Datenbank überführt werden.
 - **Dauerhafter Download:** Ein Tag wie `v4.2.2` (siehe Nächste Schritte) im Repo (GitHub Desktop: History, Rechtsklick auf Commit, „Create Tag") lässt den Workflow ein GitHub-Release mit APK und Windows-Installer anlegen (statt 90 Tage Artefakt).
 - Optional: `Share.shareXFiles` (nur Web-Zweig) auf `SharePlus.instance.share` umstellen; vor einem Flutter-Upgrade prüfen, ob das Plugin `printing` Swift Package Manager auf iOS unterstützt.
+
+## App-Symbole im Quellcode (geprüft 21.11.2026)
+
+- **iOS:** `ios/Runner/Assets.xcassets/AppIcon.appiconset` (alle Größen, 1024 × 1024 mit Logo des Stadtverbands, ohne Transparenz).
+- **macOS:** `macos/Runner/Assets.xcassets/AppIcon.appiconset` (sieben Größen 16 bis 1024, aus dem iOS-Symbol erzeugt: abgerundet, transparenter Rand, Schatten).
+- **Android:** `android/app/src/main/res/mipmap-*/ic_launcher.png` und identisch dazu `android/app/src/halleVereine/res/mipmap-*/ic_launcher.png` (fünf Größen 48 bis 192 Pixel, Logo des Stadtverbands, quadratisch, kein adaptives Symbol).
+- **In der App:** `assets/branding/halle_saale.png` (225 × 225, Logo für Kopfzeile und PDF).
+- **Windows:** der Ordner `windows/` liegt nicht im Repo, der Workflow erzeugt ihn bei jedem Lauf neu. Deshalb hat die EXE noch das **Flutter-Standardsymbol**; auch der Installer (`windows_installer.iss`) setzt kein eigenes Symbol. Das ist das einzige Flutter-Symbol, das noch übrig ist. Lösung: ein `.ico` aus dem Logo erzeugen, im Repo ablegen, im Workflow über das erzeugte `windows/runner/resources/app_icon.ico` kopieren und im Installer `SetupIconFile` setzen.
+- Keine Web-Symbole (es gibt keinen Web-Build). Keine weiteren Flutter-Standardsymbole in iOS, macOS und Android.
 
 ## Zusätzliche Felder (umgesetzt 20.11.2026)
 
