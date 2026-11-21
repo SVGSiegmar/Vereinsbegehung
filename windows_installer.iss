@@ -45,6 +45,7 @@ OutputBaseFilename=Gartenbegehung_Vereine_Setup_{#MyAppVersion}_{#MyArch}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=tool\windows\app_icon.ico
 #if MyArch == "arm64"
 ArchitecturesAllowed=arm64
 ArchitecturesInstallIn64BitMode=arm64

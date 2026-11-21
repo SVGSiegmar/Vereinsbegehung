@@ -1,4 +1,4 @@
-# Gartenbegehung – Wunschzettel und Merkzettel (Stand 21.11.2026, abends)
+# Gartenbegehung – Wunschzettel und Merkzettel (Stand 21.11.2026, abends, Symbol D1 eingebaut)
 
 Ergänzung zu „ipad-portierung-analyse.md" (Phase 1, iPad-Portierung). Hier steht alles ab Phase 2 (ab 16.11.2026). Aktiver Arbeitsordner (Mac): `/Users/siegmarebert/X-Code-Projekte/Gartenbegehung/Flutter_Halle_Vereine_ohne_Bewertung/` (Repo: github.com/SVGSiegmar/Gartenbegehung, Branch `main`). Die alten Ordner `~/Gartenbegehung-App` und `~/Downloads/Gartenbegehung_Halle_Vereine_ohne_Bewertung_Quellcode` gibt es nicht mehr.
 
@@ -10,11 +10,11 @@ Ergänzung zu „ipad-portierung-analyse.md" (Phase 1, iPad-Portierung). Hier st
 |---|---|
 | iOS und macOS | 4.2.2 (47) – von Apple freigegeben, noch grün (Vorgänger: iOS 4.2.1 (45), macOS 4.2.1 (46)) |
 | Android (APK) und Windows (Installer) | zuletzt Build 45 aus GitHub Actions; Build 47 bzw. 48 noch zu erzeugen |
-| Im Quellcode (`pubspec.yaml`) | 4.2.2+47, plus das Blau (Commit nach dem Versions-Commit) |
+| Im Quellcode (`pubspec.yaml`) | 4.2.2+47, plus das Blau und das neue App-Symbol D1 (Commits nach dem Versions-Commit) |
 
 **Nächste Schritte:**
 
-1. **Das Blau ist für Apple eine neue Einreichung:** Buildnummer erhöhen (`4.2.2+48`, oder `4.2.3+48`, wenn weitere Änderungen aus dem Wunschzettel dazukommen), `flutter clean`, `flutter pub get`, `flutter build macos|ios --release`, Xcode Archive, Upload. Sinnvoll erst zusammen mit den nächsten Optik-Änderungen (Schriftgröße, Kopfzeile), damit nicht für jede Kleinigkeit neu eingereicht wird.
+1. **Das Blau ist für Apple eine neue Einreichung:** Buildnummer erhöhen (`4.2.2+48`, oder `4.2.3+48`, wenn weitere Änderungen aus dem Wunschzettel dazukommen), `flutter clean`, `flutter pub get`, `flutter build macos|ios --release`, Xcode Archive, Upload. Das neue App-Symbol D1 (siehe unten) liegt ebenfalls schon im Quellcode und kommt mit demselben Build mit. Sinnvoll erst zusammen mit den nächsten Optik-Änderungen (Schriftgröße, Kopfzeile), damit nicht für jede Kleinigkeit neu eingereicht wird.
 2. Commits pushen (GitHub Desktop) und auf github.com Actions, „Windows und Android bauen", „Run workflow" starten – dann bekommen APK und Windows-Installer die Felder (und das Blau, sobald es im Stand liegt).
 3. Freigabe an die Vereine weitergeben: Einlösecodes (iOS) und Download (macOS) im geschützten Bereich der Verbandswebseite aktualisieren, APK und Windows-Installer dort austauschen.
 4. Optional: Tag (z. B. `v4.2.2`) setzen (GitHub Desktop: History, Rechtsklick auf Commit, „Create Tag"), damit der Workflow ein dauerhaftes GitHub-Release anlegt.
@@ -26,20 +26,24 @@ Ergänzung zu „ipad-portierung-analyse.md" (Phase 1, iPad-Portierung). Hier st
 - **Grüne Reiter-Leiste, grüner PDF-Knopf, grüner „Übersicht"-Reiter passen nicht ins Farbkonzept:** das ist die Akzentfarbe Grün; im Quellcode bereits auf Blau umgestellt (Commit „Akzentfarbe Blau …", nach Build 47), erscheint ab dem nächsten Build. Der genaue Blauton (`_akzentBlau` am Anfang von `lib/main.dart`, jetzt `0xFF1E88E5`) ist nach dem Screenshot geschätzt und kann mit dem Wert aus der Kleingartenverwaltung abgeglichen werden. Die Startseite (Willkommensbild mit dem Logo des Stadtverbands) ist noch grün (`gruen = Color(0xFF2E7D32)` in `lib/main.dart`); Statusfarben (fertig = grün, in Bearbeitung = orange) bleiben bewusst. Abstände, Schriftgrößen und Navigation sind noch nicht an die Kleingartenverwaltung angeglichen.
 - **Datenordner (4.2.0) auf iPad, Android und Windows testen** (die Ordnerauswahl ist dort eingeschränkt).
 - **Nachkontrolle, Einzelgarten-PDF und die neuen Felder** auf iPad und Windows durchklicken; Kamera-Aufnahme unter macOS prüfen (`image_picker` kann dort evtl. keine Kamera).
-- **Windows:** eigenes Programmsymbol (Logo) statt Flutter-Standard (siehe App-Symbole); Fenstergröße und -position merken.
+- **Windows:** Fenstergröße und -position merken (das Programmsymbol ist mit D1 erledigt, siehe App-Symbole).
 - **AGB-Text** (`lib/legal_text.dart`, Stand 16.11.2026) vom Verband gegenlesen lassen.
 - **Gemeinsamer Speicherort** (SQLite, parallele Bearbeitung, Synchronisierung) für Kassenbuch, Kleingartenverwaltung, Gartenvergabe, Gartenbegehung: eigenes Projekt „Datensynchronisierung von 4 Apps". Die zusätzlichen Felder müssten später in die gemeinsame Datenbank überführt werden.
 - **Dauerhafter Download:** Ein Tag wie `v4.2.2` (siehe Nächste Schritte) im Repo (GitHub Desktop: History, Rechtsklick auf Commit, „Create Tag") lässt den Workflow ein GitHub-Release mit APK und Windows-Installer anlegen (statt 90 Tage Artefakt).
 - Optional: `Share.shareXFiles` (nur Web-Zweig) auf `SharePlus.instance.share` umstellen; vor einem Flutter-Upgrade prüfen, ob das Plugin `printing` Swift Package Manager auf iOS unterstützt.
 
-## App-Symbole im Quellcode (geprüft 21.11.2026)
+## App-Symbole im Quellcode (neu 21.11.2026: Symbol „D1“)
 
-- **iOS:** `ios/Runner/Assets.xcassets/AppIcon.appiconset` (alle Größen, 1024 × 1024 mit Logo des Stadtverbands, ohne Transparenz).
-- **macOS:** `macos/Runner/Assets.xcassets/AppIcon.appiconset` (sieben Größen 16 bis 1024, aus dem iOS-Symbol erzeugt: abgerundet, transparenter Rand, Schatten).
-- **Android:** `android/app/src/main/res/mipmap-*/ic_launcher.png` und identisch dazu `android/app/src/halleVereine/res/mipmap-*/ic_launcher.png` (fünf Größen 48 bis 192 Pixel, Logo des Stadtverbands, quadratisch, kein adaptives Symbol).
-- **In der App:** `assets/branding/halle_saale.png` (225 × 225, Logo für Kopfzeile und PDF).
-- **Windows:** der Ordner `windows/` liegt nicht im Repo, der Workflow erzeugt ihn bei jedem Lauf neu. Deshalb hat die EXE noch das **Flutter-Standardsymbol**; auch der Installer (`windows_installer.iss`) setzt kein eigenes Symbol. Das ist das einzige Flutter-Symbol, das noch übrig ist. Lösung: ein `.ico` aus dem Logo erzeugen, im Repo ablegen, im Workflow über das erzeugte `windows/runner/resources/app_icon.ico` kopieren und im Installer `SetupIconFile` setzen.
-- Keine Web-Symbole (es gibt keinen Web-Build). Keine weiteren Flutter-Standardsymbole in iOS, macOS und Android.
+**Das neue Symbol „D1“** (von Siegmar am 21.11.2026 gewählt): dunkelgraue Kachel mit rotem Rand, weißes Klemmbrett mit rotem Clip und drei grünen Häkchen, grüne Blätter unten links, rotes Häkchen-Abzeichen unten rechts. Die Farben (Rot, Anthrazit, Grün, Weiß) passen zu den Symbolen von Kassenbuch, Kleingartenverwaltung und Gartenvergabe. Es ersetzt das Logo des Stadtverbands als App-Symbol; das Logo bleibt in der App (Kopfzeile, PDF).
+
+- **Vorlagen und Erzeugung:** `tool/icons/` enthält die Vorlagen (`symbol_d1_ios_1024.png`, `symbol_d1_tile_1024.png`, `symbol_d1_macos_1024.png`, dazu SVG-Dateien) und das Skript `make_icons.py`. `python3 tool/icons/make_icons.py` (Pillow nötig) erzeugt daraus alle Symbole neu; so lässt sich das Symbol später ändern, ohne alles von Hand zu machen.
+- **iOS:** `ios/Runner/Assets.xcassets/AppIcon.appiconset` (alle 15 Größen, ohne Transparenz, Vollfläche; iOS rundet selbst ab).
+- **macOS:** `macos/Runner/Assets.xcassets/AppIcon.appiconset` (sieben Größen 16 bis 1024; Kachel mit Rand und Schatten).
+- **Android:** `android/app/src/main/res/mipmap-*/ic_launcher.png` und identisch `android/app/src/halleVereine/res/mipmap-*/ic_launcher.png` (fünf Größen 48 bis 192 Pixel, abgerundete Kachel, kein adaptives Symbol).
+- **Windows:** `tool/windows/app_icon.ico` (16, 24, 32, 48, 64, 128, 256 Pixel). Der Ordner `windows/` liegt nicht im Repo, der Workflow erzeugt ihn bei jedem Lauf; deshalb kopiert der Workflow-Schritt „App-Symbol (D1) in die Windows-App einsetzen“ die Datei nach `windows/runner/resources/app_icon.ico`, und `windows_installer.iss` setzt `SetupIconFile=tool\windows\app_icon.ico`. **Noch ungetestet:** Nach dem nächsten Lauf von „Windows und Android bauen“ prüfen, ob EXE, Installer und Verknüpfung das neue Symbol zeigen.
+- **In der App:** `assets/branding/halle_saale.png` (225 × 225, Logo des Stadtverbands für Kopfzeile und PDF) – unverändert.
+- Keine Web-Symbole (es gibt keinen Web-Build). Flutter-Standardsymbole gibt es nicht mehr.
+- **Prüfen nach dem Build:** Home-Bildschirm von iPad/iPhone (bleibt nach dem Update das alte Symbol, hilft Löschen und Neuinstallieren), Dock/Launchpad am Mac, Android-Startbildschirm, Windows-Startmenü.
 
 ## Zusätzliche Felder (umgesetzt 20.11.2026)
 
@@ -57,6 +61,7 @@ Ergänzung zu „ipad-portierung-analyse.md" (Phase 1, iPad-Portierung). Hier st
 - **18.11., Version 4.2.0:** Anbindung an den gemeinsamen Datenordner der Kleingartenverwaltung. Karte „Kleingartenverwaltung" oben im Begehungs-Reiter: Datenordner wählen (Mac: dauerhafte Freigabe über Ordner-Lesezeichen), „Verein und Gärten laden" (Vereinsname, Gesamtzahl, Gartennummern; Erfasstes bleibt), „PDFs im Datenordner ablegen" (`dokumente/Begehung/Parzelle <Nr>/Begehung_<Nr>_<JJJJ-MM-TT>.pdf`, gleicher Tag ersetzt, jeder Garten mit Inhalt). Die Gartenbegehung liest `app_daten.json` nur und schreibt dort nie; keine Schreibsperre nötig.
 - **19.11., Version 4.2.1:** Startseite ohne Animation, Haken startet die App; Workflow: Release mit Schreibrecht anlegen, Actions auf aktuelle Versionen; macOS-App-Datei heißt `Gartenbegehung.app` (Name im Dock und Finder).
 - **20.11.:** Bauarbeiten an den gemeinsamen Datenordnern abgeschlossen; Beschränkung „nicht zeitgleich bauen" aufgehoben. Zusätzliche Felder umgebaut und von Siegmar getestet; Version 4.2.2 (47) gesetzt.
+- **21.11.:** Blaue Akzentfarbe (nach Build 47). Neues App-Symbol D1 für alle Plattformen erstellt und eingebaut (siehe App-Symbole); Windows-Symbol in Workflow und Installer eingebunden.
 
 ## Rechte, Fenster, Reiter, Plattformen (16.11.2026)
 
