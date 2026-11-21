@@ -31,6 +31,9 @@ Future<void> main() async {
   runApp(const GartenbegehungApp());
 }
 
+/// Akzentfarbe wie in der Kleingartenverwaltung.
+const Color _akzentBlau = Color(0xFF1E88E5);
+
 class GartenbegehungApp extends StatelessWidget {
   const GartenbegehungApp({super.key});
 
@@ -46,11 +49,13 @@ class GartenbegehungApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: appTitle,
       theme: ThemeData(
-        // Optik wie die Kleingartenverwaltung: weiß, kühle Hellgrau-Flächen,
-        // dünne Rahmen, flache Karten. Hell, damit die App im Freien gut
-        // ablesbar ist. Akzentfarbe: Grün (Stadtverband); für Blau wie in der
-        // Kleingartenverwaltung genügt es, seedColor zu ändern.
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.green).copyWith(
+        // Optik und Farben wie die Kleingartenverwaltung (Referenz für alle
+        // Apps): weiß, kühle Hellgrau-Flächen, dünne Rahmen, flache Karten,
+        // blaue Akzentfarbe. Hell, damit die App im Freien gut ablesbar ist.
+        // Den Blauton bei Bedarf hier an die Kleingartenverwaltung anpassen.
+        colorScheme: ColorScheme.fromSeed(seedColor: _akzentBlau).copyWith(
+          primary: _akzentBlau,
+          onPrimary: Colors.white,
           surface: Colors.white,
           surfaceContainerLowest: Colors.white,
           surfaceContainerLow: const Color(0xFFF7F9FB),
