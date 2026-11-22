@@ -36,7 +36,7 @@ dependencies:
   pdf: ^3.11.1
   shared_preferences: ^2.3.2
   file_picker: ^13.1.0
-  archive: ^3.6.1
+  archive: ^4.0.9
   share_plus: ^13.3.0
   printing: ^5.15.1
   # Gemeinsamer Datenordner mit Kleingartenverwaltung und Gartenvergabe.
