@@ -10,11 +10,11 @@ Ergänzung zu „ipad-portierung-analyse.md" (Phase 1, iPad-Portierung). Hier st
 |---|---|
 | iOS und macOS | 4.2.2 (47) – von Apple freigegeben, noch grün (Vorgänger: iOS 4.2.1 (45), macOS 4.2.1 (46)) |
 | Android (APK) und Windows (Installer) | zuletzt Build 45 aus GitHub Actions; Build 47 bzw. 48 noch zu erzeugen |
-| Im Quellcode (`pubspec.yaml`) | 4.2.2+47, plus das Blau und das neue App-Symbol D1 (Commits nach dem Versions-Commit) |
+| Im Quellcode (`pubspec.yaml`) | **4.2.3+48** (gesetzt 22.11.2026): Blau, App-Symbol D1, svg_datenordner 0.4.0 mit „Inhalt mitnehmen“ – noch nicht gebaut |
 
 **Nächste Schritte:**
 
-1. **Das Blau ist für Apple eine neue Einreichung:** Buildnummer erhöhen (`4.2.2+48`, oder `4.2.3+48`, wenn weitere Änderungen aus dem Wunschzettel dazukommen), `flutter clean`, `flutter pub get`, `flutter build macos|ios --release`, Xcode Archive, Upload. Das neue App-Symbol D1 (siehe unten) liegt ebenfalls schon im Quellcode und kommt mit demselben Build mit. Sinnvoll erst zusammen mit den nächsten Optik-Änderungen (Schriftgröße, Kopfzeile), damit nicht für jede Kleinigkeit neu eingereicht wird.
+1. **Das Blau ist für Apple eine neue Einreichung:** Version ist schon gesetzt: `4.2.3+48` (die Versionsnummer 4.2.2 ist bei Apple freigegeben, deshalb neue Versionsnummer und Build 48). `flutter clean`, `flutter pub get`, `flutter build macos|ios --release`, Xcode Archive, Upload. Das neue App-Symbol D1 (siehe unten) liegt ebenfalls schon im Quellcode und kommt mit demselben Build mit. Sinnvoll erst zusammen mit den nächsten Optik-Änderungen (Schriftgröße, Kopfzeile), damit nicht für jede Kleinigkeit neu eingereicht wird.
 2. Commits pushen (GitHub Desktop) und auf github.com Actions, „Windows und Android bauen", „Run workflow" starten – dann bekommen APK und Windows-Installer die Felder (und das Blau, sobald es im Stand liegt).
 3. Freigabe an die Vereine weitergeben: Einlösecodes (iOS) und Download (macOS) im geschützten Bereich der Verbandswebseite aktualisieren, APK und Windows-Installer dort austauschen.
 4. Optional: Tag (z. B. `v4.2.2`) setzen (GitHub Desktop: History, Rechtsklick auf Commit, „Create Tag"), damit der Workflow ein dauerhaftes GitHub-Release anlegt.
@@ -61,6 +61,7 @@ Ergänzung zu „ipad-portierung-analyse.md" (Phase 1, iPad-Portierung). Hier st
 - **18.11., Version 4.2.0:** Anbindung an den gemeinsamen Datenordner der Kleingartenverwaltung. Karte „Kleingartenverwaltung" oben im Begehungs-Reiter: Datenordner wählen (Mac: dauerhafte Freigabe über Ordner-Lesezeichen), „Verein und Gärten laden" (Vereinsname, Gesamtzahl, Gartennummern; Erfasstes bleibt), „PDFs im Datenordner ablegen" (`dokumente/Begehung/Parzelle <Nr>/Begehung_<Nr>_<JJJJ-MM-TT>.pdf`, gleicher Tag ersetzt, jeder Garten mit Inhalt). Die Gartenbegehung liest `app_daten.json` nur und schreibt dort nie; keine Schreibsperre nötig.
 - **19.11., Version 4.2.1:** Startseite ohne Animation, Haken startet die App; Workflow: Release mit Schreibrecht anlegen, Actions auf aktuelle Versionen; macOS-App-Datei heißt `Gartenbegehung.app` (Name im Dock und Finder).
 - **20.11.:** Bauarbeiten an den gemeinsamen Datenordnern abgeschlossen; Beschränkung „nicht zeitgleich bauen" aufgehoben. Zusätzliche Felder umgebaut und von Siegmar getestet; Version 4.2.2 (47) gesetzt.
+- **22.11.:** Version auf 4.2.3+48 gesetzt (Siegmar: Build 48).
 - **22.11.:** Gemeinsames Paket `svg_datenordner` von 0.3.0 auf **0.4.0** angehoben (`ref: 0.4.0` in `pubspec.yaml`). Neu im Paket: `OrdnerUmzug`. In der Gartenbegehung eingebaut in `_datenordnerWaehlen` / `_inhaltMitnehmen` (`lib/main.dart`): Wählt man einen anderen Datenordner, fragt die App „Inhalt in den neuen Ordner mitnehmen?“ (zeigt, was im alten Ordner liegt), kopiert mit Fortschrittsanzeige, überschreibt nie vorhandene Dateien, lässt den alten Ordner unverändert und zeigt das Ergebnis. **Noch ungetestet** (lokal mit `flutter run -d macos`). Lokal gilt `pubspec_overrides.yaml` mit `../../Pakete/svg_datenordner`; dieser Ordner muss ebenfalls auf 0.4.0 stehen (`git pull`/Tag `0.4.0`), sonst fehlt `OrdnerUmzug`.
 - **21.11.:** Blaue Akzentfarbe (nach Build 47). Neues App-Symbol D1 für alle Plattformen erstellt und eingebaut (siehe App-Symbole); Windows-Symbol in Workflow und Installer eingebunden.
 
