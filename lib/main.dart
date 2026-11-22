@@ -2635,10 +2635,130 @@ class _BegehungPageState extends State<BegehungPage>
       dialogTitle: 'Datenordner der Kleingartenverwaltung wählen',
     );
     if (path == null || !mounted) return;
+    final alterPfad = _kgv.aktiv ? _kgv.pfad : null;
     setState(() => _kgvBusy = true);
     await _kgv.setzen(path);
     await _kgvStatusAktualisieren();
     if (mounted) setState(() => _kgvBusy = false);
+    if (alterPfad != null && mounted) {
+      await _inhaltMitnehmen(alterPfad, path);
+    }
+  }
+
+  /// svg_datenordner 0.4.0: Beim Wechsel des Datenordners fragen, ob der
+  /// Inhalt des bisherigen Ordners mitgenommen werden soll. Vorhandene
+  /// Dateien im neuen Ordner werden nie überschrieben, der alte Ordner
+  /// bleibt unverändert.
+  Future<void> _inhaltMitnehmen(String alterPfad, String neuerPfad) async {
+    final umzug = OrdnerUmzug(Datenordner(alterPfad), Datenordner(neuerPfad));
+    UmzugBestand bestand;
+    try {
+      bestand = await umzug.pruefen();
+    } catch (_) {
+      // gleicher Ordner, ineinander verschachtelt oder alter Ordner nicht
+      // lesbar: dann gibt es nichts mitzunehmen
+      return;
+    }
+    if (bestand.leer || !mounted) return;
+    final hinweis = bestand.schonImZiel.isEmpty
+        ? ''
+        : '\n\n${bestand.schonImZiel.length} Dateien gibt es im neuen Ordner '
+            'schon; sie bleiben unverändert.';
+    final ja = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Inhalt in den neuen Ordner mitnehmen?'),
+        content: Text(
+          'Im bisherigen Datenordner liegen ${bestand.beschreibung}.\n\n'
+          'Sollen sie in den neuen Ordner kopiert werden? Der bisherige '
+          'Ordner bleibt unverändert als Sicherung liegen.$hinweis',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Nicht mitnehmen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Mitnehmen'),
+          ),
+        ],
+      ),
+    );
+    if (ja != true || !mounted) return;
+
+    final fortschritt = ValueNotifier<String>('Wird kopiert …');
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: const Text('Inhalt wird mitgenommen'),
+          content: ValueListenableBuilder<String>(
+            valueListenable: fortschritt,
+            builder: (_, text, __) => Row(
+              children: [
+                const SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 3),
+                ),
+                const SizedBox(width: 16),
+                Expanded(child: Text(text)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    UmzugErgebnis? ergebnis;
+    Object? fehler;
+    try {
+      ergebnis = await umzug.ausfuehren(
+        fortschritt: (erledigt, gesamt) =>
+            fortschritt.value = '$erledigt von $gesamt Dateien',
+      );
+    } catch (e) {
+      fehler = e;
+    }
+    if (!mounted) return;
+    Navigator.of(context, rootNavigator: true).pop();
+    fortschritt.dispose();
+
+    final String meldung;
+    if (ergebnis == null) {
+      meldung = 'Der Umzug ist abgebrochen: $fehler';
+    } else {
+      final zeilen = <String>[
+        '${ergebnis.kopiert.length} Dateien kopiert.',
+        if (ergebnis.uebersprungen.isNotEmpty)
+          '${ergebnis.uebersprungen.length} Dateien waren schon vorhanden '
+              'und bleiben unverändert.',
+        if (ergebnis.fehler.isNotEmpty) ...[
+          '${ergebnis.fehler.length} Dateien konnten nicht kopiert werden:',
+          ...ergebnis.fehler.take(5),
+        ],
+      ];
+      meldung = zeilen.join('\n');
+    }
+    await _kgvStatusAktualisieren();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ergebnis != null && ergebnis.fehlerfrei
+            ? 'Umzug abgeschlossen'
+            : 'Umzug mit Problemen'),
+        content: Text(meldung),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _datenordnerTrennen() async {
