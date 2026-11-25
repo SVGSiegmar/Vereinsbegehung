@@ -77,152 +77,15 @@ class GartenbegehungApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const SplashScreen(),
+      home: const BegehungPage(),
     );
   }
 }
 
-class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
-
-  @override
-  State<SplashScreen> createState() => _SplashScreenState();
-}
-
-/// Startseite ohne Animation, im Design der App (weiß, flache Karten,
-/// grüner Akzent). Der Haken „Hinweis gelesen“ startet die App direkt.
-class _SplashScreenState extends State<SplashScreen> {
-  bool _gestartet = false;
-
-  void _startApp() {
-    if (_gestartet) return;
-    setState(() => _gestartet = true);
-    Navigator.of(
-      context,
-    ).pushReplacement(MaterialPageRoute(builder: (_) => const BegehungPage()));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    const gruen = Color(0xFF2E7D32);
-    const rahmen = Color(0xFFE1E6EC);
-    return Scaffold(
-      backgroundColor: const Color(0xFFF7F9FB),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 170,
-                    height: 170,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: rahmen),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    padding: const EdgeInsets.all(12),
-                    child: ClipOval(
-                      child: Image.asset(
-                        AppConfig.current.logoAsset,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) =>
-                            const Icon(Icons.eco, size: 90, color: gruen),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 26),
-                  const Text(
-                    'Gartenbegehung',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      color: gruen,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'by',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 16, color: Colors.black54),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Stadtverband der Gartenfreunde Halle/Saale e. V.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.black87,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    GartenbegehungApp.appVersion,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 14, color: Colors.black54),
-                  ),
-                  const SizedBox(height: 24),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                      child: Column(
-                        children: [
-                          const Text(
-                            'Diese App dient der Erfassung und Dokumentation von Gartenbegehungen.\n'
-                            'Die Nutzung erfolgt für Vereins- und Prüfzwecke.\n'
-                            'Bitte prüfen Sie alle Eingaben sorgfältig und sichern Sie wichtige Daten regelmäßig per Backup.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 15, height: 1.4),
-                          ),
-                          const SizedBox(height: 12),
-                          const Divider(height: 1, color: rahmen),
-                          // Der Haken ist zugleich der Start der App.
-                          CheckboxListTile(
-                            value: _gestartet,
-                            onChanged: (wert) {
-                              if (wert ?? false) _startApp();
-                            },
-                            title: const Text(
-                              'Ich habe den Hinweis gelesen – App starten',
-                              style: TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                            activeColor: gruen,
-                            controlAffinity: ListTileControlAffinity.leading,
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton.icon(
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      builder: (_) => const LegalInfoDialog(),
-                    ),
-                    icon: const Icon(Icons.policy_outlined, color: gruen),
-                    label: const Text(
-                      'AGB & rechtliche Hinweise anzeigen',
-                      style: TextStyle(color: gruen),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
+/// Dialog „AGB & rechtliche Hinweise“. Die Startseite, von der aus er geöffnet
+/// wurde, ist entfallen (einheitlicher Lizenztext und gemeinsames
+/// Benutzerhandbuch für alle Apps sind in Arbeit); die Klasse bleibt für einen
+/// späteren Aufruf (z. B. unter „Info“) erhalten.
 class LegalInfoDialog extends StatelessWidget {
   const LegalInfoDialog({super.key});
 
