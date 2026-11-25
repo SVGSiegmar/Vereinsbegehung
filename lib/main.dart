@@ -3014,17 +3014,17 @@ class _BegehungPageState extends State<BegehungPage> {
     final selectedReview = _selectedGarden.isEmpty
         ? null
         : _ensureReview(_selectedGarden);
-    // Ab dieser Breite steht die Seitenleiste dauerhaft links (Mac, Windows,
-    // iPad quer); darunter wird sie über das Menü-Symbol eingeblendet.
-    final breit = MediaQuery.sizeOf(context).width >= 900;
+    // Wie im Kassenbuch: schmale oder niedrige Fenster (iPhone, Android,
+    // kleines Fenster) zeigen nur die Symbole der Seitenleiste.
+    final kompakt = _seitenleisteKompakt(context);
 
     return Scaffold(
       appBar: AppBar(
-        automaticallyImplyLeading: !breit,
+        automaticallyImplyLeading: false,
         backgroundColor: Colors.white,
         foregroundColor: const Color(0xFF172B4D),
         title: Text(
-          breit ? GartenbegehungApp.appTitle : 'Gartenbegehung',
+          kompakt ? 'Gartenbegehung' : GartenbegehungApp.appTitle,
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
@@ -3036,20 +3036,10 @@ class _BegehungPageState extends State<BegehungPage> {
           const SizedBox(width: 8),
         ],
       ),
-      drawer: breit
-          ? null
-          : Drawer(
-              width: 280,
-              child: _buildSeitenleiste(imDrawer: true),
-            ),
       body: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (breit) ...[
-            SizedBox(
-              width: 265,
-              child: _buildSeitenleiste(imDrawer: false),
-            ),
-          ],
+          _buildSeitenleiste(kompakt: kompakt),
           Expanded(child: _buildSeiteninhalt(selectedReview)),
         ],
       ),
@@ -3079,141 +3069,305 @@ class _BegehungPageState extends State<BegehungPage> {
     }
   }
 
-  /// Seitenleiste im Aufbau der Kleingartenverwaltung und des Kassenbuchs:
-  /// Programmname oben, Seiten mit Pfeil davor, unten ein Block mit Version
-  /// und Stand (Datum und Uhrzeit des letzten Commits, siehe
-  /// lib/programm_stand.dart und .githooks/pre-commit).
-  Widget _buildSeitenleiste({required bool imDrawer}) {
+  /// Schmale oder niedrige Fenster: nur Symbole (wie im Kassenbuch).
+  static bool _seitenleisteKompakt(BuildContext context) {
+    final g = MediaQuery.sizeOf(context);
+    return g.width < 900 || g.height < 560;
+  }
+
+  void _seiteWaehlen(_Seite seite) {
+    setState(() {
+      _seite = seite;
+      if (seite == _Seite.dokumente) _dokumenteStand++;
+    });
+  }
+
+  void _lizenzZeigen() {
+    // Später: hier den einheitlichen Lizenztext der vier Apps einsetzen
+    // (siehe LegalInfoDialog / lib/legal_text.dart).
+    showDialog<void>(context: context, builder: (_) => const LegalInfoDialog());
+  }
+
+  /// Seitenleiste im Aufbau des Kassenbuchs: Pfeil, Symbol und Name je Seite;
+  /// kompakt nur die Symbole. Unten ein Block mit Version und Stand
+  /// (Datum und Uhrzeit des letzten Commits, siehe lib/programm_stand.dart
+  /// und .githooks/pre-commit).
+  Widget _buildSeitenleiste({required bool kompakt}) {
     const blau = _akzentBlau;
     const text = Color(0xFF172B4D);
+    const hintergrund = Color(0xFFF1F5FB);
+    const rahmen = Color(0xFFD5DEEA);
 
-    Widget punkt(String titel, _Seite seite) {
-      final aktiv = _seite == seite;
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-        child: ListTile(
-          dense: true,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          selected: aktiv,
-          selectedTileColor: const Color(0xFFD9EAFE),
-          leading: Icon(
-            Icons.chevron_right,
-            color: aktiv ? blau : const Color(0xFF7B8BA5),
-            size: 18,
-          ),
-          title: Text(
-            titel,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: text,
-              letterSpacing: 0.1,
-              fontWeight: aktiv ? FontWeight.w700 : FontWeight.w400,
-            ),
-          ),
-          onTap: () {
-            if (imDrawer) Navigator.of(context).pop();
-            setState(() {
-              _seite = seite;
-              if (seite == _Seite.dokumente) _dokumenteStand++;
-            });
-          },
-        ),
-      );
-    }
+    // (Seite, Symbol, Symbol gewählt, Name); Seite null = Lizenz / AGB
+    final eintraege = <(_Seite?, IconData, IconData, String)>[
+      (_Seite.begehung, Icons.fact_check_outlined, Icons.fact_check, 'Begehung'),
+      if (AppConfig.current.includeClubRating)
+        (_Seite.protokoll, Icons.rule, Icons.rule, 'Punkteprotokoll'),
+      (_Seite.uebersicht, Icons.list_alt_outlined, Icons.list_alt, 'Übersicht'),
+      (
+        _Seite.dokumente,
+        Icons.description_outlined,
+        Icons.description,
+        'Dokumente',
+      ),
+      (
+        _Seite.einstellungen,
+        Icons.settings_outlined,
+        Icons.settings,
+        'Einstellungen',
+      ),
+      (null, Icons.policy_outlined, Icons.policy, 'Lizenz / AGB'),
+    ];
 
     final version = GartenbegehungApp.appVersion.replaceFirst(
       RegExp(r'^v\s*'),
       '',
     );
-    return Material(
-      color: const Color(0xFFF0F5FC),
-      child: SafeArea(
+    final symbolKopf = Container(
+      padding: const EdgeInsets.all(7),
+      decoration: BoxDecoration(
+        color: blau,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: const Icon(Icons.grid_view_rounded, color: Colors.white, size: 20),
+    );
+
+    if (kompakt) {
+      final rand = MediaQuery.paddingOf(context);
+      return Container(
+        width: 64 + rand.left,
+        padding: EdgeInsets.only(
+          left: rand.left,
+          top: 8,
+          bottom: rand.bottom + 8,
+        ),
+        decoration: const BoxDecoration(
+          color: hintergrund,
+          border: Border(right: BorderSide(color: rahmen)),
+        ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 24, 16, 24),
-              child: Row(
+            Tooltip(
+              message:
+                  'Gartenbegehung · Version $version · Stand $kProgrammStand',
+              child: symbolKopf,
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
                 children: [
-                  Icon(Icons.grid_view_rounded, color: blau, size: 26),
-                  SizedBox(width: 10),
-                  Expanded(
+                  for (final e in eintraege)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Tooltip(
+                        message: e.$4,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () =>
+                              e.$1 == null ? _lizenzZeigen() : _seiteWaehlen(e.$1!),
+                          child: Container(
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: e.$1 != null && e.$1 == _seite
+                                  ? const Color(0xFFDCEBFF)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(
+                              e.$1 != null && e.$1 == _seite ? e.$3 : e.$2,
+                              color: e.$1 != null && e.$1 == _seite
+                                  ? blau
+                                  : const Color(0xFF526A88),
+                              size: 22,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      width: 265,
+      decoration: const BoxDecoration(
+        color: hintergrund,
+        border: Border(right: BorderSide(color: rahmen)),
+      ),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 18, 10, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  symbolKopf,
+                  const SizedBox(width: 10),
+                  const Expanded(
                     child: Text(
                       'Gartenbegehung',
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.fade,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: text,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                         fontSize: 16,
                       ),
                     ),
                   ),
                 ],
               ),
-            ),
-            Expanded(
-              child: ListView(
-                children: [
-                  punkt('Begehung', _Seite.begehung),
-                  if (AppConfig.current.includeClubRating)
-                    punkt('Punkteprotokoll', _Seite.protokoll),
-                  punkt('Übersicht', _Seite.uebersicht),
-                  punkt('Dokumente', _Seite.dokumente),
-                  punkt('Einstellungen', _Seite.einstellungen),
-                  // Später: hier den einheitlichen Lizenztext der vier Apps
-                  // einsetzen (siehe LegalInfoDialog / lib/legal_text.dart).
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 2,
-                    ),
-                    child: ListTile(
-                      dense: true,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+              const SizedBox(height: 4),
+              Padding(
+                padding: const EdgeInsets.only(left: 44),
+                child: Text(
+                  GartenbegehungApp.organizationName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Color(0xFF6D819C), fontSize: 11),
+                ),
+              ),
+              const SizedBox(height: 22),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: eintraege.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 4),
+                  itemBuilder: (_, i) {
+                    final e = eintraege[i];
+                    final gewaehlt = e.$1 != null && e.$1 == _seite;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () =>
+                          e.$1 == null ? _lizenzZeigen() : _seiteWaehlen(e.$1!),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 11,
+                        ),
+                        decoration: BoxDecoration(
+                          color: gewaehlt
+                              ? const Color(0xFFDCEBFF)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.chevron_right,
+                              color: gewaehlt
+                                  ? blau
+                                  : const Color(0xFF7890AC),
+                              size: 18,
+                            ),
+                            const SizedBox(width: 10),
+                            Icon(
+                              gewaehlt ? e.$3 : e.$2,
+                              color: gewaehlt
+                                  ? blau
+                                  : const Color(0xFF6D819C),
+                              size: 19,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                e.$4,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: gewaehlt
+                                      ? text
+                                      : const Color(0xFF526A88),
+                                  fontWeight: gewaehlt
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      leading: const Icon(
-                        Icons.chevron_right,
-                        color: Color(0xFF7B8BA5),
-                        size: 18,
-                      ),
-                      title: const Text(
-                        'Lizenz / AGB',
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: text, letterSpacing: 0.1),
-                      ),
-                      onTap: () {
-                        if (imDrawer) Navigator.of(context).pop();
-                        showDialog<void>(
-                          context: context,
-                          builder: (_) => const LegalInfoDialog(),
-                        );
-                      },
-                    ),
+                    );
+                  },
+                ),
+              ),
+              // Version und Stand – man sieht sofort, welcher Build läuft
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: rahmen),
+                ),
+                child: Text(
+                  'Gartenbegehung\nVersion $version\nStand $kProgrammStand',
+                  style: const TextStyle(
+                    color: Color(0xFF8CA0B8),
+                    fontSize: 11,
                   ),
-                ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Eingabefeld „Gesamtanzahl der Gärten“ (Begehung und Einstellungen).
+  Widget _gesamtGaertenFeld() {
+    return TextField(
+      controller: _gesamtGaertenController,
+      keyboardType: TextInputType.number,
+      inputFormatters: <TextInputFormatter>[
+        FilteringTextInputFormatter.digitsOnly,
+      ],
+      onChanged: (value) {
+        final parsed = int.tryParse(value) ?? 0;
+        final limited = parsed.clamp(0, 700);
+
+        if ('$limited' != value.trim()) {
+          _gesamtGaertenController.value = TextEditingValue(
+            text: limited == 0 ? '' : '$limited',
+            selection: TextSelection.collapsed(
+              offset: limited == 0 ? 0 : '$limited'.length,
+            ),
+          );
+        }
+
+        setState(() {});
+        _saveData();
+      },
+      decoration: const InputDecoration(
+        labelText: 'Gesamtanzahl der Gärten (max. 700)',
+        border: OutlineInputBorder(),
+      ),
+    );
+  }
+
+  /// Vereinsangaben, auch in den Einstellungen einzutragen. Es sind dieselben
+  /// Felder wie in der Begehung (gleiche Daten).
+  Widget _buildVereinsangabenKarte() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          children: [
+            TextField(
+              controller: _vereinController,
+              decoration: const InputDecoration(
+                labelText: 'Kleingartenverein',
+                border: OutlineInputBorder(),
               ),
             ),
-            // Version und Stand – man sieht sofort, welcher Build läuft
-            Container(
-              margin: const EdgeInsets.fromLTRB(12, 12, 12, 16),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFD5DEEA)),
-              ),
-              child: Text(
-                'Gartenbegehung\nVersion $version\nStand $kProgrammStand',
-                style: const TextStyle(color: Color(0xFF8CA0B8), fontSize: 11),
-              ),
-            ),
+            const SizedBox(height: 12),
+            _gesamtGaertenFeld(),
           ],
         ),
       ),
@@ -3234,6 +3388,8 @@ class _BegehungPageState extends State<BegehungPage> {
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
+        _abschnittTitel('Vereinsangaben'),
+        _buildVereinsangabenKarte(),
         _abschnittTitel('Datenordner'),
         _buildKgvKarte(),
         _abschnittTitel('Datensicherung'),
@@ -3632,33 +3788,7 @@ class _BegehungPageState extends State<BegehungPage> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      TextField(
-                        controller: _gesamtGaertenController,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: <TextInputFormatter>[
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        onChanged: (value) {
-                          final parsed = int.tryParse(value) ?? 0;
-                          final limited = parsed.clamp(0, 700);
-
-                          if ('$limited' != value.trim()) {
-                            _gesamtGaertenController.value = TextEditingValue(
-                              text: limited == 0 ? '' : '$limited',
-                              selection: TextSelection.collapsed(
-                                offset: limited == 0 ? 0 : '$limited'.length,
-                              ),
-                            );
-                          }
-
-                          setState(() {});
-                          _saveData();
-                        },
-                        decoration: const InputDecoration(
-                          labelText: 'Gesamtanzahl der Gärten (max. 700)',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
+                      _gesamtGaertenFeld(),
                       const SizedBox(height: 12),
                       LayoutBuilder(
                         builder: (context, constraints) {
