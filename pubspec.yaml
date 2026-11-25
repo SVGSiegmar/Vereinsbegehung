@@ -74,6 +74,7 @@ flutter:
 
   assets:
     - assets/branding/halle_saale.png
+    - assets/branding/app_symbol_d1.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -26,9 +26,28 @@ import 'programm_stand.dart';
 import 'photo_support.dart';
 import 'app_version.dart' as ver;
 
+/// Schriftgröße der Oberfläche (Faktor; nur auf diesem Gerät gespeichert,
+/// bleibt bei „Alles zurücksetzen“ erhalten). Wie in den anderen Apps.
+final ValueNotifier<double> _schriftFaktor = ValueNotifier<double>(
+  !kIsWeb && Platform.isMacOS ? 1.1 : 1.0,
+);
+
+Future<void> _schriftFaktorSetzen(double faktor) async {
+  _schriftFaktor.value = faktor;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('schriftFaktor', faktor);
+  } catch (_) {}
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ver.loadAppVersion();
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    _schriftFaktor.value =
+        prefs.getDouble('schriftFaktor') ?? _schriftFaktor.value;
+  } catch (_) {}
   runApp(const GartenbegehungApp());
 }
 
@@ -46,9 +65,22 @@ class GartenbegehungApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<double>(
+      valueListenable: _schriftFaktor,
+      builder: (context, faktor, _) => _appMitFaktor(faktor),
+    );
+  }
+
+  Widget _appMitFaktor(double faktor) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: appTitle,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(faktor),
+        ),
+        child: child ?? const SizedBox.shrink(),
+      ),
       theme: ThemeData(
         // Optik und Farben wie die Kleingartenverwaltung (Referenz für alle
         // Apps): weiß, kühle Hellgrau-Flächen, dünne Rahmen, flache Karten,
@@ -160,6 +192,7 @@ class _BegehungPageState extends State<BegehungPage> {
   // 4.2.0: gemeinsamer Datenordner der Kleingartenverwaltung (pro Gerät)
   final KgvAnbindung _kgv = KgvAnbindung(app: 'Gartenbegehung');
   String _kgvStatus = '';
+  Uint8List? _vereinslogo;
   bool _kgvBusy = false;
 
   DateTime _datum = DateTime.now();
@@ -2680,7 +2713,44 @@ class _BegehungPageState extends State<BegehungPage> {
 
   Future<void> _kgvStatusAktualisieren() async {
     final text = await _kgv.status();
-    if (mounted) setState(() => _kgvStatus = text);
+    final logo = await _vereinslogoLaden();
+    if (mounted) {
+      setState(() {
+        _kgvStatus = text;
+        _vereinslogo = logo;
+      });
+    }
+  }
+
+  /// Vereinslogo aus `<Datenordner>/logos/`: bevorzugt eine Datei
+  /// „vereinslogo.*“, sonst das erste Bild (png, jpg, jpeg, webp).
+  Future<Uint8List?> _vereinslogoLaden() async {
+    try {
+      final ordner = _kgv.ordner;
+      if (ordner == null) return null;
+      final logos = Directory('${ordner.wurzel}${Platform.pathSeparator}logos');
+      if (!await logos.exists()) return null;
+      final bilder = <File>[];
+      await for (final e in logos.list(followLinks: false)) {
+        final n = e.path.toLowerCase();
+        if (e is File &&
+            (n.endsWith('.png') ||
+                n.endsWith('.jpg') ||
+                n.endsWith('.jpeg') ||
+                n.endsWith('.webp'))) {
+          bilder.add(e);
+        }
+      }
+      if (bilder.isEmpty) return null;
+      bilder.sort((a, b) {
+        final ka = _dateiName(a).toLowerCase().startsWith('vereinslogo') ? 0 : 1;
+        final kb = _dateiName(b).toLowerCase().startsWith('vereinslogo') ? 0 : 1;
+        return ka != kb ? ka.compareTo(kb) : a.path.compareTo(b.path);
+      });
+      return await bilder.first.readAsBytes();
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _datenordnerWaehlen() async {
@@ -3219,6 +3289,21 @@ class _BegehungPageState extends State<BegehungPage> {
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
+          PopupMenuButton<double>(
+            tooltip: 'Schriftgröße',
+            icon: const Icon(Icons.format_size, color: _akzentBlau),
+            initialValue: _schriftFaktor.value,
+            onSelected: _schriftFaktorSetzen,
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 1.0, child: Text('Schrift normal (100 %)')),
+              PopupMenuItem(value: 1.1, child: Text('Schrift größer (110 %)')),
+              PopupMenuItem(value: 1.2, child: Text('Schrift groß (120 %)')),
+              PopupMenuItem(
+                value: 1.35,
+                child: Text('Schrift sehr groß (135 %)'),
+              ),
+            ],
+          ),
           IconButton(
             onPressed: _createPdf,
             icon: const Icon(Icons.picture_as_pdf, color: _akzentBlau),
@@ -3314,13 +3399,28 @@ class _BegehungPageState extends State<BegehungPage> {
       RegExp(r'^v\s*'),
       '',
     );
-    final symbolKopf = Container(
-      padding: const EdgeInsets.all(7),
-      decoration: BoxDecoration(
-        color: blau,
-        borderRadius: BorderRadius.circular(8),
+    // Oben links: Vereinslogo aus dem Datenordner (Ordner „logos“); ohne
+    // Datenordner oder Logo das App-Symbol D1.
+    final symbolKopf = ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: SizedBox(
+        width: 34,
+        height: 34,
+        child: _vereinslogo != null
+            ? ColoredBox(
+                color: Colors.white,
+                child: Image.memory(
+                  _vereinslogo!,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) =>
+                      Image.asset('assets/branding/app_symbol_d1.png'),
+                ),
+              )
+            : Image.asset(
+                'assets/branding/app_symbol_d1.png',
+                fit: BoxFit.cover,
+              ),
       ),
-      child: const Icon(Icons.grid_view_rounded, color: Colors.white, size: 20),
     );
 
     if (kompakt) {
