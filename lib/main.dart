@@ -139,6 +139,9 @@ class _BegehungPageState extends State<BegehungPage> {
   _Seite _seite = _Seite.begehung;
   // Wird erhöht, um die Liste unter „Dokumente“ neu einzulesen.
   int _dokumenteStand = 0;
+  // Liste „Backups auf diesem Gerät“ (Einstellungen): Neuladen und Auswahl.
+  int _backupListeStand = 0;
+  final Set<String> _backupAuswahl = {};
 
   final TextEditingController _vereinController = TextEditingController();
   final TextEditingController _teilnehmerController = TextEditingController();
@@ -813,6 +816,105 @@ class _BegehungPageState extends State<BegehungPage> {
     return Uint8List.fromList(zipped);
   }
 
+  /// Ordner „Backups“ in den Dokumenten der App: Jedes mit der App erstellte
+  /// Backup wird dort zusätzlich abgelegt, damit es in der Liste unter
+  /// „Einstellungen“ steht und sich teilen oder zusammenführen lässt. Der
+  /// Ordner bleibt auch bei „Alles zurücksetzen“ erhalten.
+  Future<Directory> _backupOrdner() async {
+    final docs = await getApplicationDocumentsDirectory();
+    final ordner = Directory('${docs.path}${Platform.pathSeparator}Backups');
+    if (!await ordner.exists()) await ordner.create(recursive: true);
+    return ordner;
+  }
+
+  Future<List<File>> _backupsLaden() async {
+    if (kIsWeb) return [];
+    final ordner = await _backupOrdner();
+    final dateien = <File>[];
+    await for (final e in ordner.list(followLinks: false)) {
+      if (e is File && e.path.toLowerCase().endsWith('.zip')) dateien.add(e);
+    }
+    dateien.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+    return dateien;
+  }
+
+  static String _dateiName(File datei) =>
+      datei.path.split(Platform.pathSeparator).last;
+
+  static String _groesseText(int bytes) {
+    if (bytes < 1024) return '$bytes Byte';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1).replaceAll('.', ',')} MB';
+  }
+
+  /// Legt das Backup im App-Ordner ab; gibt es den Namen schon, wird „_2“,
+  /// „_3“ … angehängt (nie überschreiben).
+  Future<File> _backupAblegen(Uint8List bytes, String name) async {
+    final ordner = await _backupOrdner();
+    final basis = name.toLowerCase().endsWith('.zip')
+        ? name.substring(0, name.length - 4)
+        : name;
+    var ziel = File('${ordner.path}${Platform.pathSeparator}$basis.zip');
+    var nr = 2;
+    while (await ziel.exists()) {
+      ziel = File('${ordner.path}${Platform.pathSeparator}${basis}_$nr.zip');
+      nr++;
+    }
+    await ziel.writeAsBytes(bytes, flush: true);
+    return ziel;
+  }
+
+  /// Öffnet das Teilen-Fenster des Geräts (AirDrop, Mail, Teams, „In Dateien
+  /// sichern“ …).
+  Future<void> _backupTeilen(File datei) async {
+    try {
+      final box = context.findRenderObject() as RenderBox?;
+      final ursprung = (box != null && box.hasSize)
+          ? box.localToGlobal(Offset.zero) & box.size
+          : null;
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(datei.path, mimeType: 'application/zip')],
+          subject: 'Backup ${GartenbegehungApp.appTitle}',
+          text: 'Backup ${GartenbegehungApp.appTitle}',
+          sharePositionOrigin: ursprung,
+        ),
+      );
+    } catch (e) {
+      _showMessage(
+        'Teilen ist auf diesem Gerät nicht möglich ($e). '
+        'Bitte „Speichern unter“ nutzen.',
+      );
+    }
+  }
+
+  /// Speichern an einem frei gewählten Ort (Systemdialog).
+  Future<void> _backupSpeichernUnter(Uint8List bytes, String name) async {
+    try {
+      // Android öffnet damit den Systemdialog „Speichern unter“ (z. B.
+      // Interner Speicher, Downloads, SD-Karte oder eine Cloud-App).
+      // Unter Windows liefert file_picker den ausgewählten Dateipfad zurück;
+      // dort muss die Datei anschließend selbst geschrieben werden.
+      final selectedPath = await FilePicker.saveFile(
+        dialogTitle: 'Backup speichern',
+        fileName: name,
+        type: FileType.custom,
+        allowedExtensions: const ['zip'],
+        bytes: bytes,
+      );
+
+      if (selectedPath == null) return;
+
+      if (!Platform.isAndroid && !Platform.isIOS) {
+        await File.fromUri(selectedPath).writeAsBytes(bytes, flush: true);
+      }
+
+      _showMessage('Backup wurde gespeichert.');
+    } catch (e) {
+      _showMessage('Fehler beim Speichern: $e');
+    }
+  }
+
   Future<void> _exportBackupZip() async {
     try {
       final defaultName =
@@ -848,41 +950,77 @@ class _BegehungPageState extends State<BegehungPage> {
         return;
       }
 
-      // Android öffnet damit den Systemdialog „Speichern unter“ (z. B.
-      // Interner Speicher, Downloads, SD-Karte oder eine Cloud-App).
-      // Unter Windows liefert file_picker den ausgewählten Dateipfad zurück;
-      // dort muss die Datei anschließend selbst geschrieben werden.
-      final selectedPath = await FilePicker.saveFile(
-        dialogTitle: 'Backup speichern',
-        fileName: safeName,
-        type: FileType.custom,
-        allowedExtensions: const ['zip'],
-        bytes: Uint8List.fromList(zipped),
-      );
-
-      if (selectedPath == null) return;
-
-      if (!Platform.isAndroid && !Platform.isIOS) {
-        await File.fromUri(selectedPath).writeAsBytes(zipped, flush: true);
+      final bytes = Uint8List.fromList(zipped);
+      File? kopie;
+      try {
+        kopie = await _backupAblegen(bytes, safeName);
+      } catch (_) {
+        kopie = null;
       }
+      if (mounted) setState(() => _backupListeStand++);
 
-      _showMessage('Backup wurde gespeichert.');
+      if (kopie == null) {
+        // Ablage im App-Ordner nicht möglich: wie bisher „Speichern unter“
+        await _backupSpeichernUnter(bytes, safeName);
+        return;
+      }
+      if (!mounted) return;
+      final ablage = kopie;
+      final aktion = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Backup erstellt'),
+          content: Text(
+            '„${_dateiName(ablage)}“ (${_groesseText(bytes.length)}) steht jetzt '
+            'unter „Einstellungen“ in der Liste „Backups auf diesem Gerät“.\n\n'
+            'Möchtest du es an ein anderes Gerät senden oder an einem Ort deiner '
+            'Wahl speichern?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop('fertig'),
+              child: const Text('Fertig'),
+            ),
+            OutlinedButton(
+              onPressed: () => Navigator.of(context).pop('speichern'),
+              child: const Text('Speichern unter …'),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.of(context).pop('teilen'),
+              icon: const Icon(Icons.ios_share),
+              label: const Text('Teilen'),
+            ),
+          ],
+        ),
+      );
+      if (aktion == 'teilen') {
+        await _backupTeilen(ablage);
+      } else if (aktion == 'speichern') {
+        await _backupSpeichernUnter(bytes, _dateiName(ablage));
+      }
     } catch (e) {
       _showMessage('Fehler beim Backup: $e');
     }
   }
 
-  Future<void> _importBackupZip() async {
+  /// [bytes] gesetzt: Backup aus der Liste „Backups auf diesem Gerät“,
+  /// sonst Dateiauswahl.
+  Future<void> _importBackupZip({Uint8List? bytes}) async {
     try {
-      final picked = await FilePicker.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['zip'],
-        dialogTitle: 'Backup-Datei auswählen',
-      );
-      if (picked == null || picked.isEmpty) return;
+      Uint8List fileBytes;
+      if (bytes != null) {
+        fileBytes = bytes;
+      } else {
+        final picked = await FilePicker.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: ['zip'],
+          dialogTitle: 'Backup-Datei auswählen',
+        );
+        if (picked == null || picked.isEmpty) return;
 
-      final pickedFile = picked.single;
-      final fileBytes = await pickedFile.readAsBytes();
+        final pickedFile = picked.single;
+        fileBytes = await pickedFile.readAsBytes();
+      }
 
       final confirm = await showDialog<bool>(
         context: context,
@@ -977,6 +1115,38 @@ class _BegehungPageState extends State<BegehungPage> {
     }
   }
 
+  /// Frage vor dem Zusammenführen: true = Doppelte überschreiben,
+  /// false = überspringen, null = abgebrochen.
+  Future<bool?> _doppelteFragen({int anzahl = 1}) {
+    return showDialog<bool?>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          anzahl == 1 ? 'Backup zusammenführen?' : '$anzahl Backups zusammenführen?',
+        ),
+        content: Text(
+          anzahl == 1
+              ? 'Die Gärten aus dem Backup werden zu den vorhandenen Daten hinzugefügt. Wenn eine Gartennummer bereits vorhanden ist, kannst du sie überspringen oder überschreiben.'
+              : 'Die Gärten aus den Backups werden nacheinander (älteste zuerst) zu den vorhandenen Daten hinzugefügt. Wenn eine Gartennummer bereits vorhanden ist, kannst du sie überspringen oder überschreiben; beim Überschreiben gilt am Ende das neueste Backup.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(null),
+            child: const Text('Abbrechen'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Doppelte überspringen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Doppelte überschreiben'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _mergeBackupZip() async {
     try {
       final picked = await FilePicker.pickFiles(
@@ -989,135 +1159,151 @@ class _BegehungPageState extends State<BegehungPage> {
       final pickedFile = picked.single;
       final fileBytes = await pickedFile.readAsBytes();
 
-      final overwriteDuplicates = await showDialog<bool?>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Backup zusammenführen?'),
-          content: const Text(
-            'Die Gärten aus dem Backup werden zu den vorhandenen Daten hinzugefügt. Wenn eine Gartennummer bereits vorhanden ist, kannst du sie überspringen oder überschreiben.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(null),
-              child: const Text('Abbrechen'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Doppelte überspringen'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Doppelte überschreiben'),
-            ),
-          ],
-        ),
-      );
+      final overwriteDuplicates = await _doppelteFragen();
       if (overwriteDuplicates == null) return;
 
-      final archive = ZipDecoder().decodeBytes(fileBytes);
-      ArchiveFile? jsonFile;
-      final photoData = <String, Uint8List>{};
-
-      for (final entry in archive) {
-        if (!entry.isFile) continue;
-        if (entry.name == 'backup.json') {
-          jsonFile = entry;
-        } else if (entry.name.startsWith('photos/')) {
-          photoData[entry.name] = Uint8List.fromList(
-            entry.content as List<int>,
-          );
-        }
-      }
-
-      if (jsonFile == null) {
-        _showMessage('backup.json wurde in der ZIP-Datei nicht gefunden.');
-        return;
-      }
-
-      final backupMap =
-          jsonDecode(utf8.decode(jsonFile.content as List<int>))
-              as Map<String, dynamic>;
-
-      Directory? restoreDir;
-      if (!kIsWeb) {
-        final docsDir = await getApplicationDocumentsDirectory();
-        restoreDir = Directory(
-          '${docsDir.path}${Platform.pathSeparator}backup_merge_photos',
-        );
-        if (!await restoreDir.exists()) {
-          await restoreDir.create(recursive: true);
-        }
-      }
-
-      var added = 0;
-      var updated = 0;
-      var skipped = 0;
-      final reviews = (backupMap['reviews'] as List<dynamic>?) ?? [];
-
-      for (final entry in reviews) {
-        final reviewMap = Map<String, dynamic>.from(entry as Map);
-        final restoredPaths = <String>[];
-        final photoNames = (reviewMap['photos'] as List<dynamic>? ?? []).map(
-          (e) => e.toString(),
-        );
-
-        for (final name in photoNames) {
-          final bytes = photoData[name];
-          if (bytes == null) continue;
-          final filename =
-              'merge_${DateTime.now().microsecondsSinceEpoch}_${name.split('/').last}';
-          if (kIsWeb) {
-            restoredPaths.add(
-              _dataImageFromBytes(bytes, _extensionFromPath(filename)),
-            );
-          } else {
-            final outFile = File(
-              '${restoreDir!.path}${Platform.pathSeparator}$filename',
-            );
-            await outFile.writeAsBytes(bytes, flush: true);
-            restoredPaths.add(outFile.path);
-          }
-        }
-        reviewMap['photos'] = restoredPaths;
-
-        final review = GardenReview.fromJson(reviewMap);
-        final number = _normalizeGardenNumber(review.number);
-        review.number = number;
-
-        if (_reviews.containsKey(number)) {
-          if (!overwriteDuplicates) {
-            review.remarkController.dispose();
-            skipped++;
-            continue;
-          }
-          _reviews[number]?.remarkController.dispose();
-          updated++;
-        } else {
-          added++;
-        }
-
-        review.remarkController.addListener(_saveData);
-        _reviews[number] = review;
-      }
-
-      final currentTotal = _totalGardensCount;
-      final backupTotal = int.tryParse('${backupMap['gesamtGaerten']}') ?? 0;
-      if (currentTotal == 0 && backupTotal > 0) {
-        _gesamtGaertenController.text = '${backupTotal.clamp(0, 700)}';
-      }
-      if (_selectedGarden.isEmpty && _reviews.isNotEmpty) {
-        _selectedGarden = _gardenNumbers.first;
-      }
-
-      _syncCustomFieldsFromReviews();
-      setState(() {});
-      await _saveData();
+      final r = await _mergeBackupDaten(fileBytes, overwriteDuplicates);
       _showMessage(
-        'Zusammengeführt: $added neu, $updated überschrieben, $skipped übersprungen.',
+        'Zusammengeführt: ${r.$1} neu, ${r.$2} überschrieben, ${r.$3} übersprungen.',
       );
     } catch (e) {
       _showMessage('Fehler beim Zusammenführen: $e');
     }
+  }
+
+  /// Führt mehrere Backups aus der Liste zusammen (älteste zuerst).
+  Future<void> _mergeBackupsAusListe(List<File> dateien) async {
+    if (dateien.isEmpty) return;
+    dateien.sort((a, b) => a.lastModifiedSync().compareTo(b.lastModifiedSync()));
+    final overwriteDuplicates = await _doppelteFragen(anzahl: dateien.length);
+    if (overwriteDuplicates == null) return;
+    var neu = 0, ueberschrieben = 0, uebersprungen = 0;
+    final fehler = <String>[];
+    for (final datei in dateien) {
+      try {
+        final r = await _mergeBackupDaten(
+          await datei.readAsBytes(),
+          overwriteDuplicates,
+        );
+        neu += r.$1;
+        ueberschrieben += r.$2;
+        uebersprungen += r.$3;
+      } catch (e) {
+        fehler.add('${_dateiName(datei)}: $e');
+      }
+    }
+    final zusammen = dateien.length - fehler.length;
+    _showMessage(
+      '$zusammen von ${dateien.length} Backups zusammengeführt: $neu neu, '
+      '$ueberschrieben überschrieben, $uebersprungen übersprungen.'
+      '${fehler.isEmpty ? '' : ' Fehler: ${fehler.join('; ')}'}',
+    );
+  }
+
+  /// Übernimmt die Gärten eines Backups (Ergebnis: neu, überschrieben,
+  /// übersprungen). Wirft bei einer unbrauchbaren Datei.
+  Future<(int, int, int)> _mergeBackupDaten(
+    Uint8List fileBytes,
+    bool overwriteDuplicates,
+  ) async {
+    final archive = ZipDecoder().decodeBytes(fileBytes);
+    ArchiveFile? jsonFile;
+    final photoData = <String, Uint8List>{};
+
+    for (final entry in archive) {
+      if (!entry.isFile) continue;
+      if (entry.name == 'backup.json') {
+        jsonFile = entry;
+      } else if (entry.name.startsWith('photos/')) {
+        photoData[entry.name] = Uint8List.fromList(
+          entry.content as List<int>,
+        );
+      }
+    }
+
+    if (jsonFile == null) {
+      throw StateError('backup.json wurde in der ZIP-Datei nicht gefunden.');
+    }
+
+    final backupMap =
+        jsonDecode(utf8.decode(jsonFile.content as List<int>))
+            as Map<String, dynamic>;
+
+    Directory? restoreDir;
+    if (!kIsWeb) {
+      final docsDir = await getApplicationDocumentsDirectory();
+      restoreDir = Directory(
+        '${docsDir.path}${Platform.pathSeparator}backup_merge_photos',
+      );
+      if (!await restoreDir.exists()) {
+        await restoreDir.create(recursive: true);
+      }
+    }
+
+    var added = 0;
+    var updated = 0;
+    var skipped = 0;
+    final reviews = (backupMap['reviews'] as List<dynamic>?) ?? [];
+
+    for (final entry in reviews) {
+      final reviewMap = Map<String, dynamic>.from(entry as Map);
+      final restoredPaths = <String>[];
+      final photoNames = (reviewMap['photos'] as List<dynamic>? ?? []).map(
+        (e) => e.toString(),
+      );
+
+      for (final name in photoNames) {
+        final bytes = photoData[name];
+        if (bytes == null) continue;
+        final filename =
+            'merge_${DateTime.now().microsecondsSinceEpoch}_${name.split('/').last}';
+        if (kIsWeb) {
+          restoredPaths.add(
+            _dataImageFromBytes(bytes, _extensionFromPath(filename)),
+          );
+        } else {
+          final outFile = File(
+            '${restoreDir!.path}${Platform.pathSeparator}$filename',
+          );
+          await outFile.writeAsBytes(bytes, flush: true);
+          restoredPaths.add(outFile.path);
+        }
+      }
+      reviewMap['photos'] = restoredPaths;
+
+      final review = GardenReview.fromJson(reviewMap);
+      final number = _normalizeGardenNumber(review.number);
+      review.number = number;
+
+      if (_reviews.containsKey(number)) {
+        if (!overwriteDuplicates) {
+          review.remarkController.dispose();
+          skipped++;
+          continue;
+        }
+        _reviews[number]?.remarkController.dispose();
+        updated++;
+      } else {
+        added++;
+      }
+
+      review.remarkController.addListener(_saveData);
+      _reviews[number] = review;
+    }
+
+    final currentTotal = _totalGardensCount;
+    final backupTotal = int.tryParse('${backupMap['gesamtGaerten']}') ?? 0;
+    if (currentTotal == 0 && backupTotal > 0) {
+      _gesamtGaertenController.text = '${backupTotal.clamp(0, 700)}';
+    }
+    if (_selectedGarden.isEmpty && _reviews.isNotEmpty) {
+      _selectedGarden = _gardenNumbers.first;
+    }
+
+    _syncCustomFieldsFromReviews();
+    setState(() {});
+    await _saveData();
+    return (added, updated, skipped);
   }
 
   Future<Uint8List> _signaturePointsToPng(List<Offset?> points) async {
@@ -3393,37 +3579,255 @@ class _BegehungPageState extends State<BegehungPage> {
         _abschnittTitel('Datenordner'),
         _buildKgvKarte(),
         _abschnittTitel('Datensicherung'),
-        FilledButton.icon(
-          onPressed: _exportBackupZip,
-          icon: const Icon(Icons.save_alt),
-          label: const Text('Backup erstellen'),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            FilledButton.icon(
+              onPressed: _exportBackupZip,
+              icon: const Icon(Icons.save_alt),
+              label: const Text('Backup erstellen'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _importBackupZip(),
+              icon: const Icon(Icons.restore),
+              label: const Text('Backup einlesen'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _mergeBackupZip,
+              icon: const Icon(Icons.merge_type),
+              label: const Text('Backup zusammenführen'),
+            ),
+          ],
         ),
         const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _importBackupZip,
-          icon: const Icon(Icons.restore),
-          label: const Text('Backup einlesen'),
-        ),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _mergeBackupZip,
-          icon: const Icon(Icons.merge_type),
-          label: const Text('Backup zusammenführen'),
-        ),
+        _buildBackupListe(),
         _abschnittTitel('Export'),
-        FilledButton.tonalIcon(
-          onPressed: _exportAllGardenPdfsZip,
-          icon: const Icon(Icons.folder_zip),
-          label: const Text('Garten-PDFs (ZIP) exportieren'),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.tonalIcon(
+            onPressed: _exportAllGardenPdfsZip,
+            icon: const Icon(Icons.folder_zip),
+            label: const Text('Garten-PDFs (ZIP) exportieren'),
+          ),
         ),
         _abschnittTitel('Zurücksetzen'),
-        FilledButton.icon(
-          onPressed: _confirmResetAllData,
-          style: FilledButton.styleFrom(backgroundColor: Colors.red),
-          icon: const Icon(Icons.warning_amber_rounded),
-          label: const Text('Alles zurücksetzen'),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: _confirmResetAllData,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.red.shade700,
+              side: BorderSide(color: Colors.red.shade200),
+            ),
+            icon: const Icon(Icons.warning_amber_rounded),
+            label: const Text('Alles zurücksetzen'),
+          ),
         ),
       ],
+    );
+  }
+
+  Future<void> _backupLoeschen(File datei) async {
+    final ja = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Backup löschen?'),
+        content: Text(
+          '„${_dateiName(datei)}“ wird von diesem Gerät gelöscht. '
+          'Kopien, die du woanders gespeichert oder verschickt hast, bleiben erhalten.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Löschen'),
+          ),
+        ],
+      ),
+    );
+    if (ja != true) return;
+    try {
+      await datei.delete();
+    } catch (e) {
+      _showMessage('Das Backup konnte nicht gelöscht werden: $e');
+    }
+    if (mounted) {
+      setState(() {
+        _backupAuswahl.remove(datei.path);
+        _backupListeStand++;
+      });
+    }
+  }
+
+  /// Alle mit dieser App erstellten Backups auf diesem Gerät: Auswahl für das
+  /// Zusammenführen, Teilen, Einlesen, Löschen.
+  Widget _buildBackupListe() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.inventory_2_outlined),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Backups auf diesem Gerät',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Liste aktualisieren',
+                  onPressed: () => setState(() => _backupListeStand++),
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
+            const Text(
+              'Alle mit dieser App erstellten Backups. Bei mehreren Geräten: '
+              'Backups mit „Teilen“ an ein anderes Gerät senden und dort '
+              'zusammenführen.',
+              style: TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 8),
+            FutureBuilder<List<File>>(
+              key: ValueKey(_backupListeStand),
+              future: _backupsLaden(),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                if (snapshot.hasError) {
+                  return Text('Die Liste ist nicht lesbar: ${snapshot.error}');
+                }
+                final dateien = snapshot.data ?? const <File>[];
+                if (dateien.isEmpty) {
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      'Noch keine Backups auf diesem Gerät. Sie erscheinen hier, '
+                      'sobald du „Backup erstellen“ benutzt.',
+                    ),
+                  );
+                }
+                final pfade = dateien.map((d) => d.path).toSet();
+                final auswahl = _backupAuswahl.where(pfade.contains).toList();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final datei in dateien)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Checkbox(
+                          value: _backupAuswahl.contains(datei.path),
+                          onChanged: (wert) => setState(() {
+                            if (wert ?? false) {
+                              _backupAuswahl.add(datei.path);
+                            } else {
+                              _backupAuswahl.remove(datei.path);
+                            }
+                          }),
+                        ),
+                        title: Text(_dateiName(datei)),
+                        subtitle: Text(
+                          '${DateFormat('dd.MM.yyyy HH:mm').format(datei.lastModifiedSync())}'
+                          ' · ${_groesseText(datei.lengthSync())}',
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Teilen',
+                              onPressed: () => _backupTeilen(datei),
+                              icon: const Icon(Icons.ios_share),
+                            ),
+                            PopupMenuButton<String>(
+                              tooltip: 'Weitere',
+                              onSelected: (aktion) async {
+                                if (aktion == 'merge') {
+                                  await _mergeBackupsAusListe([datei]);
+                                } else if (aktion == 'einlesen') {
+                                  await _importBackupZip(
+                                    bytes: await datei.readAsBytes(),
+                                  );
+                                } else if (aktion == 'loeschen') {
+                                  await _backupLoeschen(datei);
+                                }
+                              },
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(
+                                  value: 'merge',
+                                  child: Text('Zusammenführen'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'einlesen',
+                                  child: Text('Einlesen (ersetzt alle Daten)'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'loeschen',
+                                  child: Text('Löschen'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        FilledButton.tonalIcon(
+                          onPressed: auswahl.isEmpty
+                              ? null
+                              : () async {
+                                  await _mergeBackupsAusListe([
+                                    for (final p in auswahl) File(p),
+                                  ]);
+                                },
+                          icon: const Icon(Icons.merge_type),
+                          label: Text(
+                            auswahl.isEmpty
+                                ? 'Ausgewählte zusammenführen'
+                                : 'Ausgewählte zusammenführen (${auswahl.length})',
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => setState(() {
+                            if (auswahl.length == dateien.length) {
+                              _backupAuswahl.clear();
+                            } else {
+                              _backupAuswahl
+                                ..clear()
+                                ..addAll(pfade);
+                            }
+                          }),
+                          child: Text(
+                            auswahl.length == dateien.length
+                                ? 'Auswahl aufheben'
+                                : 'Alle auswählen',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -3466,10 +3870,13 @@ class _BegehungPageState extends State<BegehungPage> {
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
-        FilledButton.icon(
-          onPressed: _createPdf,
-          icon: const Icon(Icons.picture_as_pdf),
-          label: const Text('PDF erstellen'),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.tonalIcon(
+            onPressed: _createPdf,
+            icon: const Icon(Icons.picture_as_pdf),
+            label: const Text('PDF erstellen'),
+          ),
         ),
         _abschnittTitel('Im Datenordner abgelegt'),
         if (!_kgv.aktiv)
@@ -3744,7 +4151,7 @@ class _BegehungPageState extends State<BegehungPage> {
       children: [
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
             children: [
               Card(
                 child: Padding(
@@ -4489,7 +4896,7 @@ class _BegehungPageState extends State<BegehungPage> {
           ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
 
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
       children: [
         Card(
           child: ListTile(
@@ -4650,10 +5057,13 @@ class _BegehungPageState extends State<BegehungPage> {
           );
         }),
         const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _createPdf,
-          icon: const Icon(Icons.picture_as_pdf),
-          label: const Text('PDF erstellen'),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.tonalIcon(
+            onPressed: _createPdf,
+            icon: const Icon(Icons.picture_as_pdf),
+            label: const Text('PDF erstellen'),
+          ),
         ),
       ],
     );
