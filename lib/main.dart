@@ -22,6 +22,7 @@ import 'package:svg_datenordner/svg_datenordner.dart';
 import 'app_config.dart';
 import 'kgv_anbindung.dart';
 import 'legal_text.dart';
+import 'programm_stand.dart';
 import 'photo_support.dart';
 import 'app_version.dart' as ver;
 
@@ -32,7 +33,7 @@ Future<void> main() async {
 }
 
 /// Akzentfarbe wie in der Kleingartenverwaltung.
-const Color _akzentBlau = Color(0xFF1E88E5);
+const Color _akzentBlau = Color(0xFF2F80ED);
 
 class GartenbegehungApp extends StatelessWidget {
   const GartenbegehungApp({super.key});
@@ -123,6 +124,9 @@ class LegalInfoDialog extends StatelessWidget {
   }
 }
 
+/// Seiten der Seitenleiste.
+enum _Seite { begehung, protokoll, uebersicht, dokumente, einstellungen }
+
 class BegehungPage extends StatefulWidget {
   const BegehungPage({super.key});
 
@@ -130,9 +134,11 @@ class BegehungPage extends StatefulWidget {
   State<BegehungPage> createState() => _BegehungPageState();
 }
 
-class _BegehungPageState extends State<BegehungPage>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+class _BegehungPageState extends State<BegehungPage> {
+  // Aktuelle Seite der Seitenleiste.
+  _Seite _seite = _Seite.begehung;
+  // Wird erhöht, um die Liste unter „Dokumente“ neu einzulesen.
+  int _dokumenteStand = 0;
 
   final TextEditingController _vereinController = TextEditingController();
   final TextEditingController _teilnehmerController = TextEditingController();
@@ -279,11 +285,6 @@ class _BegehungPageState extends State<BegehungPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(
-      length: AppConfig.current.includeClubRating ? 3 : 2,
-      vsync: this,
-    );
-
     _vereinController.addListener(_saveData);
     _teilnehmerController.addListener(_saveData);
     _gesamtGaertenController.addListener(_saveData);
@@ -293,7 +294,6 @@ class _BegehungPageState extends State<BegehungPage>
 
   @override
   void dispose() {
-    _tabController.dispose();
     _vereinController.dispose();
     _teilnehmerController.dispose();
     _gesamtGaertenController.dispose();
@@ -3014,104 +3014,372 @@ class _BegehungPageState extends State<BegehungPage>
     final selectedReview = _selectedGarden.isEmpty
         ? null
         : _ensureReview(_selectedGarden);
+    // Ab dieser Breite steht die Seitenleiste dauerhaft links (Mac, Windows,
+    // iPad quer); darunter wird sie über das Menü-Symbol eingeblendet.
+    final breit = MediaQuery.sizeOf(context).width >= 900;
 
     return Scaffold(
       appBar: AppBar(
-        title: Row(
-          children: [
-            SizedBox(
-              width: 30,
-              height: 30,
-              child: FutureBuilder<ByteData>(
-                future: rootBundle.load(AppConfig.current.logoAsset),
-                builder: (context, snapshot) {
-                  if (!snapshot.hasData) {
-                    return const Icon(Icons.eco);
-                  }
-                  return Image.memory(snapshot.data!.buffer.asUint8List());
-                },
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    GartenbegehungApp.appTitle,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    GartenbegehungApp.organizationName,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(64),
-          child: Container(
-            margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: TabBar(
-              controller: _tabController,
-              dividerColor: Colors.transparent,
-              indicatorSize: TabBarIndicatorSize.tab,
-              indicator: BoxDecoration(
-                color: Theme.of(context).colorScheme.primary,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              labelColor: Theme.of(context).colorScheme.onPrimary,
-              unselectedLabelColor: Theme.of(
-                context,
-              ).colorScheme.onSurfaceVariant,
-              labelStyle: const TextStyle(fontWeight: FontWeight.bold),
-              unselectedLabelStyle: const TextStyle(
-                fontWeight: FontWeight.normal,
-              ),
-              tabs: [
-                const Tab(text: 'Gartenbegehung'),
-                if (AppConfig.current.includeClubRating)
-                  const Tab(text: 'Punkteprotokoll'),
-                const Tab(text: 'Übersicht'),
-              ],
-            ),
-          ),
+        automaticallyImplyLeading: !breit,
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF172B4D),
+        title: Text(
+          breit ? GartenbegehungApp.appTitle : 'Gartenbegehung',
+          overflow: TextOverflow.ellipsis,
         ),
         actions: [
           IconButton(
             onPressed: _createPdf,
-            icon: const Icon(Icons.picture_as_pdf),
+            icon: const Icon(Icons.picture_as_pdf, color: _akzentBlau),
             tooltip: 'PDF erstellen',
           ),
-          IconButton(
-            onPressed: _confirmResetAllData,
-            icon: const Icon(Icons.delete_outline),
-            tooltip: 'Alles zurücksetzen',
-          ),
+          const SizedBox(width: 8),
         ],
       ),
-      body: TabBarView(
-        controller: _tabController,
+      drawer: breit
+          ? null
+          : Drawer(
+              width: 280,
+              child: _buildSeitenleiste(imDrawer: true),
+            ),
+      body: Row(
         children: [
-          _buildGardenTab(selectedReview),
-          if (AppConfig.current.includeClubRating) _buildProtocolTab(),
-          _buildOverviewTab(),
+          if (breit) ...[
+            SizedBox(
+              width: 265,
+              child: _buildSeitenleiste(imDrawer: false),
+            ),
+          ],
+          Expanded(child: _buildSeiteninhalt(selectedReview)),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _createPdf,
-        icon: const Icon(Icons.picture_as_pdf),
-        label: const Text('PDF'),
+      floatingActionButton:
+          (_seite == _Seite.begehung || _seite == _Seite.uebersicht)
+          ? FloatingActionButton.extended(
+              onPressed: _createPdf,
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('PDF'),
+            )
+          : null,
+    );
+  }
+
+  Widget _buildSeiteninhalt(GardenReview? selectedReview) {
+    switch (_seite) {
+      case _Seite.begehung:
+        return _buildGardenTab(selectedReview);
+      case _Seite.protokoll:
+        return _buildProtocolTab();
+      case _Seite.uebersicht:
+        return _buildOverviewTab();
+      case _Seite.dokumente:
+        return _buildDokumenteSeite();
+      case _Seite.einstellungen:
+        return _buildEinstellungenSeite();
+    }
+  }
+
+  /// Seitenleiste im Aufbau der Kleingartenverwaltung und des Kassenbuchs:
+  /// Programmname oben, Seiten mit Pfeil davor, unten ein Block mit Version
+  /// und Stand (Datum und Uhrzeit des letzten Commits, siehe
+  /// lib/programm_stand.dart und .githooks/pre-commit).
+  Widget _buildSeitenleiste({required bool imDrawer}) {
+    const blau = _akzentBlau;
+    const text = Color(0xFF172B4D);
+
+    Widget punkt(String titel, _Seite seite) {
+      final aktiv = _seite == seite;
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        child: ListTile(
+          dense: true,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          selected: aktiv,
+          selectedTileColor: const Color(0xFFD9EAFE),
+          leading: Icon(
+            Icons.chevron_right,
+            color: aktiv ? blau : const Color(0xFF7B8BA5),
+            size: 18,
+          ),
+          title: Text(
+            titel,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: text,
+              letterSpacing: 0.1,
+              fontWeight: aktiv ? FontWeight.w700 : FontWeight.w400,
+            ),
+          ),
+          onTap: () {
+            if (imDrawer) Navigator.of(context).pop();
+            setState(() {
+              _seite = seite;
+              if (seite == _Seite.dokumente) _dokumenteStand++;
+            });
+          },
+        ),
+      );
+    }
+
+    final version = GartenbegehungApp.appVersion.replaceFirst(
+      RegExp(r'^v\s*'),
+      '',
+    );
+    return Material(
+      color: const Color(0xFFF0F5FC),
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 24, 16, 24),
+              child: Row(
+                children: [
+                  Icon(Icons.grid_view_rounded, color: blau, size: 26),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Gartenbegehung',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.fade,
+                      style: TextStyle(
+                        color: text,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                children: [
+                  punkt('Begehung', _Seite.begehung),
+                  if (AppConfig.current.includeClubRating)
+                    punkt('Punkteprotokoll', _Seite.protokoll),
+                  punkt('Übersicht', _Seite.uebersicht),
+                  punkt('Dokumente', _Seite.dokumente),
+                  punkt('Einstellungen', _Seite.einstellungen),
+                  // Später: hier den einheitlichen Lizenztext der vier Apps
+                  // einsetzen (siehe LegalInfoDialog / lib/legal_text.dart).
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 2,
+                    ),
+                    child: ListTile(
+                      dense: true,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      leading: const Icon(
+                        Icons.chevron_right,
+                        color: Color(0xFF7B8BA5),
+                        size: 18,
+                      ),
+                      title: const Text(
+                        'Lizenz / AGB',
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: text, letterSpacing: 0.1),
+                      ),
+                      onTap: () {
+                        if (imDrawer) Navigator.of(context).pop();
+                        showDialog<void>(
+                          context: context,
+                          builder: (_) => const LegalInfoDialog(),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Version und Stand – man sieht sofort, welcher Build läuft
+            Container(
+              margin: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFD5DEEA)),
+              ),
+              child: Text(
+                'Gartenbegehung\nVersion $version\nStand $kProgrammStand',
+                style: const TextStyle(color: Color(0xFF8CA0B8), fontSize: 11),
+              ),
+            ),
+          ],
+        ),
       ),
+    );
+  }
+
+  Widget _abschnittTitel(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
+    child: Text(
+      text,
+      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+    ),
+  );
+
+  /// Alles, was früher verstreut in der App lag: Datenordner, Datensicherung
+  /// (Backup erstellen, einlesen, zusammenführen), Export und Zurücksetzen.
+  Widget _buildEinstellungenSeite() {
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        _abschnittTitel('Datenordner'),
+        _buildKgvKarte(),
+        _abschnittTitel('Datensicherung'),
+        FilledButton.icon(
+          onPressed: _exportBackupZip,
+          icon: const Icon(Icons.save_alt),
+          label: const Text('Backup erstellen'),
+        ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: _importBackupZip,
+          icon: const Icon(Icons.restore),
+          label: const Text('Backup einlesen'),
+        ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: _mergeBackupZip,
+          icon: const Icon(Icons.merge_type),
+          label: const Text('Backup zusammenführen'),
+        ),
+        _abschnittTitel('Export'),
+        FilledButton.tonalIcon(
+          onPressed: _exportAllGardenPdfsZip,
+          icon: const Icon(Icons.folder_zip),
+          label: const Text('Garten-PDFs (ZIP) exportieren'),
+        ),
+        _abschnittTitel('Zurücksetzen'),
+        FilledButton.icon(
+          onPressed: _confirmResetAllData,
+          style: FilledButton.styleFrom(backgroundColor: Colors.red),
+          icon: const Icon(Icons.warning_amber_rounded),
+          label: const Text('Alles zurücksetzen'),
+        ),
+      ],
+    );
+  }
+
+  /// Fertige Begehungsprotokolle, die im Datenordner unter
+  /// dokumente › Begehung › Parzelle … abgelegt wurden.
+  Future<List<File>> _dokumenteLaden() async {
+    final ordner = _kgv.ordner;
+    if (ordner == null) return [];
+    final basis = Directory(
+      '${ordner.wurzel}${Platform.pathSeparator}dokumente'
+      '${Platform.pathSeparator}Begehung',
+    );
+    if (!await basis.exists()) return [];
+    final dateien = <File>[];
+    await for (final e in basis.list(recursive: true, followLinks: false)) {
+      if (e is File && e.path.toLowerCase().endsWith('.pdf')) dateien.add(e);
+    }
+    dateien.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+    return dateien;
+  }
+
+  Future<void> _dokumentOeffnen(File datei) async {
+    try {
+      final bytes = await datei.readAsBytes();
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PdfPreviewPage(
+            bytes: bytes,
+            fileName: datei.path.split(Platform.pathSeparator).last,
+          ),
+        ),
+      );
+    } catch (e) {
+      _showMessage('Das Dokument konnte nicht geöffnet werden: $e');
+    }
+  }
+
+  Widget _buildDokumenteSeite() {
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        FilledButton.icon(
+          onPressed: _createPdf,
+          icon: const Icon(Icons.picture_as_pdf),
+          label: const Text('PDF erstellen'),
+        ),
+        _abschnittTitel('Im Datenordner abgelegt'),
+        if (!_kgv.aktiv)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(14),
+              child: Text(
+                'Kein Datenordner verbunden. Unter „Einstellungen“ den Datenordner '
+                'der Kleingartenverwaltung wählen; dann erscheinen hier die dort '
+                'abgelegten Begehungsprotokolle.',
+              ),
+            ),
+          )
+        else
+          FutureBuilder<List<File>>(
+            key: ValueKey(_dokumenteStand),
+            future: _dokumenteLaden(),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              if (snapshot.hasError) {
+                return Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(
+                      'Der Datenordner ist nicht lesbar: ${snapshot.error}',
+                    ),
+                  ),
+                );
+              }
+              final dateien = snapshot.data ?? const <File>[];
+              if (dateien.isEmpty) {
+                return const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(14),
+                    child: Text(
+                      'Im Datenordner liegen noch keine Begehungsprotokolle. '
+                      'Sie werden mit „PDFs im Datenordner ablegen“ unter '
+                      '„Einstellungen“ dort gespeichert.',
+                    ),
+                  ),
+                );
+              }
+              return Column(
+                children: [
+                  for (final datei in dateien)
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.picture_as_pdf_outlined),
+                        title: Text(datei.path.split(Platform.pathSeparator).last),
+                        subtitle: Text(
+                          '${datei.parent.path.split(Platform.pathSeparator).last}'
+                          ' · ${DateFormat('dd.MM.yyyy HH:mm').format(datei.lastModifiedSync())}',
+                        ),
+                        onTap: () => _dokumentOeffnen(datei),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+      ],
     );
   }
 
@@ -3322,8 +3590,6 @@ class _BegehungPageState extends State<BegehungPage>
           child: ListView(
             padding: const EdgeInsets.all(12),
             children: [
-              _buildKgvKarte(),
-              const SizedBox(height: 12),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(12),
@@ -4258,37 +4524,6 @@ class _BegehungPageState extends State<BegehungPage>
           onPressed: _createPdf,
           icon: const Icon(Icons.picture_as_pdf),
           label: const Text('PDF erstellen'),
-        ),
-        const SizedBox(height: 12),
-        FilledButton.tonalIcon(
-          onPressed: _exportAllGardenPdfsZip,
-          icon: const Icon(Icons.folder_zip),
-          label: const Text('Garten-PDFs (ZIP) exportieren'),
-        ),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _exportBackupZip,
-          icon: const Icon(Icons.save_alt),
-          label: const Text('Backup erstellen'),
-        ),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _importBackupZip,
-          icon: const Icon(Icons.restore),
-          label: const Text('Backup einlesen'),
-        ),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _mergeBackupZip,
-          icon: const Icon(Icons.merge_type),
-          label: const Text('Backup zusammenführen'),
-        ),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _confirmResetAllData,
-          style: FilledButton.styleFrom(backgroundColor: Colors.red),
-          icon: const Icon(Icons.warning_amber_rounded),
-          label: const Text('Alles zurücksetzen'),
         ),
       ],
     );

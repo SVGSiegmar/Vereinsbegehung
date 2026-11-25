@@ -1,0 +1,13 @@
+#!/bin/sh
+# Trägt Datum und Uhrzeit des Commits in lib/programm_stand.dart ein
+# (Anzeige unten links in der Seitenleiste: "Stand ...").
+# Einmalig aktivieren:  git config core.hooksPath .githooks
+datei="lib/programm_stand.dart"
+stand=$(TZ=Europe/Berlin date '+%d.%m.%Y %H:%M')
+cat > "$datei" <<DART
+/// Entwicklungsstand: Datum und Uhrzeit des letzten Commits, aus dem diese
+/// App gebaut wurde. Wird bei jedem Commit automatisch eingetragen
+/// (.githooks/pre-commit), damit man sofort sieht, welcher Build läuft.
+const String kProgrammStand = '$stand';
+DART
+git add "$datei"
