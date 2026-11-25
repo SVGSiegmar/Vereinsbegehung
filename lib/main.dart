@@ -32,8 +32,11 @@ final ValueNotifier<double> _schriftFaktor = ValueNotifier<double>(
   !kIsWeb && Platform.isMacOS ? 1.1 : 1.0,
 );
 
+/// Wählbare Schriftgrößen (wie im Kassenbuch: 70 bis 140 %).
+const List<double> _schriftStufen = [0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4];
+
 Future<void> _schriftFaktorSetzen(double faktor) async {
-  _schriftFaktor.value = faktor;
+  _schriftFaktor.value = faktor.clamp(0.7, 1.4);
   try {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setDouble('schriftFaktor', faktor);
@@ -46,7 +49,10 @@ Future<void> main() async {
   try {
     final prefs = await SharedPreferences.getInstance();
     _schriftFaktor.value =
-        prefs.getDouble('schriftFaktor') ?? _schriftFaktor.value;
+        (prefs.getDouble('schriftFaktor') ?? _schriftFaktor.value).clamp(
+          0.7,
+          1.4,
+        );
   } catch (_) {}
   runApp(const GartenbegehungApp());
 }
@@ -193,6 +199,14 @@ class _BegehungPageState extends State<BegehungPage> {
   final KgvAnbindung _kgv = KgvAnbindung(app: 'Gartenbegehung');
   String _kgvStatus = '';
   Uint8List? _vereinslogo;
+
+  /// Woher das Vereinslogo stammt: 'eigene' (in den Einstellungen gewählt),
+  /// 'datenordner' (Ordner „logos“) oder null (keins vorhanden).
+  String? _vereinslogoQuelle;
+
+  /// true: PDFs tragen das Vereinslogo; false: Logo des Stadtverbands
+  /// (Platzhalter). Nur auf diesem Gerät gespeichert.
+  bool _pdfLogoVerein = false;
   bool _kgvBusy = false;
 
   DateTime _datum = DateTime.now();
@@ -326,6 +340,7 @@ class _BegehungPageState extends State<BegehungPage> {
     _gesamtGaertenController.addListener(_saveData);
     _loadSavedData();
     _kgv.laden().then((_) => _kgvStatusAktualisieren());
+    _logoEinstellungLaden();
   }
 
   @override
@@ -2042,13 +2057,7 @@ class _BegehungPageState extends State<BegehungPage> {
         _reviews.values.where((review) => review.hasContent).toList()
           ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
 
-    pw.MemoryImage? logoImage;
-    try {
-      final logoBytes = await rootBundle.load(AppConfig.current.logoAsset);
-      logoImage = pw.MemoryImage(logoBytes.buffer.asUint8List());
-    } catch (_) {
-      logoImage = null;
-    }
+    final pw.MemoryImage? logoImage = await _loadPdfLogoImage();
 
     pdf.addPage(
       pw.MultiPage(
@@ -2414,7 +2423,14 @@ class _BegehungPageState extends State<BegehungPage> {
     if (mounted) setState(() => _dokumenteStand++);
   }
 
+  /// Logo für die PDFs: Vereinslogo, wenn in den Einstellungen gewählt und
+  /// vorhanden, sonst das Logo des Stadtverbands (Platzhalter).
   Future<pw.MemoryImage?> _loadPdfLogoImage() async {
+    try {
+      if (_pdfLogoVerein && _vereinslogo != null) {
+        return pw.MemoryImage(_vereinslogo!);
+      }
+    } catch (_) {}
     try {
       final logoBytes = await rootBundle.load(AppConfig.current.logoAsset);
       return pw.MemoryImage(logoBytes.buffer.asUint8List());
@@ -2722,10 +2738,39 @@ class _BegehungPageState extends State<BegehungPage> {
     }
   }
 
-  /// Vereinslogo aus `<Datenordner>/logos/`: bevorzugt eine Datei
-  /// „vereinslogo.*“, sonst das erste Bild (png, jpg, jpeg, webp).
-  Future<Uint8List?> _vereinslogoLaden() async {
+  static const List<String> _logoEndungen = ['.png', '.jpg', '.jpeg'];
+
+  Future<File> _eigenesLogoDatei(String endung) async {
+    final docs = await getApplicationDocumentsDirectory();
+    final ordner = Directory('${docs.path}${Platform.pathSeparator}Vereinslogo');
+    if (!await ordner.exists()) await ordner.create(recursive: true);
+    return File('${ordner.path}${Platform.pathSeparator}vereinslogo$endung');
+  }
+
+  Future<void> _logoEinstellungLaden() async {
     try {
+      final prefs = await SharedPreferences.getInstance();
+      _pdfLogoVerein = prefs.getBool('pdfLogoVerein') ?? false;
+    } catch (_) {}
+    final logo = await _vereinslogoLaden();
+    if (mounted) setState(() => _vereinslogo = logo);
+  }
+
+  /// Vereinslogo: zuerst die in den Einstellungen gewählte Datei, sonst ein
+  /// Bild aus `<Datenordner>/logos/` (bevorzugt „vereinslogo.*“). PDF
+  /// unterstützt nur png und jpg. Setzt `_vereinslogoQuelle`.
+  Future<Uint8List?> _vereinslogoLaden() async {
+    _vereinslogoQuelle = null;
+    try {
+      if (!kIsWeb) {
+        for (final e in _logoEndungen) {
+          final f = await _eigenesLogoDatei(e);
+          if (await f.exists()) {
+            _vereinslogoQuelle = 'eigene';
+            return await f.readAsBytes();
+          }
+        }
+      }
       final ordner = _kgv.ordner;
       if (ordner == null) return null;
       final logos = Directory('${ordner.wurzel}${Platform.pathSeparator}logos');
@@ -2733,13 +2778,7 @@ class _BegehungPageState extends State<BegehungPage> {
       final bilder = <File>[];
       await for (final e in logos.list(followLinks: false)) {
         final n = e.path.toLowerCase();
-        if (e is File &&
-            (n.endsWith('.png') ||
-                n.endsWith('.jpg') ||
-                n.endsWith('.jpeg') ||
-                n.endsWith('.webp'))) {
-          bilder.add(e);
-        }
+        if (e is File && _logoEndungen.any(n.endsWith)) bilder.add(e);
       }
       if (bilder.isEmpty) return null;
       bilder.sort((a, b) {
@@ -2747,10 +2786,146 @@ class _BegehungPageState extends State<BegehungPage> {
         final kb = _dateiName(b).toLowerCase().startsWith('vereinslogo') ? 0 : 1;
         return ka != kb ? ka.compareTo(kb) : a.path.compareTo(b.path);
       });
+      _vereinslogoQuelle = 'datenordner';
       return await bilder.first.readAsBytes();
     } catch (_) {
       return null;
     }
+  }
+
+  Future<void> _pdfLogoVereinSetzen(bool verein) async {
+    setState(() => _pdfLogoVerein = verein);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('pdfLogoVerein', verein);
+    } catch (_) {}
+  }
+
+  Future<void> _eigenesLogoWaehlen() async {
+    try {
+      final picked = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['png', 'jpg', 'jpeg'],
+        dialogTitle: 'Vereinslogo auswählen',
+        withData: true,
+      );
+      if (picked == null || picked.isEmpty) return;
+      final datei = picked.single;
+      final bytes = datei.bytes ?? await datei.readAsBytes();
+      final name = datei.name.toLowerCase();
+      final endung = name.endsWith('.png') ? '.png' : '.jpg';
+      // Bild prüfen, bevor es gespeichert wird.
+      final codec = await ui.instantiateImageCodec(bytes);
+      codec.dispose();
+      for (final e in _logoEndungen) {
+        final alt = await _eigenesLogoDatei(e);
+        if (await alt.exists()) await alt.delete();
+      }
+      final ziel = await _eigenesLogoDatei(endung);
+      await ziel.writeAsBytes(bytes, flush: true);
+      final logo = await _vereinslogoLaden();
+      if (!mounted) return;
+      setState(() => _vereinslogo = logo);
+      await _pdfLogoVereinSetzen(true);
+      _showMessage('Vereinslogo gespeichert. Die PDFs tragen jetzt dieses Logo.');
+    } catch (e) {
+      _showMessage('Das Logo konnte nicht übernommen werden: $e');
+    }
+  }
+
+  Future<void> _eigenesLogoEntfernen() async {
+    try {
+      for (final e in _logoEndungen) {
+        final f = await _eigenesLogoDatei(e);
+        if (await f.exists()) await f.delete();
+      }
+    } catch (_) {}
+    final logo = await _vereinslogoLaden();
+    if (mounted) setState(() => _vereinslogo = logo);
+  }
+
+  Widget _buildLogoKarte() {
+    final quelleText = switch (_vereinslogoQuelle) {
+      'eigene' => 'Vereinslogo: in diesen Einstellungen gewählte Datei',
+      'datenordner' => 'Vereinslogo: aus dem Ordner „logos“ im Datenordner',
+      _ => 'Noch kein Vereinslogo vorhanden.',
+    };
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Welches Logo steht auf den PDFs?',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: false, label: Text('Stadtverband')),
+                ButtonSegment(value: true, label: Text('Vereinslogo')),
+              ],
+              selected: {_pdfLogoVerein},
+              onSelectionChanged: (w) => _pdfLogoVereinSetzen(w.first),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Container(
+                  width: 64,
+                  height: 64,
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: const Color(0xFFE1E6EC)),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: _vereinslogo != null
+                      ? Image.memory(
+                          _vereinslogo!,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) =>
+                              const Icon(Icons.broken_image_outlined),
+                        )
+                      : const Icon(Icons.image_not_supported_outlined),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Text(quelleText)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _pdfLogoVerein && _vereinslogo == null
+                  ? 'Es ist noch kein Vereinslogo vorhanden; die PDFs tragen '
+                      'deshalb vorerst das Logo des Stadtverbands.'
+                  : 'Das Logo des Stadtverbands ist der Platzhalter. Auf '
+                      '„Vereinslogo“ umgestellt, tragen alle PDFs das Logo '
+                      'deines Vereins und die Seitenleiste zeigt es oben links.',
+              style: const TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: _eigenesLogoWaehlen,
+                  icon: const Icon(Icons.image_outlined),
+                  label: const Text('Logo auswählen …'),
+                ),
+                if (_vereinslogoQuelle == 'eigene')
+                  OutlinedButton.icon(
+                    onPressed: _eigenesLogoEntfernen,
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Gewähltes Logo entfernen'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _datenordnerWaehlen() async {
@@ -3289,20 +3464,42 @@ class _BegehungPageState extends State<BegehungPage> {
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
-          PopupMenuButton<double>(
-            tooltip: 'Schriftgröße',
-            icon: const Icon(Icons.format_size, color: _akzentBlau),
-            initialValue: _schriftFaktor.value,
-            onSelected: _schriftFaktorSetzen,
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 1.0, child: Text('Schrift normal (100 %)')),
-              PopupMenuItem(value: 1.1, child: Text('Schrift größer (110 %)')),
-              PopupMenuItem(value: 1.2, child: Text('Schrift groß (120 %)')),
-              PopupMenuItem(
-                value: 1.35,
-                child: Text('Schrift sehr groß (135 %)'),
+          ValueListenableBuilder<double>(
+            valueListenable: _schriftFaktor,
+            builder: (context, faktor, _) => PopupMenuButton<double>(
+              tooltip: 'Schriftgröße (${(faktor * 100).round()} %)',
+              // Abweichende Schriftgröße sichtbar machen (z. B. „70 %“)
+              icon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.text_fields, color: _akzentBlau),
+                  if ((faktor - 1.0).abs() > 0.01) ...[
+                    const SizedBox(width: 4),
+                    Text(
+                      '${(faktor * 100).round()} %',
+                      style: const TextStyle(
+                        color: _akzentBlau,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-            ],
+              // Das Menü öffnet sich mit der aktuellen Größe; ein versehentlicher
+              // Doppelklick wählt so nur den bisherigen Wert erneut.
+              initialValue: _schriftStufen.reduce(
+                (a, b) => (a - faktor).abs() <= (b - faktor).abs() ? a : b,
+              ),
+              onSelected: _schriftFaktorSetzen,
+              itemBuilder: (_) => [
+                for (final f in _schriftStufen)
+                  CheckedPopupMenuItem<double>(
+                    value: f,
+                    checked: (faktor - f).abs() < 0.01,
+                    child: Text('${(f * 100).round()} %'),
+                  ),
+              ],
+            ),
           ),
           IconButton(
             onPressed: _createPdf,
@@ -3406,7 +3603,7 @@ class _BegehungPageState extends State<BegehungPage> {
       child: SizedBox(
         width: 34,
         height: 34,
-        child: _vereinslogo != null
+        child: (_pdfLogoVerein && _vereinslogo != null)
             ? ColoredBox(
                 color: Colors.white,
                 child: Image.memory(
@@ -3681,6 +3878,8 @@ class _BegehungPageState extends State<BegehungPage> {
       children: [
         _abschnittTitel('Vereinsangaben'),
         _buildVereinsangabenKarte(),
+        _abschnittTitel('Logo'),
+        _buildLogoKarte(),
         _abschnittTitel('Datenordner'),
         _buildKgvKarte(),
         _abschnittTitel('Datensicherung'),
