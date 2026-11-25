@@ -866,7 +866,11 @@ class _BegehungPageState extends State<BegehungPage> {
 
   /// Öffnet das Teilen-Fenster des Geräts (AirDrop, Mail, Teams, „In Dateien
   /// sichern“ …).
-  Future<void> _backupTeilen(File datei) async {
+  Future<void> _backupTeilen(File datei) =>
+      _dateiTeilen(datei, mime: 'application/zip');
+
+  /// Teilen für Backups (ZIP) und PDFs.
+  Future<void> _dateiTeilen(File datei, {required String mime}) async {
     try {
       final box = context.findRenderObject() as RenderBox?;
       final ursprung = (box != null && box.hasSize)
@@ -874,16 +878,15 @@ class _BegehungPageState extends State<BegehungPage> {
           : null;
       await SharePlus.instance.share(
         ShareParams(
-          files: [XFile(datei.path, mimeType: 'application/zip')],
-          subject: 'Backup ${GartenbegehungApp.appTitle}',
-          text: 'Backup ${GartenbegehungApp.appTitle}',
+          files: [XFile(datei.path, mimeType: mime)],
+          subject: '${_dateiName(datei)} – ${GartenbegehungApp.appTitle}',
+          text: '${_dateiName(datei)} – ${GartenbegehungApp.appTitle}',
           sharePositionOrigin: ursprung,
         ),
       );
     } catch (e) {
       _showMessage(
-        'Teilen ist auf diesem Gerät nicht möglich ($e). '
-        'Bitte „Speichern unter“ nutzen.',
+        'Teilen ist auf diesem Gerät nicht möglich ($e).',
       );
     }
   }
@@ -2375,6 +2378,7 @@ class _BegehungPageState extends State<BegehungPage> {
         ),
       ),
     );
+    if (mounted) setState(() => _dokumenteStand++);
   }
 
   Future<pw.MemoryImage?> _loadPdfLogoImage() async {
@@ -3010,6 +3014,7 @@ class _BegehungPageState extends State<BegehungPage> {
         ),
       ),
     );
+    if (mounted) setState(() => _dokumenteStand++);
   }
 
   Future<void> _exportAllGardenPdfsZip() async {
@@ -3858,12 +3863,123 @@ class _BegehungPageState extends State<BegehungPage> {
           builder: (_) => PdfPreviewPage(
             bytes: bytes,
             fileName: datei.path.split(Platform.pathSeparator).last,
+            imOrdnerAblegen: false,
           ),
         ),
       );
     } catch (e) {
       _showMessage('Das Dokument konnte nicht geöffnet werden: $e');
     }
+  }
+
+  Future<List<File>> _gespeichertePdfsLaden() async {
+    if (kIsWeb) return [];
+    final ordner = await pdfAblageOrdner();
+    final dateien = <File>[];
+    await for (final e in ordner.list(followLinks: false)) {
+      if (e is File && e.path.toLowerCase().endsWith('.pdf')) dateien.add(e);
+    }
+    dateien.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+    return dateien;
+  }
+
+  Future<void> _pdfLoeschen(File datei) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('PDF löschen?'),
+        content: Text(
+          '„${_dateiName(datei)}“ wird von diesem Gerät gelöscht. '
+          'Bereits geteilte oder an anderer Stelle gespeicherte Kopien '
+          'bleiben erhalten.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Löschen'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await datei.delete();
+    } catch (e) {
+      _showMessage('Die Datei konnte nicht gelöscht werden: $e');
+    }
+    if (mounted) setState(() => _dokumenteStand++);
+  }
+
+  Widget _buildGespeichertePdfs() {
+    return FutureBuilder<List<File>>(
+      key: ValueKey('pdfs$_dokumenteStand'),
+      future: _gespeichertePdfsLaden(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (snapshot.hasError) {
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text('Die Liste ist nicht lesbar: ${snapshot.error}'),
+            ),
+          );
+        }
+        final dateien = snapshot.data ?? const <File>[];
+        if (dateien.isEmpty) {
+          return const Card(
+            child: Padding(
+              padding: EdgeInsets.all(14),
+              child: Text(
+                'Noch keine PDFs auf diesem Gerät. In der PDF-Vorschau auf '
+                '„Speichern“ tippen – die Datei liegt dann hier und ist auch '
+                'ohne Internet und WLAN verfügbar.',
+              ),
+            ),
+          );
+        }
+        return Column(
+          children: [
+            for (final datei in dateien)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.picture_as_pdf_outlined),
+                  title: Text(_dateiName(datei)),
+                  subtitle: Text(
+                    '${DateFormat('dd.MM.yyyy HH:mm').format(datei.lastModifiedSync())}'
+                    ' · ${_groesseText(datei.lengthSync())}',
+                  ),
+                  onTap: () => _dokumentOeffnen(datei),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Teilen',
+                        onPressed: () =>
+                            _dateiTeilen(datei, mime: 'application/pdf'),
+                        icon: const Icon(Icons.ios_share),
+                      ),
+                      IconButton(
+                        tooltip: 'Löschen',
+                        onPressed: () => _pdfLoeschen(datei),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
   }
 
   Widget _buildDokumenteSeite() {
@@ -3878,6 +3994,8 @@ class _BegehungPageState extends State<BegehungPage> {
             label: const Text('PDF erstellen'),
           ),
         ),
+        _abschnittTitel('Auf diesem Gerät gespeichert'),
+        _buildGespeichertePdfs(),
         _abschnittTitel('Im Datenordner abgelegt'),
         if (!_kgv.aktiv)
           const Card(
@@ -5070,28 +5188,114 @@ class _BegehungPageState extends State<BegehungPage> {
   }
 }
 
-class PdfPreviewPage extends StatelessWidget {
+/// Ordner „PDFs“ in den Dokumenten der App: Jedes in der Vorschau mit
+/// „Speichern“ abgelegte PDF liegt dort und steht unter „Dokumente“ in der
+/// Liste „Auf diesem Gerät gespeichert“ – auch ohne Internet.
+Future<Directory> pdfAblageOrdner() async {
+  final docs = await getApplicationDocumentsDirectory();
+  final ordner = Directory('${docs.path}${Platform.pathSeparator}PDFs');
+  if (!await ordner.exists()) await ordner.create(recursive: true);
+  return ordner;
+}
+
+/// Legt das PDF im App-Ordner ab; gibt es den Namen schon, wird „_2“,
+/// „_3“ … angehängt (nie überschreiben).
+Future<File> pdfAblegen(Uint8List bytes, String name) async {
+  final ordner = await pdfAblageOrdner();
+  final basis = name.toLowerCase().endsWith('.pdf')
+      ? name.substring(0, name.length - 4)
+      : name;
+  var ziel = File('${ordner.path}${Platform.pathSeparator}$basis.pdf');
+  var nr = 2;
+  while (await ziel.exists()) {
+    ziel = File('${ordner.path}${Platform.pathSeparator}${basis}_$nr.pdf');
+    nr++;
+  }
+  await ziel.writeAsBytes(bytes, flush: true);
+  return ziel;
+}
+
+class PdfPreviewPage extends StatefulWidget {
   const PdfPreviewPage({
     super.key,
     required this.bytes,
     required this.fileName,
+    this.imOrdnerAblegen = true,
   });
 
   final Uint8List bytes;
   final String fileName;
 
-  /// Speichert das PDF an einem frei gewählten Ort (funktioniert ohne
-  /// Internet: iPad „Auf meinem iPad“ / Dateien, Android Speicher, Mac und
-  /// Windows Ordner).
+  /// true: „Speichern“ legt zuerst eine Kopie im App-Ordner „PDFs“ ab (neu
+  /// erzeugte PDFs). false: Die Datei liegt schon in einer Liste (gespeicherte
+  /// PDFs, Datenordner) – „Speichern“ fragt nur nach einem Zielort.
+  final bool imOrdnerAblegen;
+
+  @override
+  State<PdfPreviewPage> createState() => _PdfPreviewPageState();
+}
+
+class _PdfPreviewPageState extends State<PdfPreviewPage> {
+  Uint8List get bytes => widget.bytes;
+  String get fileName => widget.fileName;
+
+  /// Kopie im App-Ordner (einmal je Vorschau, damit „Speichern“ nicht
+  /// mehrfach Duplikate erzeugt).
+  File? _abgelegt;
+
+  String get _pdfName =>
+      fileName.toLowerCase().endsWith('.pdf') ? fileName : '$fileName.pdf';
+
+  /// Speichern: 1. Kopie im App-Ordner (immer verfügbar, ohne Internet),
+  /// 2. optional zusätzlich an einem frei gewählten Ort.
   Future<void> _speichern(BuildContext context) async {
+    if (!widget.imOrdnerAblegen) {
+      await _speichernUnter(context);
+      return;
+    }
+    try {
+      _abgelegt ??= await pdfAblegen(bytes, _pdfName);
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('PDF konnte nicht gespeichert werden: $e')),
+      );
+      return;
+    }
+    if (!context.mounted) return;
+    final name = _abgelegt!.path.split(Platform.pathSeparator).last;
+    final unter = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('PDF gespeichert'),
+        content: Text(
+          '„$name“ liegt jetzt auf diesem Gerät, auch ohne Internet. '
+          'Zu finden unter Dokumente › Auf diesem Gerät gespeichert. '
+          'Dort lässt es sich später teilen oder löschen.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Speichern unter …'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Fertig'),
+          ),
+        ],
+      ),
+    );
+    if (unter == true && context.mounted) await _speichernUnter(context);
+  }
+
+  /// Speichert das PDF an einem frei gewählten Ort (iPad „Auf meinem iPad“ /
+  /// Dateien, Android Speicher, Mac und Windows Ordner).
+  Future<void> _speichernUnter(BuildContext context) async {
     final nachricht = ScaffoldMessenger.of(context);
     try {
-      final name = fileName.toLowerCase().endsWith('.pdf')
-          ? fileName
-          : '$fileName.pdf';
       final selectedPath = await FilePicker.saveFile(
         dialogTitle: 'PDF speichern',
-        fileName: name,
+        fileName: _pdfName,
         type: FileType.custom,
         allowedExtensions: const ['pdf'],
         bytes: bytes,
