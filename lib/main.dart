@@ -5080,6 +5080,36 @@ class PdfPreviewPage extends StatelessWidget {
   final Uint8List bytes;
   final String fileName;
 
+  /// Speichert das PDF an einem frei gewählten Ort (funktioniert ohne
+  /// Internet: iPad „Auf meinem iPad“ / Dateien, Android Speicher, Mac und
+  /// Windows Ordner).
+  Future<void> _speichern(BuildContext context) async {
+    final nachricht = ScaffoldMessenger.of(context);
+    try {
+      final name = fileName.toLowerCase().endsWith('.pdf')
+          ? fileName
+          : '$fileName.pdf';
+      final selectedPath = await FilePicker.saveFile(
+        dialogTitle: 'PDF speichern',
+        fileName: name,
+        type: FileType.custom,
+        allowedExtensions: const ['pdf'],
+        bytes: bytes,
+      );
+      if (selectedPath == null) return;
+      if (!Platform.isAndroid && !Platform.isIOS) {
+        await File.fromUri(selectedPath).writeAsBytes(bytes, flush: true);
+      }
+      nachricht.showSnackBar(
+        const SnackBar(content: Text('PDF wurde gespeichert.')),
+      );
+    } catch (e) {
+      nachricht.showSnackBar(
+        SnackBar(content: Text('PDF konnte nicht gespeichert werden: $e')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -5103,6 +5133,14 @@ class PdfPreviewPage extends StatelessWidget {
         pdfFileName: fileName,
         allowPrinting: true,
         allowSharing: true,
+        // Zusätzlicher Knopf „Speichern“ (unten neben Drucken und Teilen):
+        // legt das PDF lokal ab, auch ohne Internet.
+        actions: [
+          PdfPreviewAction(
+            icon: const Icon(Icons.save_alt),
+            onPressed: (context, build, pageFormat) => _speichern(context),
+          ),
+        ],
         canChangePageFormat: false,
         canChangeOrientation: false,
         maxPageWidth: 820,
