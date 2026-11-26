@@ -29,7 +29,7 @@ class AppConfig {
   static const AppBrand _halleVereine = AppBrand(
     profile: 'halle_vereine',
     appTitle: 'Gartenbegehung für Vereine',
-    organizationName: 'Stadtverband der Gartenfreunde Halle/Saale e.V.',
+    organizationName: 'Stadtverband der Gartenfreunde Halle/Saale e. V.',
     logoAsset: 'assets/branding/halle_saale.png',
     storageKey: 'gartenbegehung_halle_vereine_data',
     backupFilePrefix: 'gartenbegehung_halle_vereine',

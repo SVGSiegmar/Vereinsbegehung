@@ -21,7 +21,8 @@ import 'package:svg_datenordner/svg_datenordner.dart';
 
 import 'app_config.dart';
 import 'kgv_anbindung.dart';
-import 'legal_text.dart';
+import 'handbuch_seite.dart';
+import 'nutzungsbedingungen.dart';
 import 'programm_stand.dart';
 import 'photo_support.dart';
 import 'update_pruefung.dart';
@@ -122,49 +123,16 @@ class GartenbegehungApp extends StatelessWidget {
   }
 }
 
-/// Dialog „AGB & rechtliche Hinweise“. Die Startseite, von der aus er geöffnet
-/// wurde, ist entfallen (einheitlicher Lizenztext und gemeinsames
-/// Benutzerhandbuch für alle Apps sind in Arbeit); die Klasse bleibt für einen
-/// späteren Aufruf (z. B. unter „Info“) erhalten.
-class LegalInfoDialog extends StatelessWidget {
-  const LegalInfoDialog({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Row(
-        children: [
-          const Icon(Icons.policy_outlined),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'AGB & rechtliche Hinweise',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-          ),
-        ],
-      ),
-      content: SizedBox(
-        width: 760,
-        child: SingleChildScrollView(
-          child: SelectableText(
-            legalTextFor(AppConfig.current),
-            style: const TextStyle(height: 1.35),
-          ),
-        ),
-      ),
-      actions: [
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Schließen'),
-        ),
-      ],
-    );
-  }
-}
-
 /// Seiten der Seitenleiste.
-enum _Seite { begehung, protokoll, uebersicht, dokumente, einstellungen }
+enum _Seite {
+  begehung,
+  protokoll,
+  uebersicht,
+  dokumente,
+  einstellungen,
+  handbuch,
+  nutzungsbedingungen,
+}
 
 class BegehungPage extends StatefulWidget {
   const BegehungPage({super.key});
@@ -207,7 +175,7 @@ class _BegehungPageState extends State<BegehungPage> {
 
   /// true: PDFs tragen das Vereinslogo; false: Logo des Stadtverbands
   /// (Platzhalter). Nur auf diesem Gerät gespeichert.
-  bool _pdfLogoVerein = false;
+  bool _pdfLogoVerein = true;
   bool _kgvBusy = false;
 
   DateTime _datum = DateTime.now();
@@ -2399,7 +2367,7 @@ class _BegehungPageState extends State<BegehungPage> {
                 style: const pw.TextStyle(fontSize: 8),
               ),
               pw.Text(
-                'Entwicklung: Andreas Klemmstein & Stephanie Schelenz ${GartenbegehungApp.appVersion}',
+                'Entwicklung: ${Nutzungsbedingungen.entwicklung} ${GartenbegehungApp.appVersion}',
                 style: const pw.TextStyle(fontSize: 8),
               ),
               pw.SizedBox(height: 2),
@@ -2712,7 +2680,7 @@ class _BegehungPageState extends State<BegehungPage> {
                 style: const pw.TextStyle(fontSize: 8),
               ),
               pw.Text(
-                'Entwicklung: Andreas Klemmstein & Stephanie Schelenz ${GartenbegehungApp.appVersion}',
+                'Entwicklung: ${Nutzungsbedingungen.entwicklung} ${GartenbegehungApp.appVersion}',
                 style: const pw.TextStyle(fontSize: 8),
               ),
               pw.SizedBox(height: 2),
@@ -2756,7 +2724,7 @@ class _BegehungPageState extends State<BegehungPage> {
   Future<void> _logoEinstellungLaden() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      _pdfLogoVerein = prefs.getBool('pdfLogoVerein') ?? false;
+      _pdfLogoVerein = prefs.getBool('pdfLogoVerein') ?? true;
     } catch (_) {}
     final logo = await _vereinslogoLaden();
     if (mounted) setState(() => _vereinslogo = logo);
@@ -2904,9 +2872,10 @@ class _BegehungPageState extends State<BegehungPage> {
               _pdfLogoVerein && _vereinslogo == null
                   ? 'Es ist noch kein Vereinslogo vorhanden; die PDFs tragen '
                       'deshalb vorerst das Logo des Stadtverbands.'
-                  : 'Das Logo des Stadtverbands ist der Platzhalter. Auf '
-                      '„Vereinslogo“ umgestellt, tragen alle PDFs das Logo '
-                      'deines Vereins und die Seitenleiste zeigt es oben links.',
+                  : 'Das Logo des Stadtverbands ist der Platzhalter für das '
+                      'Vereinslogo. Mit „Vereinslogo“ tragen alle PDFs das Logo '
+                      'deines Vereins. Die Seitenleiste zeigt es oben links, '
+                      'sobald eines vorhanden ist.',
               style: const TextStyle(fontSize: 12),
             ),
             const SizedBox(height: 8),
@@ -3634,6 +3603,17 @@ class _BegehungPageState extends State<BegehungPage> {
         return _buildDokumenteSeite();
       case _Seite.einstellungen:
         return _buildEinstellungenSeite();
+      case _Seite.handbuch:
+        return const HandbuchSeite();
+      case _Seite.nutzungsbedingungen:
+        return NutzungsbedingungenSeite(
+          version: GartenbegehungApp.appVersion.replaceFirst(
+            RegExp(r'^v\s*'),
+            '',
+          ),
+          programmStand: kProgrammStand,
+          onSchliessen: () => _seiteWaehlen(_Seite.begehung),
+        );
     }
   }
 
@@ -3650,12 +3630,6 @@ class _BegehungPageState extends State<BegehungPage> {
     });
   }
 
-  void _lizenzZeigen() {
-    // Später: hier den einheitlichen Lizenztext der vier Apps einsetzen
-    // (siehe LegalInfoDialog / lib/legal_text.dart).
-    showDialog<void>(context: context, builder: (_) => const LegalInfoDialog());
-  }
-
   /// Seitenleiste im Aufbau des Kassenbuchs: Pfeil, Symbol und Name je Seite;
   /// kompakt nur die Symbole. Unten ein Block mit Version und Stand
   /// (Datum und Uhrzeit des letzten Commits, siehe lib/programm_stand.dart
@@ -3666,8 +3640,8 @@ class _BegehungPageState extends State<BegehungPage> {
     const hintergrund = Color(0xFFF1F5FB);
     const rahmen = Color(0xFFD5DEEA);
 
-    // (Seite, Symbol, Symbol gewählt, Name); Seite null = Lizenz / AGB
-    final eintraege = <(_Seite?, IconData, IconData, String)>[
+    // (Seite, Symbol, Symbol gewählt, Name)
+    final eintraege = <(_Seite, IconData, IconData, String)>[
       (_Seite.begehung, Icons.fact_check_outlined, Icons.fact_check, 'Begehung'),
       if (AppConfig.current.includeClubRating)
         (_Seite.protokoll, Icons.rule, Icons.rule, 'Punkteprotokoll'),
@@ -3684,21 +3658,32 @@ class _BegehungPageState extends State<BegehungPage> {
         Icons.settings,
         'Einstellungen',
       ),
-      (null, Icons.policy_outlined, Icons.policy, 'Lizenz / AGB'),
+      (
+        _Seite.handbuch,
+        Icons.menu_book_outlined,
+        Icons.menu_book,
+        'Handbuch',
+      ),
+      (
+        _Seite.nutzungsbedingungen,
+        Icons.policy_outlined,
+        Icons.policy,
+        'Nutzungsbedingungen',
+      ),
     ];
 
     final version = GartenbegehungApp.appVersion.replaceFirst(
       RegExp(r'^v\s*'),
       '',
     );
-    // Oben links: Vereinslogo aus dem Datenordner (Ordner „logos“); ohne
-    // Datenordner oder Logo das App-Symbol D1.
+    // Oben links: Logo der App, bis ein Vereinslogo eingetragen ist; dann das
+    // Vereinslogo (eigene Datei oder Ordner „logos“ im Datenordner).
     final symbolKopf = ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: SizedBox(
         width: 34,
         height: 34,
-        child: (_pdfLogoVerein && _vereinslogo != null)
+        child: _vereinslogo != null
             ? ColoredBox(
                 color: Colors.white,
                 child: Image.memory(
@@ -3748,18 +3733,18 @@ class _BegehungPageState extends State<BegehungPage> {
                         child: InkWell(
                           borderRadius: BorderRadius.circular(10),
                           onTap: () =>
-                              e.$1 == null ? _lizenzZeigen() : _seiteWaehlen(e.$1!),
+                              _seiteWaehlen(e.$1),
                           child: Container(
                             height: 42,
                             decoration: BoxDecoration(
-                              color: e.$1 != null && e.$1 == _seite
+                              color: e.$1 == _seite
                                   ? const Color(0xFFDCEBFF)
                                   : Colors.transparent,
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Icon(
-                              e.$1 != null && e.$1 == _seite ? e.$3 : e.$2,
-                              color: e.$1 != null && e.$1 == _seite
+                              e.$1 == _seite ? e.$3 : e.$2,
+                              color: e.$1 == _seite
                                   ? blau
                                   : const Color(0xFF526A88),
                               size: 22,
@@ -3769,6 +3754,20 @@ class _BegehungPageState extends State<BegehungPage> {
                       ),
                     ),
                 ],
+              ),
+            ),
+            Tooltip(
+              message:
+                  '${Nutzungsbedingungen.rechteinhaber}\n${Nutzungsbedingungen.appName}\nVersion $version\nStand $kProgrammStand',
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Image.asset(
+                  AppConfig.current.logoAsset,
+                  width: 32,
+                  height: 32,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
               ),
             ),
           ],
@@ -3823,11 +3822,11 @@ class _BegehungPageState extends State<BegehungPage> {
                   separatorBuilder: (_, __) => const SizedBox(height: 4),
                   itemBuilder: (_, i) {
                     final e = eintraege[i];
-                    final gewaehlt = e.$1 != null && e.$1 == _seite;
+                    final gewaehlt = e.$1 == _seite;
                     return InkWell(
                       borderRadius: BorderRadius.circular(12),
                       onTap: () =>
-                          e.$1 == null ? _lizenzZeigen() : _seiteWaehlen(e.$1!),
+                          _seiteWaehlen(e.$1),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 180),
                         padding: const EdgeInsets.symmetric(
@@ -3880,7 +3879,10 @@ class _BegehungPageState extends State<BegehungPage> {
                   },
                 ),
               ),
-              // Version und Stand – man sieht sofort, welcher Build läuft
+              // Fußblock (in allen Apps gleich): Logo des Stadtverbands, Name des
+              // Stadtverbands, [Benutzer und Funktion nur mit Anmeldung – hier
+              // keine], App-Name, Version mit Build, Datum und Uhrzeit des
+              // Programmstands.
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -3888,12 +3890,35 @@ class _BegehungPageState extends State<BegehungPage> {
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: rahmen),
                 ),
-                child: Text(
-                  'Gartenbegehung\nVersion $version\nStand $kProgrammStand',
-                  style: const TextStyle(
-                    color: Color(0xFF8CA0B8),
-                    fontSize: 11,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Image.asset(
+                      AppConfig.current.logoAsset,
+                      width: 40,
+                      height: 40,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      Nutzungsbedingungen.rechteinhaber,
+                      style: TextStyle(
+                        color: Color(0xFF526A88),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${Nutzungsbedingungen.appName}\nVersion $version\nStand $kProgrammStand',
+                      style: const TextStyle(
+                        color: Color(0xFF8CA0B8),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
