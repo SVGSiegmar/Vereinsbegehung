@@ -2933,11 +2933,92 @@ class _BegehungPageState extends State<BegehungPage> {
     );
   }
 
+  static const String _vereinKennungSchluessel = 'verein_kennung_v1';
+
+  /// svg_datenordner 0.5.0: Prüft vor dem Laden oder Schreiben, ob der Ordner
+  /// zum eigenen Verein gehört. true = weitermachen. Bei „anderer Verein“
+  /// wird nichts geladen und nichts geschrieben; bei „unklar“ wird gefragt.
+  /// Danach wird die Vereinskennung angelegt (falls noch keine da ist) und
+  /// je Gerät gemerkt.
+  Future<bool> _vereinPruefen(Datenordner ordner) async {
+    final prefs = await SharedPreferences.getInstance();
+    final gemerkt = prefs.getString(_vereinKennungSchluessel) ?? '';
+    final eigenerName = _vereinController.text.trim();
+    final VereinsErgebnis ergebnis;
+    try {
+      ergebnis = await VereinsPruefung.pruefen(
+        ordner,
+        eigenerVereinsname: eigenerName,
+        eigeneKennung: gemerkt,
+      );
+    } catch (e) {
+      _showMessage('Der Datenordner konnte nicht geprüft werden: $e');
+      return false;
+    }
+    if (!mounted) return false;
+    if (ergebnis.status == VereinsStatus.andererVerein) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Anderer Verein'),
+          content: Text(
+            '${ergebnis.text}\n\nWird dieses Gerät künftig für einen '
+            'anderen Verein genutzt, zuerst unter Einstellungen › Datenordner '
+            '„Trennen“ wählen.',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      return false;
+    }
+    if (ergebnis.status == VereinsStatus.unklar) {
+      final weiter = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Ordner prüfen'),
+          content: Text(ergebnis.text),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Es ist unser Ordner'),
+            ),
+          ],
+        ),
+      );
+      if (weiter != true) return false;
+    }
+    final name = eigenerName.isNotEmpty ? eigenerName : ergebnis.nameImOrdner;
+    if (name.isNotEmpty || ergebnis.imOrdner != null) {
+      try {
+        final kennung = await VereinsPruefung.anlegen(
+          ordner,
+          vereinsname: name,
+          app: 'Gartenbegehung',
+        );
+        await prefs.setString(_vereinKennungSchluessel, kennung.kennung);
+      } catch (_) {
+        // Ordner nur lesbar: Laden ist trotzdem erlaubt.
+      }
+    }
+    return true;
+  }
+
   Future<void> _datenordnerWaehlen() async {
     final path = await FilePicker.getDirectoryPath(
       dialogTitle: 'Datenordner der Kleingartenverwaltung wählen',
     );
     if (path == null || !mounted) return;
+    if (!await _vereinPruefen(Datenordner(path))) return;
+    if (!mounted) return;
     final alterPfad = _kgv.aktiv ? _kgv.pfad : null;
     setState(() => _kgvBusy = true);
     await _kgv.setzen(path);
@@ -3067,6 +3148,10 @@ class _BegehungPageState extends State<BegehungPage> {
   Future<void> _datenordnerTrennen() async {
     setState(() => _kgvBusy = true);
     await _kgv.setzen(null);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_vereinKennungSchluessel);
+    } catch (_) {}
     await _kgvStatusAktualisieren();
     if (mounted) setState(() => _kgvBusy = false);
   }
@@ -3074,6 +3159,9 @@ class _BegehungPageState extends State<BegehungPage> {
   /// Übernimmt Vereinsname, Gesamtzahl und alle Gartennummern. Vorhandene
   /// Gärten mit ihren Mängeln, Fotos und Bemerkungen bleiben unverändert.
   Future<void> _ausKgvLaden() async {
+    final pruefOrdner = _kgv.ordner;
+    if (pruefOrdner == null) return;
+    if (!await _vereinPruefen(pruefOrdner)) return;
     KgvDaten? gelesen;
     try {
       gelesen = await _kgv.lesen();
@@ -3123,6 +3211,8 @@ class _BegehungPageState extends State<BegehungPage> {
       _showMessage('Es sind noch keine Gärten mit Daten erfasst.');
       return;
     }
+    if (!await _vereinPruefen(ordner)) return;
+    if (!mounted) return;
     setState(() => _kgvBusy = true);
     try {
       if (!await ordner.erreichbar()) {
