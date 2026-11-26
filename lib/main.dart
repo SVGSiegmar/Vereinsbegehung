@@ -37,6 +37,21 @@ final ValueNotifier<double> _schriftFaktor = ValueNotifier<double>(
 /// Wählbare Schriftgrößen (wie im Kassenbuch: 70 bis 140 %).
 const List<double> _schriftStufen = [0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4];
 
+/// Textstil für PDFs: die gewählte Schriftgröße (70–140 %) gilt auch dort.
+pw.TextStyle _pdfStil({double fontSize = 12, pw.FontWeight? fontWeight}) {
+  return pw.TextStyle(
+    fontSize: fontSize * _schriftFaktor.value,
+    fontWeight: fontWeight,
+  );
+}
+
+/// Grundstil für alle PDF-Texte ohne eigene Größe.
+pw.ThemeData _pdfTheme() {
+  return pw.ThemeData(
+    defaultTextStyle: pw.TextStyle(fontSize: 12 * _schriftFaktor.value),
+  );
+}
+
 Future<void> _schriftFaktorSetzen(double faktor) async {
   _schriftFaktor.value = faktor.clamp(0.7, 1.4);
   try {
@@ -1972,12 +1987,12 @@ class _BegehungPageState extends State<BegehungPage> {
         children: [
           pw.Text(
             'Diagramm der Mängel in Abhängigkeit der Gesamtanzahl der Gärten',
-            style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+            style: _pdfStil(fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 4),
           pw.Text(
             'Grundlage: $_totalGardensCount Gärten = 100 %',
-            style: const pw.TextStyle(fontSize: 9),
+            style: _pdfStil(fontSize: 9),
           ),
           pw.SizedBox(height: 10),
           ...stats.map((entry) {
@@ -1991,7 +2006,7 @@ class _BegehungPageState extends State<BegehungPage> {
                 children: [
                   pw.Text(
                     '${entry.key}: ${entry.value} von $_totalGardensCount Gärten (${percent.toStringAsFixed(1)} %)',
-                    style: const pw.TextStyle(fontSize: 9),
+                    style: _pdfStil(fontSize: 9),
                   ),
                   pw.SizedBox(height: 3),
                   pw.Container(
@@ -2017,7 +2032,7 @@ class _BegehungPageState extends State<BegehungPage> {
           pw.SizedBox(height: 6),
           pw.Text(
             'Farblogik: ab 30 % gelb, ab 50 % gelb/rot, über 75 % rot',
-            style: const pw.TextStyle(fontSize: 8),
+            style: _pdfStil(fontSize: 8),
           ),
         ],
       ),
@@ -2025,7 +2040,7 @@ class _BegehungPageState extends State<BegehungPage> {
   }
 
   Future<void> _createPdf() async {
-    final pdf = pw.Document();
+    final pdf = pw.Document(theme: _pdfTheme());
     final dateText = DateFormat('dd.MM.yyyy').format(_datum);
     final reviews =
         _reviews.values.where((review) => review.hasContent).toList()
@@ -2054,7 +2069,7 @@ class _BegehungPageState extends State<BegehungPage> {
                     children: [
                       pw.Text(
                         GartenbegehungApp.appTitle,
-                        style: pw.TextStyle(
+                        style: _pdfStil(
                           fontSize: 16,
                           fontWeight: pw.FontWeight.bold,
                         ),
@@ -2062,12 +2077,12 @@ class _BegehungPageState extends State<BegehungPage> {
                       pw.SizedBox(height: 4),
                       pw.Text(
                         GartenbegehungApp.organizationName,
-                        style: const pw.TextStyle(fontSize: 10),
+                        style: _pdfStil(fontSize: 10),
                       ),
                       pw.SizedBox(height: 4),
                       pw.Text(
                         'Protokoll zur Gartenbegehung',
-                        style: const pw.TextStyle(fontSize: 12),
+                        style: _pdfStil(fontSize: 12),
                       ),
                     ],
                   ),
@@ -2083,7 +2098,7 @@ class _BegehungPageState extends State<BegehungPage> {
                     children: [
                       pw.Text(
                         'Datum',
-                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                        style: _pdfStil(fontWeight: pw.FontWeight.bold),
                       ),
                       pw.Text(dateText),
                     ],
@@ -2101,7 +2116,7 @@ class _BegehungPageState extends State<BegehungPage> {
               children: [
                 pw.Text(
                   'Grunddaten',
-                  style: pw.TextStyle(
+                  style: _pdfStil(
                     fontSize: 13,
                     fontWeight: pw.FontWeight.bold,
                   ),
@@ -2150,7 +2165,7 @@ class _BegehungPageState extends State<BegehungPage> {
             pw.SizedBox(height: 18),
             pw.Text(
               'Punkteprotokoll Verein',
-              style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
+              style: _pdfStil(fontSize: 14, fontWeight: pw.FontWeight.bold),
             ),
             pw.SizedBox(height: 8),
             ..._protocolSections.map((section) {
@@ -2165,7 +2180,7 @@ class _BegehungPageState extends State<BegehungPage> {
                       decoration: pw.BoxDecoration(border: pw.Border.all()),
                       child: pw.Text(
                         section.title,
-                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                        style: _pdfStil(fontWeight: pw.FontWeight.bold),
                       ),
                     ),
                     pw.Table(
@@ -2212,7 +2227,7 @@ class _BegehungPageState extends State<BegehungPage> {
               decoration: pw.BoxDecoration(border: pw.Border.all()),
               child: pw.Text(
                 'Gesamtpunktzahl Verein: $_protocolTotal / 100',
-                style: pw.TextStyle(
+                style: _pdfStil(
                   fontSize: 12,
                   fontWeight: pw.FontWeight.bold,
                 ),
@@ -2222,7 +2237,7 @@ class _BegehungPageState extends State<BegehungPage> {
           pw.SizedBox(height: 20),
           pw.Text(
             'Gartenbegehung je Parzelle',
-            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
+            style: _pdfStil(fontSize: 14, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 8),
           pw.Container(
@@ -2233,7 +2248,7 @@ class _BegehungPageState extends State<BegehungPage> {
               children: [
                 pw.Text(
                   'Gesamtübersicht der Anlage',
-                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                  style: _pdfStil(fontWeight: pw.FontWeight.bold),
                 ),
                 pw.SizedBox(height: 6),
                 pw.Text(
@@ -2268,7 +2283,7 @@ class _BegehungPageState extends State<BegehungPage> {
                     children: [
                       pw.Text(
                         'Garten ${review.number}',
-                        style: pw.TextStyle(
+                        style: _pdfStil(
                           fontSize: 13,
                           fontWeight: pw.FontWeight.bold,
                         ),
@@ -2305,7 +2320,7 @@ class _BegehungPageState extends State<BegehungPage> {
                     pw.SizedBox(height: 8),
                     pw.Text(
                       'Fotos',
-                      style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                      style: _pdfStil(fontWeight: pw.FontWeight.bold),
                     ),
                     pw.SizedBox(height: 6),
                     pw.Wrap(spacing: 8, runSpacing: 8, children: photoWidgets),
@@ -2324,12 +2339,12 @@ class _BegehungPageState extends State<BegehungPage> {
               children: [
                 pw.Text(
                   'Digitale Kenntnisnahme',
-                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                  style: _pdfStil(fontWeight: pw.FontWeight.bold),
                 ),
                 pw.SizedBox(height: 6),
                 pw.Text(
                   'Mit den folgenden Unterschriften wird bestätigt, dass das Protokoll zur Kenntnis genommen wurde. Diese digitalen Unterschriften ersetzen keine qualifizierte elektronische Signatur und keine gesetzlich vorgeschriebene Schriftform.',
-                  style: const pw.TextStyle(fontSize: 9),
+                  style: _pdfStil(fontSize: 9),
                 ),
                 pw.SizedBox(height: 12),
                 pw.Row(
@@ -2364,16 +2379,16 @@ class _BegehungPageState extends State<BegehungPage> {
             children: [
               pw.Text(
                 'Rechte: Stadtverband der Gartenfreunde Halle/Saale e. V.',
-                style: const pw.TextStyle(fontSize: 8),
+                style: _pdfStil(fontSize: 8),
               ),
               pw.Text(
                 'Entwicklung: ${Nutzungsbedingungen.entwicklung} ${GartenbegehungApp.appVersion}',
-                style: const pw.TextStyle(fontSize: 8),
+                style: _pdfStil(fontSize: 8),
               ),
               pw.SizedBox(height: 2),
               pw.Text(
                 'Seite ${context.pageNumber} / ${context.pagesCount}',
-                style: const pw.TextStyle(fontSize: 9),
+                style: _pdfStil(fontSize: 9),
               ),
             ],
           ),
@@ -2418,7 +2433,7 @@ class _BegehungPageState extends State<BegehungPage> {
     required pw.MemoryImage? logoImage,
     required String dateText,
   }) {
-    final pdf = pw.Document();
+    final pdf = pw.Document(theme: _pdfTheme());
     final activeDefects = review.defects.entries
         .where((entry) => entry.value)
         .map((entry) => entry.key)
@@ -2450,7 +2465,7 @@ class _BegehungPageState extends State<BegehungPage> {
                     children: [
                       pw.Text(
                         GartenbegehungApp.appTitle,
-                        style: pw.TextStyle(
+                        style: _pdfStil(
                           fontSize: 16,
                           fontWeight: pw.FontWeight.bold,
                         ),
@@ -2458,12 +2473,12 @@ class _BegehungPageState extends State<BegehungPage> {
                       pw.SizedBox(height: 4),
                       pw.Text(
                         GartenbegehungApp.organizationName,
-                        style: const pw.TextStyle(fontSize: 10),
+                        style: _pdfStil(fontSize: 10),
                       ),
                       pw.SizedBox(height: 4),
                       pw.Text(
                         'Protokoll zur Gartenbegehung - Einzelgarten',
-                        style: const pw.TextStyle(fontSize: 12),
+                        style: _pdfStil(fontSize: 12),
                       ),
                     ],
                   ),
@@ -2479,7 +2494,7 @@ class _BegehungPageState extends State<BegehungPage> {
                     children: [
                       pw.Text(
                         'Datum',
-                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                        style: _pdfStil(fontWeight: pw.FontWeight.bold),
                       ),
                       pw.Text(dateText),
                     ],
@@ -2497,7 +2512,7 @@ class _BegehungPageState extends State<BegehungPage> {
               children: [
                 pw.Text(
                   'Grunddaten',
-                  style: pw.TextStyle(
+                  style: _pdfStil(
                     fontSize: 13,
                     fontWeight: pw.FontWeight.bold,
                   ),
@@ -2538,7 +2553,7 @@ class _BegehungPageState extends State<BegehungPage> {
               children: [
                 pw.Text(
                   'Garten ${review.number}',
-                  style: pw.TextStyle(
+                  style: _pdfStil(
                     fontSize: 13,
                     fontWeight: pw.FontWeight.bold,
                   ),
@@ -2546,7 +2561,7 @@ class _BegehungPageState extends State<BegehungPage> {
                 pw.SizedBox(height: 8),
                 pw.Text(
                   'Mängel',
-                  style: pw.TextStyle(
+                  style: _pdfStil(
                     fontSize: 11,
                     fontWeight: pw.FontWeight.bold,
                   ),
@@ -2557,7 +2572,7 @@ class _BegehungPageState extends State<BegehungPage> {
                     review.checkedWithoutDefects
                         ? 'ohne Mängel geprüft'
                         : 'keine Auswahl',
-                    style: const pw.TextStyle(fontSize: 10),
+                    style: _pdfStil(fontSize: 10),
                   )
                 else
                   pw.Table(
@@ -2595,7 +2610,7 @@ class _BegehungPageState extends State<BegehungPage> {
                   pw.SizedBox(height: 4),
                   pw.Text(
                     'Letzte Nachkontrolle: ${DateFormat('dd.MM.yyyy').format(review.recheckDate!)}',
-                    style: const pw.TextStyle(fontSize: 9),
+                    style: _pdfStil(fontSize: 9),
                   ),
                 ],
                 pw.SizedBox(height: 10),
@@ -2619,7 +2634,7 @@ class _BegehungPageState extends State<BegehungPage> {
                   pw.SizedBox(height: 8),
                   pw.Text(
                     'Fotos',
-                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                    style: _pdfStil(fontWeight: pw.FontWeight.bold),
                   ),
                   pw.SizedBox(height: 6),
                   pw.Wrap(spacing: 8, runSpacing: 8, children: photoWidgets),
@@ -2637,12 +2652,12 @@ class _BegehungPageState extends State<BegehungPage> {
               children: [
                 pw.Text(
                   'Digitale Kenntnisnahme',
-                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                  style: _pdfStil(fontWeight: pw.FontWeight.bold),
                 ),
                 pw.SizedBox(height: 6),
                 pw.Text(
                   'Mit den folgenden Unterschriften wird bestätigt, dass das Protokoll zur Kenntnis genommen wurde. Diese digitalen Unterschriften ersetzen keine qualifizierte elektronische Signatur und keine gesetzlich vorgeschriebene Schriftform.',
-                  style: const pw.TextStyle(fontSize: 9),
+                  style: _pdfStil(fontSize: 9),
                 ),
                 pw.SizedBox(height: 12),
                 pw.Row(
@@ -2677,16 +2692,16 @@ class _BegehungPageState extends State<BegehungPage> {
             children: [
               pw.Text(
                 'Rechte: Stadtverband der Gartenfreunde Halle/Saale e. V.',
-                style: const pw.TextStyle(fontSize: 8),
+                style: _pdfStil(fontSize: 8),
               ),
               pw.Text(
                 'Entwicklung: ${Nutzungsbedingungen.entwicklung} ${GartenbegehungApp.appVersion}',
-                style: const pw.TextStyle(fontSize: 8),
+                style: _pdfStil(fontSize: 8),
               ),
               pw.SizedBox(height: 2),
               pw.Text(
                 'Seite ${context.pageNumber} / ${context.pagesCount}',
-                style: const pw.TextStyle(fontSize: 9),
+                style: _pdfStil(fontSize: 9),
               ),
             ],
           ),
@@ -3419,7 +3434,7 @@ class _BegehungPageState extends State<BegehungPage> {
       padding: const pw.EdgeInsets.all(6),
       child: pw.Text(
         text,
-        style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
+        style: _pdfStil(fontWeight: pw.FontWeight.bold, fontSize: 10),
       ),
     );
   }
@@ -3446,7 +3461,7 @@ class _BegehungPageState extends State<BegehungPage> {
           pw.SizedBox(width: 6),
           pw.Text(
             checked ? 'behoben' : 'offen',
-            style: const pw.TextStyle(fontSize: 10),
+            style: _pdfStil(fontSize: 10),
           ),
         ],
       ),
@@ -3456,7 +3471,7 @@ class _BegehungPageState extends State<BegehungPage> {
   pw.Widget _pdfCell(String text) {
     return pw.Container(
       padding: const pw.EdgeInsets.all(6),
-      child: pw.Text(text, style: const pw.TextStyle(fontSize: 10)),
+      child: pw.Text(text, style: _pdfStil(fontSize: 10)),
     );
   }
 
@@ -3474,7 +3489,7 @@ class _BegehungPageState extends State<BegehungPage> {
         children: [
           pw.Text(
             title,
-            style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
+            style: _pdfStil(fontSize: 10, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 6),
           pw.Container(
@@ -3494,15 +3509,15 @@ class _BegehungPageState extends State<BegehungPage> {
             width: double.infinity,
           ),
           pw.SizedBox(height: 4),
-          pw.Text(role, style: const pw.TextStyle(fontSize: 9)),
+          pw.Text(role, style: _pdfStil(fontSize: 9)),
           pw.SizedBox(height: 2),
           pw.Text(
             'Name: ${name.isEmpty ? '-' : name}',
-            style: const pw.TextStyle(fontSize: 8),
+            style: _pdfStil(fontSize: 8),
           ),
           pw.Text(
             'Datum/Zeit: ${date == null ? '-' : DateFormat('dd.MM.yyyy HH:mm').format(date)}',
-            style: const pw.TextStyle(fontSize: 8),
+            style: _pdfStil(fontSize: 8),
           ),
         ],
       ),
