@@ -1,6 +1,6 @@
 # Handbuch Gartenbegehung – Zuarbeit für das gemeinsame Handbuch
 
-Stand: 25.11.2026 · veröffentlicht: 4.2.2 (47) · im Quellcode: 4.2.3 (48), noch nicht gebaut. Abschnitte mit „(ab Build 48)“ gelten erst nach dem nächsten Build und sind noch nicht getestet.
+Stand: 26.11.2026 · veröffentlicht: 4.2.2 (47) · im Quellcode: 4.2.3 (48), noch nicht gebaut (Build 48 enthält die gemeinsamen Festlegungen vom 26.11.2026, alles noch ungetestet). Abschnitte mit „(ab Build 48)“ gelten erst nach dem nächsten Build und sind noch nicht getestet.
 Quelle: Programmcode `lib/main.dart` (Flutter) und `MERKZETTEL.md` der Gartenbegehung.
 Aufbau wie das Handbuch der Kleingartenverwaltung: **Teil A** nennt, wo die Gartenbegehung von den gemeinsamen Kapiteln abweicht; **Teil B** ist das Kapitel der Gartenbegehung. Gemeint ist die Ausgabe **„Gartenbegehung für Vereine“** (ohne Punktebewertung des Vereins; das „Punkteprotokoll“ gibt es in dieser Ausgabe nicht).
 
@@ -16,7 +16,9 @@ Aufbau wie das Handbuch der Kleingartenverwaltung: **Teil A** nennt, wo die Gart
 - Der Datenordner ist **freiwillig**: „Die Begehung funktioniert auch ohne.“
 
 ## A2. Gemeinsamen Datenordner einrichten
-- **Einstellungen › Datenordner** (Karte „Kleingartenverwaltung“): „Datenordner wählen“ bzw. „Anderen Datenordner“, „Verein und Gärten laden“, „PDFs im Datenordner ablegen“, „Trennen“.
+- **Betriebsart (ab Build 48):** Beim ersten Start fragt die App „Wo sollen die Daten liegen?“ mit Kacheln **SVGCloud** (gemeinsamer Datenordner beim Stadtverband, für Vereine ohne eigene NAS), **Gemeinsamer Ordner (NAS, FRITZ!Box, Cloud-Ordner)** und **Nur auf diesem Gerät**; **Datenbank** ist ausgegraut („in Vorbereitung“). Dieselbe Auswahl steht später unter **Einstellungen › Speicherort**. SVGCloud und Gemeinsamer Ordner öffnen die Ordnerauswahl; bei SVGCloud wählt man den Vereinsordner im eingebundenen oder synchronisierten Laufwerk des Stadtverbands.
+- **Vereinsprüfung (ab Build 48, `svg_datenordner` 0.5.0):** Vor „Verein und Gärten laden“ und „PDFs im Datenordner ablegen“ prüft die App, ob der Ordner zum eigenen Verein gehört. Bei einem anderen Verein wird nichts geladen oder geschrieben; ist es unklar, fragt die App („Es ist unser Ordner“); danach legt sie `daten/verein.json` an (nie überschrieben) und merkt sich die Kennung je Gerät. Gilt auch für SVGCloud.
+- **Einstellungen › Speicherort** (Karte „Kleingartenverwaltung“): „Datenordner wählen“ bzw. „Anderen Datenordner“, „Verein und Gärten laden“, „PDFs im Datenordner ablegen“, „Trennen“.
 - Auf dem Mac den Ordner über die Auswahl festlegen (nur so gibt macOS die Freigabe).
 - **Ordner wechseln:** Beim Wählen eines anderen Ordners zeigt die App, was im bisherigen Ordner liegt, und bietet „Inhalt mitnehmen“ an (kopiert mit Fortschrittsanzeige, überschreibt nie Vorhandenes, lässt den alten Ordner unverändert; Paket `svg_datenordner` 0.4.0, **ab Build 48**).
 - **Vereinslogo:** Die App sucht ein Logo im Ordner `logos` (bevorzugt `vereinslogo.png|jpg`), sobald die Verwaltung dort eines ablegt (**ab Build 48**; Ablage durch die Verwaltung noch offen).
@@ -30,7 +32,7 @@ Aufbau wie das Handbuch der Kleingartenverwaltung: **Teil A** nennt, wo die Gart
 
 ## A5. Lizenz
 - **Keine Schlüsselabfrage** (auch nicht unter Windows und Android).
-- Die Nutzungsbedingungen stehen in der Seitenleiste unter **„Lizenz / AGB“**. Nach Einbau des einheitlichen Textes: Seiten „Info“ und „Nutzungsbedingungen und rechtliche Hinweise“ (**noch nicht gebaut**; der alte Eröffnungsbildschirm ist entfallen).
+- **Ab Build 48:** Die Seitenleiste hat die Einträge **„Handbuch“** und **„Nutzungsbedingungen“** (in allen Apps gleich benannt). Der einheitliche Text (Rechteinhaber Stadtverband der Gartenfreunde Halle/Saale e. V.; Entwicklung Andreas Klemmstein, Stephanie Schelenz und Siegmar Ebert; Impressum; `https://sv-gartenfreunde-halle.de`) ist fest in die App eingebaut und wird nie aus dem Datenordner gelesen. Die Seite hat eine sichtbare Bildlaufleiste, „Schließen“ steht erst am Ende. In der Apple-Fassung (iPad, Mac) werden andere Plattformen nicht genannt. Der alte Eintrag „Lizenz / AGB“ und der Eröffnungsbildschirm sind entfallen.
 
 ## A6. Datensicherung
 - **Nur von Hand**, keine automatische Sicherung. **Einstellungen › Datensicherung:** „Backup erstellen“, „Backup einlesen“ (ersetzt **alle** Daten des Geräts), „Backup zusammenführen“.
@@ -38,14 +40,26 @@ Aufbau wie das Handbuch der Kleingartenverwaltung: **Teil A** nennt, wo die Gart
 - Jedes erstellte Backup liegt zusätzlich im App-Ordner und erscheint in der Liste „Backups auf diesem Gerät“ (**ab Build 48**).
 
 ## A7. Bedienung
-- **Seitenleiste** links: Begehung, Übersicht, Dokumente, Einstellungen, Lizenz / AGB. Auf schmalen oder niedrigen Bildschirmen (iPhone, Android, kleines Fenster) bleiben nur die **Symbole** stehen, die Namen erscheinen als Hinweis beim Antippen/Darüberfahren.
-- **Unten links** stehen App-Name, Version und **Stand** (Datum und Uhrzeit des Programmstands) – bei Rückfragen bitte diese Zeile nennen.
-- **Schriftgröße:** Symbol „Tт“ in der Kopfzeile, 70 bis 140 % in acht Stufen (**ab Build 48**; Mac-Standard 110 %). Die Einstellung gilt nur für dieses Gerät und bleibt bei „Alles zurücksetzen“ erhalten.
-- **Vereinslogo:** Einstellungen › Logo (**ab Build 48**): Umschalter „Stadtverband / Vereinslogo“ für die PDFs; „Logo auswählen …“ (png oder jpg). Ohne Vereinslogo steht auf den PDFs das Logo des Stadtverbands (Platzhalter), in der Seitenleiste das App-Symbol.
+- **Seitenleiste** links: Begehung, Übersicht, Dokumente, Einstellungen, Handbuch, Nutzungsbedingungen (ab Build 48). Auf schmalen oder niedrigen Bildschirmen (iPhone, Android, kleines Fenster) bleiben nur die **Symbole** stehen, die Namen erscheinen als Hinweis beim Antippen/Darüberfahren.
+- **Unten links** (ab Build 48, in allen Apps gleich): Logo des Stadtverbands, „Stadtverband der Gartenfreunde Halle/Saale e. V.“, App-Name, Version mit Build-Nummer und **Stand** (Datum und Uhrzeit des Programmstands) – bei Rückfragen bitte diese Angaben nennen. Benutzername und Funktion entfallen, weil es keine Anmeldung gibt.
+- **Schriftgröße:** Symbol „Tт“ in der Kopfzeile, 70 bis 140 % in Zehnerschritten (**ab Build 48**; Mac-Standard 110 %); gilt auch für den Text in den PDFs. Die Einstellung gilt nur für dieses Gerät und bleibt bei „Alles zurücksetzen“ erhalten.
+- **Vereinslogo:** Einstellungen › Logo (**ab Build 48**): Umschalter „Stadtverband / Vereinslogo“ für die PDFs; „Logo auswählen …“ (png oder jpg). Ohne Vereinslogo steht auf den PDFs das Logo des Stadtverbands (Platzhalter) und oben links in der Seitenleiste das App-Symbol; sobald ein Vereinslogo vorhanden ist (eigene Datei oder Ordner `logos`), zeigt die Seitenleiste dieses. Vorgabe für die PDFs ist dann das Vereinslogo.
 - **Farben:** blaue Akzentfarbe; Statusfarben (fertig grün, in Bearbeitung orange) bleiben.
 
 ## A8. Demo: Musteranlage
 - Die Gartenbegehung hat keinen Demo-Modus. Zum Ausprobieren kann man Gartennummern von Hand anlegen (Beispiel: 1, 2, 3) und danach **„Alles zurücksetzen“** (Einstellungen) oder ein vorher erstelltes Backup einlesen. Mit verbundenem Datenordner der Musteranlage kommen Name und Gartennummern der Musteranlage.
+
+## A9. Ausgefüllte Tabellenvorlagen einlesen
+- Die Gartenbegehung liest **keine Tabellen oder Vorlagen** ein; es gibt keinen Import. Aus dem Datenordner übernimmt sie nur Verein und Gartennummern (siehe A1).
+- Für die Apps mit Import gelten gemeinsam diese Regeln (Stand 25.11.2026): Excel (.xlsx) wird direkt gelesen, CSV nur ersatzweise (Trennzeichen und Zeichensatz werden erkannt, sonst Rückfrage). Die App schlägt die Zuordnung der Spalten anhand der Überschriften vor, der Verein bestätigt. Danach wird bereinigt und in einer **Vorschau** (Original und Ergebnis) gezeigt; jede geänderte oder nicht verstandene Zeile ist markiert. Übernommen wird erst nach Bestätigung, mit vorheriger Sicherung und Protokoll.
+- Regeln für Werte: Zahlen je Spalte (deutsch oder englisch) erkennen und Einheiten entfernen; Datum nie raten (TT/MM gegen MM/TT: Wert über 12 entscheidet, sonst Rückfrage); Platzhalter wie „????“ oder „-“ werden leer; Gartennummern ohne Präfix und führende Nullen („Garten 01“ → 1, „58 a“ → 58a); Telefon und PLZ immer als Text (fehlende führende 0 ergänzen und markieren; PLZ auf 5 Stellen); Zähler-, Mitglieds- und Uhrnummern behalten ihre führenden Nullen; IBAN prüfen, fehlerhafte nicht übernehmen; Summen- und Fußzeilen nicht als Garten übernehmen.
+- Quelle der Regeln: Dokument „Zusammenführungs-Assistent: Bestandsaufnahme und Bauplan“, Abschnitt „Importregeln“. Bilder folgen später nach der Bilderliste.
+
+## A10. Update-Prüfung (nur Android und Windows)
+- **Ab Build 48:** Die Android- und die Windows-Fassung fragen beim Start im Hintergrund (höchstens einmal in 24 Stunden) die Website `sv-gartenfreunde-halle.de` nach der neuesten Version dieser App. Ist sie höher und nicht pausiert, erscheint „Neue Version verfügbar“ mit „Jetzt laden“ (öffnet den Browser), „Später“ und „Diese Version überspringen“. Die neue Version wird über die vorhandene installiert, die Daten bleiben erhalten.
+- Von Hand: **Einstellungen › Programm › „Nach Updates suchen“** (meldet auch „Sie haben die neueste Version“).
+- Gesendet werden nur App-Nummer und Plattform. Fehler und fehlendes Netz bleiben unbemerkt; der Start wird nie aufgehalten.
+- iOS und macOS prüfen nicht (dort aktualisiert der App Store); der Menüpunkt fehlt dort.
 
 ---
 
@@ -108,11 +122,11 @@ Schalter **„Nachkontrolle (optional)“** im Garten: Danach lässt sich jeder 
 - **Garten-PDFs (ZIP) exportieren** (Einstellungen › Export): ein PDF je Garten in einer ZIP-Datei zum Speichern oder Teilen.
 - **PDF-Vorschau:** unten **Drucken**, **Teilen** (fehlt unter Windows) und **Speichern** (**ab Build 48**; Systemdialog „Speichern unter“ – geht ohne WLAN und Mobilfunk).
 - **PDFs auf diesem Gerät (ab Build 48):** „Speichern“ legt zuerst eine Kopie im App-Ordner ab (Seite **Dokumente › Auf diesem Gerät gespeichert**; öffnen, teilen, löschen) und bietet danach „Speichern unter …“ an.
-- **Im Datenordner ablegen:** Einstellungen › Datenordner › „PDFs im Datenordner ablegen“ speichert für jeden Garten mit Inhalt ein PDF bei der Parzelle (siehe A1). Die Seite **Dokumente › Im Datenordner abgelegt** zeigt sie an; Antippen öffnet die Vorschau.
+- **Im Datenordner ablegen:** Einstellungen › Speicherort › „PDFs im Datenordner ablegen“ speichert für jeden Garten mit Inhalt ein PDF bei der Parzelle (siehe A1). Die Seite **Dokumente › Im Datenordner abgelegt** zeigt sie an; Antippen öffnet die Vorschau.
 - **Logo auf dem PDF:** Stadtverbandslogo (Standard) oder Vereinslogo (Einstellungen › Logo, **ab Build 48**).
 
 ## B10. Einstellungen im Überblick
-Vereinsangaben · Logo (ab Build 48) · Datenordner · Datensicherung (Backup erstellen, einlesen, zusammenführen; Liste „Backups auf diesem Gerät“ mit Teilen, Zusammenführen, Einlesen, Löschen – ab Build 48) · Export (Garten-PDFs als ZIP) · Zurücksetzen („Alles zurücksetzen“ löscht alle Eingaben, Fotos und Bewertungen; Backup-Liste, Standardfelder, Schriftgröße und Vereinslogo bleiben erhalten).
+Vereinsangaben · Logo (ab Build 48) · Speicherort (Betriebsart, Datenordner) · Datensicherung (Backup erstellen, einlesen, zusammenführen; Liste „Backups auf diesem Gerät“ mit Teilen, Zusammenführen, Einlesen, Löschen – ab Build 48) · Export (Garten-PDFs als ZIP) · Zurücksetzen („Alles zurücksetzen“ löscht alle Eingaben, Fotos und Bewertungen; Backup-Liste, Standardfelder, Schriftgröße und Vereinslogo bleiben erhalten).
 
 ## B11. Backups zusammenführen (mehrere Geräte)
 1. Auf jedem Gerät **Backup erstellen** (Dialog: „Teilen“, „Speichern unter …“ oder „Fertig“).
@@ -134,8 +148,7 @@ Vereinsangaben · Logo (ab Build 48) · Datenordner · Datensicherung (Backup er
 
 ## Offen für die Zusammenführung
 - A1: Gartenbegehung hat keine eigene Datei im Ordner `daten/` (Erfassung lokal). Falls später ein gemeinsames Datenmodell kommt („Datensynchronisierung von 4 Apps“), müssen Gärten, Mängel, Zusatzfelder, Fotos und Unterschriften dorthin überführt werden; A3 und A6 dann neu schreiben.
-- A5 und Abschnitt „Lizenz“: nach Einbau des einheitlichen Lizenztextes „Lizenz / AGB“ in „Info“ und „Nutzungsbedingungen und rechtliche Hinweise“ ändern; **Handbuch** wird in der Seitenleiste wie im Kassenbuch eingebaut.
-- Zeile „Entwicklung“ in der PDF-Fußzeile („Entwicklung: Andreas Klemmstein & Stephanie Schelenz“) hängt an der offenen Vorstandsentscheidung (Entwurf Lizenztext, Offene Frage 1).
-- Schreibweise des Verbandsnamens: „e.V.“ laut Vereinsregister; in der PDF-Fußzeile steht noch „e. V.“.
+- Entschieden am 26.11.2026: Schreibweise „e. V.“ (mit Leerzeichen), Entwicklung „Andreas Klemmstein, Stephanie Schelenz und Siegmar Ebert" (auch in der PDF-Fußzeile). Der Vereinsregistereintrag schreibt „e.V.“.
+- Mit den anderen Apps abgleichen: Betriebsart-Kacheln, Fußblock der Seitenleiste, Handbuchseite mit eingebauter Datei.
 - Bildschirmfotos fehlen; Vorschlag: mit der Musteranlage aufnehmen.
 - Mit den anderen Apps abgleichen: Seitenleiste, Schriftgröße 70–140 %, Logo-Regeln (Vereinslogo-Datei `logos/vereinslogo.png` muss die Verwaltung ablegen), „Speichern“ in der PDF-Vorschau in allen Apps.
