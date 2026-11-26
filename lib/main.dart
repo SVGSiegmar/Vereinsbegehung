@@ -2807,11 +2807,10 @@ class _BegehungPageState extends State<BegehungPage> {
         type: FileType.custom,
         allowedExtensions: const ['png', 'jpg', 'jpeg'],
         dialogTitle: 'Vereinslogo auswählen',
-        withData: true,
       );
       if (picked == null || picked.isEmpty) return;
       final datei = picked.single;
-      final bytes = datei.bytes ?? await datei.readAsBytes();
+      final bytes = await datei.readAsBytes();
       final name = datei.name.toLowerCase();
       final endung = name.endsWith('.png') ? '.png' : '.jpg';
       // Bild prüfen, bevor es gespeichert wird.
