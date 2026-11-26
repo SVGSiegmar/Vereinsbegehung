@@ -24,6 +24,7 @@ import 'kgv_anbindung.dart';
 import 'legal_text.dart';
 import 'programm_stand.dart';
 import 'photo_support.dart';
+import 'update_pruefung.dart';
 import 'app_version.dart' as ver;
 
 /// Schriftgröße der Oberfläche (Faktor; nur auf diesem Gerät gespeichert,
@@ -341,6 +342,11 @@ class _BegehungPageState extends State<BegehungPage> {
     _loadSavedData();
     _kgv.laden().then((_) => _kgvStatusAktualisieren());
     _logoEinstellungLaden();
+    // Update-Prüfung (nur Android und Windows, höchstens einmal in 24
+    // Stunden, im Hintergrund; verzögert den Start nie).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) UpdatePruefung.automatischPruefen(context);
+    });
   }
 
   @override
@@ -3927,6 +3933,17 @@ class _BegehungPageState extends State<BegehungPage> {
             label: const Text('Alles zurücksetzen'),
           ),
         ),
+        if (UpdatePruefung.verfuegbar) ...[
+          _abschnittTitel('Programm'),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.tonalIcon(
+              onPressed: () => UpdatePruefung.manuellPruefen(context),
+              icon: const Icon(Icons.system_update_alt),
+              label: const Text('Nach Updates suchen'),
+            ),
+          ),
+        ],
       ],
     );
   }
