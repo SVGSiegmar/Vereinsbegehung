@@ -3,7 +3,7 @@
 Die Gartenbegehung hält fest, welche Mängel bei einer Begehung auf den Parzellen eines Kleingartenvereins gefunden wurden, und erzeugt daraus ein Protokoll als PDF. Sie arbeitet auch ohne Internet: Kamera, Speicherung und PDF laufen auf dem Gerät.
 
 ## Ablauf einer Begehung
-1. Grunddaten eintragen: Datum, Verein, Prüfer. Mit „Verein und Gärten laden“ (Einstellungen › Datenordner) übernimmt die App Vereinsname und Gartennummern aus der Kleingartenverwaltung.
+1. Grunddaten eintragen: Datum, Verein, Prüfer. Mit „Verein und Gärten laden“ (Einstellungen › Speicherort) übernimmt die App Vereinsname und Gartennummern aus der Kleingartenverwaltung.
 2. Gartennummer auswählen oder neu anlegen.
 3. Mängel abhaken, Bemerkung schreiben, Fotos machen.
 4. Den Garten als fertig markieren und mit dem nächsten weitermachen.
@@ -62,9 +62,9 @@ Der Schalter „Nachkontrolle (optional)“ im Garten erlaubt, jeden festgestell
 - Auf allen PDFs steht ein Logo: das des Stadtverbands, bis ein Vereinslogo hinterlegt ist (Einstellungen › Logo).
 
 ## Einstellungen
-- Vereinsangaben, Logo, Datenordner, Datensicherung, Export und Zurücksetzen.
+- Vereinsangaben, Logo, Speicherort, Datensicherung, Export und Zurücksetzen.
 - Logo: „Logo auswählen“ nimmt eine PNG- oder JPG-Datei. Gibt es im Datenordner einen Ordner „logos“ mit einem Vereinslogo, wird dieses verwendet.
-- Datenordner: wählt den gemeinsamen Ordner der Kleingartenverwaltung. Die App prüft vorher, ob er zum eigenen Verein gehört, und lädt oder schreibt bei einem anderen Verein nichts. „PDFs im Datenordner ablegen“ speichert die Protokolle bei der Parzelle.
+- Speicherort: Beim ersten Start fragt die App „Wo sollen die Daten liegen?“. Zur Wahl stehen „SVGCloud“ (gemeinsamer Datenordner beim Stadtverband, für Vereine ohne eigene NAS), „Gemeinsamer Ordner (NAS, FRITZ!Box, Cloud-Ordner)“ und „Nur auf diesem Gerät“. „Datenbank“ ist in Vorbereitung. Die Wahl lässt sich jederzeit ändern; beim Wechsel auf einen anderen Ordner fragt die App, ob der bisherige Inhalt mitgenommen werden soll. Es wird nichts überschrieben, der alte Ordner bleibt unverändert. Die App prüft vorher, ob er zum eigenen Verein gehört, und lädt oder schreibt bei einem anderen Verein nichts. „PDFs im Datenordner ablegen“ speichert die Protokolle bei der Parzelle.
 - „Alles zurücksetzen“ löscht alle Eingaben, Fotos und Bewertungen dieses Geräts. Backup-Liste, Standardfelder, Schriftgröße und Logo bleiben erhalten.
 [WA] - Nach Updates suchen: Einstellungen › Programm. Die App prüft außerdem einmal am Tag im Hintergrund, ob eine neue Version bereitsteht.
 

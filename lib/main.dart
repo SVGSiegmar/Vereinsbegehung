@@ -37,6 +37,133 @@ final ValueNotifier<double> _schriftFaktor = ValueNotifier<double>(
 /// Wählbare Schriftgrößen (wie im Kassenbuch: 70 bis 140 %).
 const List<double> _schriftStufen = [0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4];
 
+// ---- Betriebsart (gemeinsame Festlegung aller Apps, 26.11.2026) ----
+// 'svgcloud' = gemeinsamer Datenordner beim Stadtverband (SVGCloud), 'ordner' =
+// eigener gemeinsamer Ordner (NAS, FRITZ!Box, Cloud-Ordner), 'lokal' = nur auf
+// diesem Gerät. Die Datenbank-Lösung folgt später.
+const String kSvgCloudHinweis =
+    'Bitte den Ordner Ihres Vereins in der SVGCloud des Stadtverbands '
+    'auswählen (eingebundenes Laufwerk bzw. synchronisierter Ordner). Den '
+    'Zugang erhalten Sie beim Stadtverband.';
+
+Future<String> betriebsartLesen() async {
+  try {
+    return (await SharedPreferences.getInstance()).getString('betriebsart') ??
+        '';
+  } catch (_) {
+    return '';
+  }
+}
+
+Future<void> betriebsartSpeichern(String art) async {
+  try {
+    await (await SharedPreferences.getInstance()).setString('betriebsart', art);
+  } catch (_) {}
+}
+
+/// Die Kacheln der Betriebsart. [aktiv]: 'svgcloud', 'ordner', 'lokal' oder ''.
+class BetriebsartKacheln extends StatelessWidget {
+  const BetriebsartKacheln({
+    super.key,
+    required this.aktiv,
+    required this.onWahl,
+  });
+
+  final String aktiv;
+  final ValueChanged<String> onWahl;
+
+  Widget _kachel({
+    required String art,
+    required IconData icon,
+    required String titel,
+    required String text,
+    bool gesperrt = false,
+  }) {
+    final gewaehlt = art == aktiv;
+    return SizedBox(
+      width: 230,
+      child: Opacity(
+        opacity: gesperrt ? 0.5 : 1,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: gesperrt ? null : () => onWahl(art),
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: gewaehlt ? const Color(0xFFEAF2FD) : Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: gewaehlt ? _akzentBlau : const Color(0xFFD6DEE9),
+                width: gewaehlt ? 2 : 1,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(icon, color: gesperrt ? Colors.black38 : _akzentBlau),
+                    const Spacer(),
+                    if (gewaehlt)
+                      const Icon(
+                        Icons.check_circle,
+                        color: _akzentBlau,
+                        size: 18,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(titel, style: const TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                Text(
+                  text,
+                  style: const TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        _kachel(
+          art: 'svgcloud',
+          icon: Icons.cloud_outlined,
+          titel: 'SVGCloud',
+          text:
+              'Gemeinsamer Datenordner beim Stadtverband – für Vereine ohne eigene NAS.',
+        ),
+        _kachel(
+          art: 'ordner',
+          icon: Icons.folder_shared_outlined,
+          titel: 'Gemeinsamer Ordner (NAS, FRITZ!Box, Cloud-Ordner)',
+          text: 'Eigener Ordner des Vereins, den mehrere Geräte nutzen.',
+        ),
+        _kachel(
+          art: 'lokal',
+          icon: Icons.computer_outlined,
+          titel: 'Nur auf diesem Gerät',
+          text: 'Einzelplatz, die Daten bleiben auf diesem Gerät.',
+        ),
+        _kachel(
+          art: 'datenbank',
+          icon: Icons.storage_outlined,
+          titel: 'Datenbank',
+          text: 'in Vorbereitung',
+          gesperrt: true,
+        ),
+      ],
+    );
+  }
+}
+
 /// Textstil für PDFs: die gewählte Schriftgröße (70–140 %) gilt auch dort.
 pw.TextStyle _pdfStil({double fontSize = 12, pw.FontWeight? fontWeight}) {
   return pw.TextStyle(
@@ -192,6 +319,7 @@ class _BegehungPageState extends State<BegehungPage> {
   /// (Platzhalter). Nur auf diesem Gerät gespeichert.
   bool _pdfLogoVerein = true;
   bool _kgvBusy = false;
+  String _betriebsart = '';
 
   DateTime _datum = DateTime.now();
   String _selectedGarden = '';
@@ -323,7 +451,10 @@ class _BegehungPageState extends State<BegehungPage> {
     _teilnehmerController.addListener(_saveData);
     _gesamtGaertenController.addListener(_saveData);
     _loadSavedData();
-    _kgv.laden().then((_) => _kgvStatusAktualisieren());
+    _kgv.laden().then((_) async {
+      await _kgvStatusAktualisieren();
+      await _betriebsartPruefen();
+    });
     _logoEinstellungLaden();
     // Update-Prüfung (nur Android und Windows, höchstens einmal in 24
     // Stunden, im Hintergrund; verzögert den Start nie).
@@ -2996,9 +3127,112 @@ class _BegehungPageState extends State<BegehungPage> {
     return true;
   }
 
-  Future<void> _datenordnerWaehlen() async {
+  /// Beim Start: Betriebsart lesen. Wer schon einen Datenordner verbunden hat,
+  /// bekommt „Gemeinsamer Ordner“; sonst erscheint beim ersten Start die
+  /// Auswahl.
+  Future<void> _betriebsartPruefen() async {
+    var art = await betriebsartLesen();
+    if (art.isEmpty && _kgv.aktiv) {
+      art = 'ordner';
+      await betriebsartSpeichern(art);
+    }
+    if (!mounted) return;
+    setState(() => _betriebsart = art);
+    if (art.isEmpty) await _betriebsartErsterStart();
+  }
+
+  Future<void> _betriebsartErsterStart() async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Wo sollen die Daten liegen?'),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Die Wahl lässt sich jederzeit unter Einstellungen › '
+                  'Speicherort ändern.',
+                ),
+                const SizedBox(height: 12),
+                BetriebsartKacheln(
+                  aktiv: '',
+                  onWahl: (art) async {
+                    await _betriebsartWechseln(art);
+                    if (_betriebsart == art && ctx.mounted) {
+                      Navigator.pop(ctx);
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Einstellungen › Datenordner: Betriebsart wechseln. Beim Wechsel auf einen
+  /// anderen Ordner wird (svg_datenordner OrdnerUmzug) gefragt, ob der Inhalt
+  /// des bisherigen Ordners mitgenommen werden soll; nichts wird überschrieben
+  /// oder gelöscht.
+  Future<void> _betriebsartWechseln(String art) async {
+    if (art == 'lokal') {
+      if (_kgv.aktiv) {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Nur auf diesem Gerät arbeiten?'),
+            content: const Text(
+              'Dieses Gerät arbeitet danach nur noch mit seinen eigenen '
+              'Daten. Im gemeinsamen Ordner wird nichts gelöscht, andere '
+              'Geräte sind nicht betroffen.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Abbrechen'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Umstellen'),
+              ),
+            ],
+          ),
+        );
+        if (ok != true || !mounted) return;
+        await _datenordnerTrennen();
+      }
+      await betriebsartSpeichern('lokal');
+      if (mounted) setState(() => _betriebsart = 'lokal');
+      return;
+    }
+    if (art == 'svgcloud') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(kSvgCloudHinweis),
+          duration: Duration(seconds: 8),
+        ),
+      );
+    }
+    await _datenordnerWaehlen(svgCloud: art == 'svgcloud');
+    if (!mounted) return;
+    if (_kgv.aktiv) {
+      await betriebsartSpeichern(art);
+      setState(() => _betriebsart = art);
+    }
+  }
+
+  Future<void> _datenordnerWaehlen({bool svgCloud = false}) async {
     final path = await FilePicker.getDirectoryPath(
-      dialogTitle: 'Datenordner der Kleingartenverwaltung wählen',
+      dialogTitle: svgCloud
+          ? 'Ordner in der SVGCloud auswählen'
+          : 'Datenordner der Kleingartenverwaltung wählen',
     );
     if (path == null || !mounted) return;
     if (!await _vereinPruefen(Datenordner(path))) return;
@@ -3136,8 +3370,14 @@ class _BegehungPageState extends State<BegehungPage> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_vereinKennungSchluessel);
     } catch (_) {}
+    await betriebsartSpeichern('lokal');
     await _kgvStatusAktualisieren();
-    if (mounted) setState(() => _kgvBusy = false);
+    if (mounted) {
+      setState(() {
+        _kgvBusy = false;
+        _betriebsart = 'lokal';
+      });
+    }
   }
 
   /// Übernimmt Vereinsname, Gesamtzahl und alle Gartennummern. Vorhandene
@@ -3281,17 +3521,30 @@ class _BegehungPageState extends State<BegehungPage> {
               ),
             ],
             const SizedBox(height: 10),
+            BetriebsartKacheln(
+              aktiv: _betriebsart,
+              onWahl: (art) {
+                if (_kgvBusy) return;
+                _betriebsartWechseln(art);
+              },
+            ),
+            const SizedBox(height: 10),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                OutlinedButton.icon(
-                  onPressed: _kgvBusy ? null : _datenordnerWaehlen,
-                  icon: const Icon(Icons.folder_shared_outlined),
-                  label: Text(
-                    verbunden ? 'Anderen Datenordner' : 'Datenordner wählen',
+                if (_betriebsart != 'lokal')
+                  OutlinedButton.icon(
+                    onPressed: _kgvBusy
+                        ? null
+                        : () => _datenordnerWaehlen(
+                            svgCloud: _betriebsart == 'svgcloud',
+                          ),
+                    icon: const Icon(Icons.folder_shared_outlined),
+                    label: Text(
+                      verbunden ? 'Anderen Datenordner' : 'Datenordner wählen',
+                    ),
                   ),
-                ),
                 if (verbunden) ...[
                   FilledButton.tonalIcon(
                     onPressed: _kgvBusy ? null : _ausKgvLaden,
@@ -4015,7 +4268,7 @@ class _BegehungPageState extends State<BegehungPage> {
         _buildVereinsangabenKarte(),
         _abschnittTitel('Logo'),
         _buildLogoKarte(),
-        _abschnittTitel('Datenordner'),
+        _abschnittTitel('Speicherort'),
         _buildKgvKarte(),
         _abschnittTitel('Datensicherung'),
         Wrap(
