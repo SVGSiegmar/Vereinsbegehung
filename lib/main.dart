@@ -17,6 +17,7 @@ import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:svg_datenordner/svg_datenordner.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'app_config.dart';
 import 'kgv_anbindung.dart';
@@ -323,6 +324,10 @@ class _BegehungPageState extends State<BegehungPage> {
   bool _datenordnerLogoAus = false;
   bool _kgvBusy = false;
   String _betriebsart = '';
+
+  /// Feste Speicherorte dieses Geräts (Name, Pfad); einmal ermittelt.
+  late final Future<List<(String, String)>> _speicherorteGeraet =
+      _speicherorteGeraetErmitteln();
 
   DateTime _datum = DateTime.now();
   String _selectedGarden = '';
@@ -3496,6 +3501,156 @@ class _BegehungPageState extends State<BegehungPage> {
     }
   }
 
+  Future<List<(String, String)>> _speicherorteGeraetErmitteln() async {
+    final docs = await getApplicationDocumentsDirectory();
+    final t = Platform.pathSeparator;
+    return [
+      ('Datenbereich der App', docs.path),
+      ('Begehungen und Fotos', '${docs.path}${t}garden_photos'),
+      ('PDFs auf diesem Gerät', '${docs.path}${t}PDFs'),
+      ('Backups auf diesem Gerät', '${docs.path}${t}Backups'),
+      ('Eigenes Vereinslogo', '${docs.path}${t}Vereinslogo'),
+    ];
+  }
+
+  /// Ordner im Dateimanager öffnen (nur Mac und Windows).
+  static bool get _ordnerOeffnenMoeglich =>
+      Platform.isMacOS || Platform.isWindows;
+
+  Future<void> _ordnerOeffnen(String pfad) async {
+    try {
+      await launchUrl(Uri.directory(pfad));
+    } catch (_) {
+      _showMessage('Der Ordner konnte nicht geöffnet werden.');
+    }
+  }
+
+  Widget _speicherortZeile(String name, String pfad) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 170,
+            child: Text(
+              name,
+              style: const TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+          ),
+          Expanded(
+            child: SelectableText(
+              pfad.isEmpty ? '– nicht festgelegt –' : pfad,
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+          if (pfad.isNotEmpty && _ordnerOeffnenMoeglich)
+            IconButton(
+              tooltip: 'Ordner öffnen',
+              icon: const Icon(Icons.folder_open, size: 18),
+              onPressed: () => _ordnerOeffnen(pfad),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// „Speicherorte auf diesem Gerät“, Statuszeile und Hinweise unter den
+  /// Kacheln (wie in der Kleingartenverwaltung).
+  Widget _buildSpeicherorteBlock() {
+    final verbunden = _kgv.aktiv;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            border: Border.all(color: const Color(0xFFD6DEE9)),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Speicherorte auf diesem Gerät',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              FutureBuilder<List<(String, String)>>(
+                future: _speicherorteGeraet,
+                builder: (context, snap) {
+                  final zeilen = snap.data ?? const <(String, String)>[];
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (zeilen.isNotEmpty)
+                        _speicherortZeile(zeilen.first.$1, zeilen.first.$2),
+                      _speicherortZeile(
+                        'Gemeinsamer Datenordner',
+                        verbunden ? _kgv.pfad : '',
+                      ),
+                      for (final z in zeilen.skip(1))
+                        _speicherortZeile(z.$1, z.$2),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Icon(
+              verbunden ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
+              size: 20,
+              color: verbunden ? const Color(0xFF2E7D32) : Colors.red,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                verbunden
+                    ? 'Gemeinsamer Datenordner verbunden.'
+                    : 'Kein gemeinsamer Datenordner eingerichtet. Die Begehung '
+                        'funktioniert auch ohne.',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Die App liest im Datenordner Verein und Gartennummern (daten) und '
+          'das Vereinslogo (logos) und legt dort die PDF-Protokolle unter '
+          'dokumente/Begehung ab. Die Begehungen selbst, Fotos und Backups '
+          'bleiben auf diesem Gerät. Bitte nur den Ordner des eigenen Vereins '
+          'wählen; die App prüft das vorher.',
+          style: TextStyle(fontSize: 12),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Wichtig bei Cloud-Ordnern (SVGCloud, OneDrive, Dropbox, '
+          'MagentaCloud): Auf jedem Gerät darf der lokale Pfad anders sein. '
+          'Entscheidend ist derselbe synchronisierte Unterordner.',
+          style: TextStyle(fontSize: 12, color: Color(0xFFD84315)),
+        ),
+        if (Platform.isMacOS) ...const [
+          SizedBox(height: 4),
+          Text(
+            'Auf dem Mac den Ordner bitte über „Datenordner wählen“ '
+            'festlegen; einen eingetippten Pfad lässt macOS aus '
+            'Sicherheitsgründen nicht zu.',
+            style: TextStyle(fontSize: 12, color: Color(0xFFD84315)),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _buildKgvKarte() {
     final verbunden = _kgv.aktiv;
     return Card(
@@ -3514,13 +3669,10 @@ class _BegehungPageState extends State<BegehungPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
-            Text(
-              verbunden
-                  ? _kgv.pfad
-                  : 'Kein Datenordner verbunden. Die Begehung funktioniert auch ohne.',
-              style: const TextStyle(fontSize: 12),
-            ),
+            if (verbunden) ...[
+              const SizedBox(height: 6),
+              Text(_kgv.pfad, style: const TextStyle(fontSize: 12)),
+            ],
             if (verbunden && _kgvStatus.isNotEmpty) ...[
               const SizedBox(height: 2),
               Text(
@@ -3575,6 +3727,8 @@ class _BegehungPageState extends State<BegehungPage> {
                 ],
               ],
             ),
+            const SizedBox(height: 12),
+            _buildSpeicherorteBlock(),
           ],
         ),
       ),
@@ -4258,9 +4412,16 @@ class _BegehungPageState extends State<BegehungPage> {
         _buildVereinsangabenKarte(),
         _abschnittTitel('Logo'),
         _buildLogoKarte(),
-        _abschnittTitel('Speicherort'),
+        _abschnittTitel('Speicherort und Datensicherung'),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 0, 4, 6),
+          child: Text('Speicherort', style: TextStyle(fontWeight: FontWeight.w600)),
+        ),
         _buildKgvKarte(),
-        _abschnittTitel('Datensicherung'),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 14, 4, 6),
+          child: Text('Datensicherung', style: TextStyle(fontWeight: FontWeight.w600)),
+        ),
         Wrap(
           spacing: 12,
           runSpacing: 12,
