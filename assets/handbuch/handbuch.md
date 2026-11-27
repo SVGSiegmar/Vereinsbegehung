@@ -3,14 +3,14 @@
 Die Gartenbegehung hält fest, welche Mängel bei einer Begehung auf den Parzellen eines Kleingartenvereins gefunden wurden, und erzeugt daraus ein Protokoll als PDF. Sie arbeitet auch ohne Internet: Kamera, Speicherung und PDF laufen auf dem Gerät.
 
 ## Ablauf einer Begehung
-1. Grunddaten eintragen: Datum, Verein, Prüfer. Mit „Verein und Gärten laden“ (Einstellungen › Speicherort) übernimmt die App Vereinsname und Gartennummern aus der Kleingartenverwaltung.
+1. Grunddaten eintragen: Datum, Verein, Prüfer. Mit „Verein und Gärten laden“ (Einstellungen › Speicherort und Datensicherung) übernimmt die App Vereinsname und Gartennummern aus der Kleingartenverwaltung.
 2. Gartennummer auswählen oder neu anlegen.
 3. Mängel abhaken, Bemerkung schreiben, Fotos machen.
-4. Den Garten als fertig markieren und mit dem nächsten weitermachen.
+4. Den Garten als fertig markieren und mit dem nächsten weitermachen. Ist ein Datenordner verbunden, legt die App das Protokoll fertiger Gärten selbst dort ab (Meldung „3 Protokolle im Datenordner abgelegt“).
 5. In der Übersicht kontrollieren und die Unterschriften (Kenntnisnahme) einholen.
 6. PDF erstellen, speichern, teilen oder drucken.
 7. Bei Bedarf eine Nachkontrolle durchführen und ein neues PDF erstellen.
-8. Ein Backup erstellen, bevor die App aktualisiert wird oder das Gerät wechselt.
+8. Eine Sicherung erstellen, bevor die App aktualisiert wird oder das Gerät wechselt.
 
 ## Seitenleiste und Bedienung
 - Links stehen die Seiten Begehung, Übersicht, Dokumente, Einstellungen, Handbuch und Nutzungsbedingungen. Auf schmalen oder niedrigen Bildschirmen bleiben nur die Symbole stehen; der Name erscheint als Hinweis.
@@ -48,7 +48,7 @@ Die Gartenbegehung hält fest, welche Mängel bei einer Begehung auf den Parzell
 - „Foto machen“ nimmt mit der Kamera des Geräts auf. [AP] Am Mac kann die Kamera eingeschränkt sein; dort „Foto Upload“ verwenden.
 - [WA] Auf einem PC ohne Kamera „Foto Upload“ verwenden.
 - „Foto Upload“ wählt ein Bild aus Fotos oder Dateien.
-- „Bild löschen“ entfernt ein Foto. Fotos kommen ins Backup und ins PDF.
+- „Bild löschen“ entfernt ein Foto. Fotos kommen in die Sicherung und ins PDF.
 ![Fotos zu einem Garten](bilder/gb_B6_fotos.jpg)
 
 ## Nachkontrolle
@@ -72,18 +72,21 @@ Der Schalter „Nachkontrolle (optional)“ im Garten erlaubt, jeden festgestell
 ## Einstellungen
 - Vereinsangaben, Logo, Speicherort, Datensicherung, Export und Zurücksetzen.
 - Logo: „Logo auswählen“ nimmt eine PNG- oder JPG-Datei als Vereinslogo. Es ersetzt oben links das App-Symbol und steht auf den PDFs. „Gewähltes Logo entfernen“ stellt alles zurück: oben links das App-Symbol, auf den PDFs das Logo des Stadtverbands. Gibt es im Datenordner einen Ordner „logos“ mit einem Vereinslogo, wird dieses verwendet, solange kein eigenes gewählt ist; mit „Logo aus dem Datenordner nicht verwenden“ lässt es sich abschalten (die Datei im Datenordner bleibt unverändert). Unten links in der Seitenleiste steht immer das Logo des Stadtverbands.
-- Speicherort: Beim ersten Start fragt die App „Wo sollen die Daten liegen?“. Zur Wahl stehen „SVGCloud“ (gemeinsamer Datenordner beim Stadtverband, für Vereine ohne eigene NAS), „Gemeinsamer Ordner (NAS, FRITZ!Box, Cloud-Ordner)“ und „Nur auf diesem Gerät“. „Datenbank“ ist in Vorbereitung. Die Wahl lässt sich jederzeit ändern; beim Wechsel auf einen anderen Ordner fragt die App, ob der bisherige Inhalt mitgenommen werden soll. Es wird nichts überschrieben, der alte Ordner bleibt unverändert. Die App prüft vorher, ob er zum eigenen Verein gehört, und lädt oder schreibt bei einem anderen Verein nichts. „PDFs im Datenordner ablegen“ speichert die Protokolle bei der Parzelle.
-- Unter „Speicherort und Datensicherung“ zeigt die Karte „Speicherorte auf diesem Gerät“, wo die App ihre Daten ablegt (App-Daten, Fotos, PDFs, Backups, eigenes Vereinslogo und, falls verbunden, der gemeinsame Datenordner). Am Mac und unter Windows öffnet das Ordner-Symbol den Ordner. Darunter steht, ob ein gemeinsamer Datenordner verbunden ist.
-- „Alles zurücksetzen“ löscht alle Eingaben, Fotos und Bewertungen dieses Geräts. Backup-Liste, Standardfelder, Schriftgröße und Logo bleiben erhalten.
+- Speicherort und Datensicherung: Oben stehen die Kacheln „SVGCloud“, „Gemeinsamer Ordner (NAS, FRITZ!Box, Cloud-Ordner)“, „Nur auf diesem Gerät“ und „Datenbank“ (in Vorbereitung). Darunter stehen immer dieselben Knöpfe: „Ordner auswählen“ (beim Wechsel fragt die App, ob der bisherige Inhalt mitgenommen werden soll; nichts wird überschrieben, der alte Ordner bleibt unverändert), „Jetzt neu laden“ und „Ordner trennen“. Die App prüft vorher, ob der Ordner zum eigenen Verein gehört, und lädt oder schreibt bei einem anderen Verein nichts. „Verein und Gärten laden“ übernimmt Verein und Gartennummern, „PDFs im Datenordner ablegen“ legt die Protokolle von Hand ab.
+- Die Liste „Speicherorte auf diesem Gerät“ zeigt, wo die App ihre Daten ablegt: Datenbereich der App, Gemeinsamer Datenordner, Begehungen und Fotos, PDFs, Sicherungen und eigenes Vereinslogo. Eine grüne Zeile zeigt „Verbunden: <Verein> · zuletzt gespeichert <Datum Uhrzeit>“; rot erscheint nur ein echter Fehler, etwa wenn der Ordner nicht erreichbar ist. Auf dem Mac den Ordner immer über „Ordner auswählen“ festlegen. Auf jedem Gerät darf der Pfad anders lauten – entscheidend ist derselbe Vereinsordner.
+[AP] - Am Mac öffnet das Ordner-Symbol neben einem Speicherort den Ordner im Finder.
+[WA] - „Ordnerpfad speichern“: Den Pfad des Datenordners eintippen statt auswählen. Unter Windows öffnet das Ordner-Symbol neben einem Speicherort den Ordner im Explorer.
+- Protokolle sicher im Datenordner: Sobald der Datenordner erreichbar ist (App-Start, Rückkehr in die App, nach „Garten als fertig markieren“), legt die App die Protokolle aller fertigen Gärten unter dokumente › Begehung › Parzelle … ab, nur neue oder geänderte. In der Übersicht zeigt ein kleines Zeichen am fertigen Garten, ob das Protokoll „im Datenordner“ oder „nur auf dem Gerät“ liegt.
+- „Alles zurücksetzen“ löscht alle Eingaben, Fotos und Bewertungen dieses Geräts. Liegen fertige Protokolle noch nicht im Datenordner, bietet die App vorher „Jetzt im Datenordner ablegen“ an; ist kein Datenordner erreichbar, warnt sie, dass die Protokolle nur auf diesem Gerät liegen und verloren gehen. Sicherungen, Standardfelder, Schriftgröße und Logo bleiben erhalten.
 [WA] - Nach Updates suchen: Einstellungen › Programm. Die App prüft außerdem einmal am Tag im Hintergrund, ob eine neue Version bereitsteht.
 
 ## Datensicherung und mehrere Geräte
-1. Backup erstellen (Einstellungen › Datensicherung). Danach „Teilen“, „Speichern unter …“ oder „Fertig“ wählen. Das Backup liegt zusätzlich in der Liste „Backups auf diesem Gerät“.
-2. Wurde ein Verein mit mehreren Geräten begangen, die Backup-Dateien auf ein Gerät bringen (zum Beispiel per AirDrop, Mail oder Teams).
-3. Dort „Backup zusammenführen“ wählen oder in der Liste mehrere Backups ankreuzen und „Ausgewählte zusammenführen“ wählen. Bei gleichen Gartennummern fragt die App einmal, ob Vorhandenes überschrieben werden soll; es gilt das neueste Backup.
-4. „Backup einlesen“ ersetzt alle Daten des Geräts und gehört nicht zum Zusammenführen.
-- Das Backup ist nicht passwortgeschützt und sollte sicher aufbewahrt werden.
-![Rückfrage beim Zusammenführen von Backups](bilder/gb_B11_backups.jpg)
+1. Sicherung erstellen (Einstellungen › Datensicherung). Die App fragt ein Passwort ab (mindestens 8 Zeichen, zweimal) und verschlüsselt die Sicherung. Danach „Teilen“, „Speichern unter …“ oder „Fertig“ wählen. Die Sicherung liegt zusätzlich in der Liste „Sicherungen auf diesem Gerät“ und, wenn ein Datenordner verbunden ist, unter backups › gartenbegehung im Datenordner.
+2. Wurde ein Verein mit mehreren Geräten begangen, die Sicherungsdateien auf ein Gerät bringen (zum Beispiel per AirDrop, Mail oder Teams).
+3. Dort „Sicherungen zusammenführen“ wählen oder in der Liste mehrere Sicherungen ankreuzen und „Ausgewählte zusammenführen“ wählen. Bei gleichen Gartennummern fragt die App einmal, ob Vorhandenes überschrieben werden soll; es gilt die neueste Sicherung.
+4. „Sicherung einspielen“ ersetzt alle Daten des Geräts und gehört nicht zum Zusammenführen.
+- Das Passwort wird nirgends gespeichert. Ohne Passwort lässt sich die Sicherung nicht öffnen; bitte gut aufbewahren. Ältere Sicherungen (ZIP-Dateien ohne Passwort) lassen sich weiterhin einspielen und zusammenführen.
+![Rückfrage beim Zusammenführen von Sicherungen](bilder/gb_B11_backups.jpg)
 
 ## Häufige Fragen
 - Ich habe in der Anlage kein Internet: Alles läuft auf dem Gerät. In der PDF-Vorschau „Speichern“ wählen; die Datei lässt sich später teilen.

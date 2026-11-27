@@ -9,24 +9,24 @@ Aufbau wie das Handbuch der Kleingartenverwaltung: **Teil A** nennt, wo die Gart
 # Teil A – Abweichungen zu den gemeinsamen Kapiteln
 
 ## A1. Die Apps im Verbund
-- Die Gartenbegehung ist die einzige App, die **nicht** mit einer eigenen Datei im Ordner `daten/` arbeitet: Ihre Erfassung (Begehungen, Mängel, Fotos, Unterschriften) liegt **nur auf dem Gerät** (App-Speicher, mit Backup sicherbar).
+- Die Gartenbegehung ist die einzige App, die **nicht** mit einer eigenen Datei im Ordner `daten/` arbeitet: Ihre Erfassung (Begehungen, Mängel, Fotos, Unterschriften) liegt **nur auf dem Gerät** (App-Speicher, mit Sicherung sicherbar).
 - Aus dem gemeinsamen Datenordner **liest** sie nur `daten/app_daten.json` der Kleingartenverwaltung (Vereinsname, Gesamtzahl der Gärten, Gartennummern). Sie schreibt dort **nie** in Dateien der anderen Apps.
-- In den Datenordner schreibt sie nur fertige **PDF-Protokolle** nach `dokumente/Begehung/Parzelle <Nr>/Begehung_<Nr>_<JJJJ-MM-TT>.pdf` (Knopf „PDFs im Datenordner ablegen“). Ein PDF desselben Tages wird ersetzt.
+- In den Datenordner schreibt sie nur fertige **PDF-Protokolle** nach `dokumente/Begehung/Parzelle <Nr>/Begehung_<Nr>_<JJJJ-MM-TT>.pdf` (**ab Build 48 automatisch**, siehe A11; zusätzlich der Knopf „PDFs im Datenordner ablegen“). Ein PDF desselben Tages wird ersetzt. Außerdem legt sie dort Sicherungen unter `backups/gartenbegehung/` ab (A6).
 - Es gibt keinen Austausch mit Kassenbuch oder Gartenvergabe.
 - Der Datenordner ist **freiwillig**: „Die Begehung funktioniert auch ohne.“
 
 ## A2. Gemeinsamen Datenordner einrichten
-- **Betriebsart (ab Build 48):** Beim ersten Start fragt die App „Wo sollen die Daten liegen?“ mit Kacheln **SVGCloud** (gemeinsamer Datenordner beim Stadtverband, für Vereine ohne eigene NAS), **Gemeinsamer Ordner (NAS, FRITZ!Box, Cloud-Ordner)** und **Nur auf diesem Gerät**; **Datenbank** ist ausgegraut („in Vorbereitung“). Dieselbe Auswahl steht später unter **Einstellungen › Speicherort**. SVGCloud und Gemeinsamer Ordner öffnen die Ordnerauswahl; bei SVGCloud wählt man den Vereinsordner im eingebundenen oder synchronisierten Laufwerk des Stadtverbands.
+- **Betriebsart (ab Build 48):** Beim ersten Start fragt die App „Wo sollen die Daten liegen?“ mit Kacheln **SVGCloud** (gemeinsamer Datenordner beim Stadtverband, für Vereine ohne eigene NAS), **Gemeinsamer Ordner (NAS, FRITZ!Box, Cloud-Ordner)** und **Nur auf diesem Gerät**; **Datenbank** ist ausgegraut („in Vorbereitung“). Dieselbe Auswahl steht später unter **Einstellungen › Speicherort und Datensicherung**. SVGCloud und Gemeinsamer Ordner öffnen die Ordnerauswahl; bei SVGCloud wählt man den Vereinsordner im eingebundenen oder synchronisierten Laufwerk des Stadtverbands.
 - **Vereinsprüfung (ab Build 48, `svg_datenordner` 0.5.0):** Vor „Verein und Gärten laden“ und „PDFs im Datenordner ablegen“ prüft die App, ob der Ordner zum eigenen Verein gehört. Bei einem anderen Verein wird nichts geladen oder geschrieben; ist es unklar, fragt die App („Es ist unser Ordner“); danach legt sie `daten/verein.json` an (nie überschrieben) und merkt sich die Kennung je Gerät. Gilt auch für SVGCloud.
-- **Speicherorte auf diesem Gerät (ab Build 48):** Unter Einstellungen › „Speicherort und Datensicherung“ listet die App Datenbereich, Fotos, PDFs, Backups, eigenes Vereinslogo und den gemeinsamen Datenordner mit Pfad (Mac und Windows: Ordner-Symbol öffnet den Ordner), dazu Statuszeile und Hinweise zu Cloud-Ordnern (wie in der Kleingartenverwaltung).
-- **Einstellungen › Speicherort** (Karte „Kleingartenverwaltung“): „Datenordner wählen“ bzw. „Anderen Datenordner“, „Verein und Gärten laden“, „PDFs im Datenordner ablegen“, „Trennen“.
+- **Speicherorte auf diesem Gerät (ab Build 48):** Unter Einstellungen › „Speicherort und Datensicherung“ listet die App unter „Speicherorte auf diesem Gerät“ (einheitliche Bezeichnungen in allen vier Apps) Datenbereich der App, Gemeinsamer Datenordner, Begehungen und Fotos, PDFs, Sicherungen und eigenes Vereinslogo (Mac und Windows: Ordner-Symbol öffnet den Ordner).
+- **Einstellungen › Speicherort und Datensicherung** (einheitliche Seite, Stand Build 48): Oben die vier Kacheln, darunter die gleich benannten Knöpfe **„Ordner auswählen“** (bietet beim Wechsel den Umzug an), **„Ordnerpfad speichern“** (nur Windows und Android; am Mac nicht nötig), **„Jetzt neu laden“** (liest Verein, Logo und Erreichbarkeit neu ein) und **„Ordner trennen“**. Darunter die app-eigenen Knöpfe „Verein und Gärten laden“ und „PDFs im Datenordner ablegen“. Es folgen die Liste der Speicherorte, **eine grüne Statuszeile** „Verbunden: <Vereinsname> · zuletzt gespeichert <Datum Uhrzeit>“ (Zeitpunkt der letzten Speicherung der Begehungsdaten auf diesem Gerät; Rot nur bei einem echten Fehler wie „Datenordner nicht erreichbar“) und **ein grauer Hinweis**: „Auf dem Mac den Ordner immer über „Ordner auswählen“ festlegen. Auf jedem Gerät darf der Pfad anders lauten – entscheidend ist derselbe Vereinsordner.“ Technische Angaben (Arbeitsbereich-ID, Datenstand) gehören nur ins Protokoll; die Gartenbegehung hat kein Protokoll und zeigt sie nicht. Paket `svg_datenordner` jetzt **0.7.0** (SVGCloud-Anbindung vorhanden, Einbau erst nach Freigabe des Servers).
 - Auf dem Mac den Ordner über die Auswahl festlegen (nur so gibt macOS die Freigabe).
 - **Ordner wechseln:** Beim Wählen eines anderen Ordners zeigt die App, was im bisherigen Ordner liegt, und bietet „Inhalt mitnehmen“ an (kopiert mit Fortschrittsanzeige, überschreibt nie Vorhandenes, lässt den alten Ordner unverändert; Paket `svg_datenordner` 0.4.0, **ab Build 48**).
 - **Vereinslogo:** Die App sucht ein Logo im Ordner `logos` (bevorzugt `vereinslogo.png|jpg`), sobald die Verwaltung dort eines ablegt (**ab Build 48**; Ablage durch die Verwaltung noch offen).
 
 ## A3. Mehrere Rechner und gleichzeitiges Arbeiten
 - Es gibt keine gemeinsame Bearbeitung und keine Schreibsperre, weil die Erfassung lokal liegt. **Jedes Gerät hat seinen eigenen Stand.**
-- Wird ein Verein mit mehreren Tablets oder Laptops begangen: je Gerät ein Backup erstellen und die Backups auf **einem** Gerät **zusammenführen** (siehe B9). Backups lassen sich dafür mit „Teilen“ (AirDrop, Mail, Teams …) senden (**ab Build 48**).
+- Wird ein Verein mit mehreren Tablets oder Laptops begangen: je Gerät eine Sicherung erstellen und die Sicherungen auf **einem** Gerät **zusammenführen** (siehe B9). Sicherungen lassen sich dafür mit „Teilen“ (AirDrop, Mail, Teams …) senden (**ab Build 48**).
 
 ## A4. Zugänge, Sperre und Passwort
 - Die Gartenbegehung hat **keine Anmeldung, keine Benutzer, keine Sperre und keinen Lizenzschlüssel**. Wer die App und das Gerät hat, sieht alle Daten – das Gerät entsprechend schützen (Bildschirmsperre).
@@ -36,9 +36,10 @@ Aufbau wie das Handbuch der Kleingartenverwaltung: **Teil A** nennt, wo die Gart
 - **Ab Build 48:** Die Seitenleiste hat die Einträge **„Handbuch“** und **„Nutzungsbedingungen“** (in allen Apps gleich benannt). Der einheitliche Text (Rechteinhaber Stadtverband der Gartenfreunde Halle/Saale e. V.; Entwicklung Andreas Klemmstein, Stephanie Schelenz und Siegmar Ebert; Impressum; `https://sv-gartenfreunde-halle.de`) ist fest in die App eingebaut und wird nie aus dem Datenordner gelesen. Die Seite hat eine sichtbare Bildlaufleiste, „Schließen“ steht erst am Ende. In der Apple-Fassung (iPad, Mac) werden andere Plattformen nicht genannt. Der alte Eintrag „Lizenz / AGB“ und der Eröffnungsbildschirm sind entfallen.
 
 ## A6. Datensicherung
-- **Nur von Hand**, keine automatische Sicherung. **Einstellungen › Datensicherung:** „Backup erstellen“, „Backup einlesen“ (ersetzt **alle** Daten des Geräts), „Backup zusammenführen“.
-- Das Backup ist eine ZIP-Datei mit der Erfassung samt Fotos, Unterschriften und eigenen Feldern. Es ist **nicht passwortgeschützt** – sicher aufbewahren.
-- Jedes erstellte Backup liegt zusätzlich im App-Ordner und erscheint in der Liste „Backups auf diesem Gerät“ (**ab Build 48**).
+- **Nur von Hand**, keine automatische Sicherung. **Einstellungen › Speicherort und Datensicherung:** „Sicherung erstellen“, „Sicherung einspielen“ (ersetzt **alle** Daten des Geräts), „Sicherungen zusammenführen“ (nur Gartenbegehung).
+- **Ab Build 48 verschlüsselt:** Beim Erstellen fragt die App ein Passwort (mindestens 8 Zeichen, zweimal). Gemeinsamer Baustein `SvgSicherung` aus `svg_datenordner` (AES-256-GCM, Schlüssel per PBKDF2); Dateiendung `.svgsicherung`; Inhalt ist weiterhin die ZIP-Datei mit Erfassung, Fotos, Unterschriften und eigenen Feldern. Das Passwort wird nirgends gespeichert. Ältere ZIP-Sicherungen ohne Passwort lassen sich weiterhin einspielen und zusammenführen.
+- Jede erstellte Sicherung liegt zusätzlich im App-Ordner und erscheint in der Liste „Sicherungen auf diesem Gerät“. Ist ein Datenordner verbunden (und gehört zum eigenen Verein), liegt außerdem eine Kopie unter `backups/gartenbegehung/` im Datenordner.
+- Vor „Alles zurücksetzen“ bietet die App „Sicherung vorher erstellen“ an.
 
 ## A7. Bedienung
 - **Seitenleiste** links: Begehung, Übersicht, Dokumente, Einstellungen, Handbuch, Nutzungsbedingungen (ab Build 48). Auf schmalen oder niedrigen Bildschirmen (iPhone, Android, kleines Fenster) bleiben nur die **Symbole** stehen, die Namen erscheinen als Hinweis beim Antippen/Darüberfahren.
@@ -48,7 +49,7 @@ Aufbau wie das Handbuch der Kleingartenverwaltung: **Teil A** nennt, wo die Gart
 - **Farben:** blaue Akzentfarbe; Statusfarben (fertig grün, in Bearbeitung orange) bleiben.
 
 ## A8. Demo: Musteranlage
-- Die Gartenbegehung hat keinen Demo-Modus. Zum Ausprobieren kann man Gartennummern von Hand anlegen (Beispiel: 1, 2, 3) und danach **„Alles zurücksetzen“** (Einstellungen) oder ein vorher erstelltes Backup einlesen. Mit verbundenem Datenordner der Musteranlage kommen Name und Gartennummern der Musteranlage.
+- Die Gartenbegehung hat keinen Demo-Modus. Zum Ausprobieren kann man Gartennummern von Hand anlegen (Beispiel: 1, 2, 3) und danach **„Alles zurücksetzen“** (Einstellungen) oder eine vorher erstellte Sicherung einspielesen. Mit verbundenem Datenordner der Musteranlage kommen Name und Gartennummern der Musteranlage.
 
 ## A9. Ausgefüllte Tabellenvorlagen einlesen
 - Die Gartenbegehung liest **keine Tabellen oder Vorlagen** ein; es gibt keinen Import. Aus dem Datenordner übernimmt sie nur Verein und Gartennummern (siehe A1).
@@ -64,6 +65,13 @@ Aufbau wie das Handbuch der Kleingartenverwaltung: **Teil A** nennt, wo die Gart
 
 ---
 
+## A11. Protokolle sicher im Datenordner (ab Build 48)
+- **Automatisch ablegen:** Sobald der Datenordner erreichbar ist (App-Start, Rückkehr in die App, nach „Garten als fertig markieren“, nach dem Verbinden oder „Jetzt neu laden“), legt die App die Protokolle **aller fertigen Gärten** selbst unter `dokumente/Begehung/Parzelle <Nr>/` ab, **nur neue oder geänderte**, mit Vereinsprüfung (still, ohne Rückfragen; bei „anderer Verein“ oder „unklar“ wird nichts geschrieben). Kurze Meldung „3 Protokolle im Datenordner abgelegt“. Je Garten merkt sich die App einen Fingerabdruck von Mängeln, Bemerkung, Fotos, Datum, Verein und Unterschriften; ändert sich etwas, wird das Protokoll neu abgelegt. Der Stand gilt je Datenordner (Pfad) und wird bei „Alles zurücksetzen“ gelöscht.
+- Der Knopf „PDFs im Datenordner ablegen“ bleibt für den Fall von Hand (alle Gärten mit Inhalt).
+- **Vor „Alles zurücksetzen“:** Gibt es fertige Gärten, deren Protokoll noch nicht im Datenordner liegt, bietet die App zuerst „Jetzt im Datenordner ablegen“ an und nennt die Zahl. Ist kein Datenordner verbunden oder erreichbar, warnt sie: „X Protokolle liegen nur auf diesem Tablet (auf dem Mac/PC: Gerät) und gehen beim Zurücksetzen verloren.“
+- **Übersicht:** Am fertigen Garten zeigt ein kleines Wolkenzeichen „im Datenordner“ (grün) oder „nur auf dem Tablet“ (durchgestrichene Wolke; orange bei verbundenem Datenordner, grau ohne). Darüber steht eine Legende.
+- Ersetzt den früheren Vorschlag „Fotos abgeschlossener Begehungen löschen“.
+
 # Teil B – Gartenbegehung
 
 ## B1. Überblick und Ablauf einer Begehung
@@ -77,7 +85,7 @@ Typischer Ablauf:
 5. In der **Übersicht** kontrollieren und die Unterschriften (Kenntnisnahme) einholen.
 6. **PDF erstellen** (ganzes Protokoll oder je Garten), speichern, teilen oder drucken.
 7. Bei Bedarf **Nachkontrolle** (behobene Mängel abhaken) und neues PDF.
-8. Ein **Backup** erstellen, bevor die App aktualisiert wird oder das Gerät wechselt.
+8. Eine **Sicherung** erstellen, bevor die App aktualisiert wird oder das Gerät wechselt.
 
 ## B2. Seite „Begehung“: Grunddaten
 Oben stehen vier Felder: **Datum** (antippen für Kalender), **Kleingartenverein**, **Teilnehmer / Prüfer**, **Gesamtzahl Anlage** (Gesamtzahl der Gärten). Diese Eingaben werden sofort gespeichert. Kleingartenverein und Gesamtzahl stehen auch unter **Einstellungen › Vereinsangaben** (dieselben Daten).
@@ -105,7 +113,7 @@ Unter „Bewertung Garten <Nr>“ steht die Liste der Mängel zum Abhaken. Zurze
 ## B5. Zusätzliche Felder
 Eigene Mängel/Kriterien, die der Verein zusätzlich prüfen möchte:
 1. Unter der Mängelliste **Feld hinzufügen**, Bezeichnung eintragen.
-2. Optional **„Als Standard für diesen Verein merken“**: Das Feld steht dann bei jeder künftigen Begehung bereit und überlebt App-Updates und „Alles zurücksetzen“. Bei neuem Gerät kommt es über ein eingelesenes Backup zurück.
+2. Optional **„Als Standard für diesen Verein merken“**: Das Feld steht dann bei jeder künftigen Begehung bereit und überlebt App-Updates und „Alles zurücksetzen“. Bei neuem Gerät kommt es über eine eingespielte Sicherung zurück.
 3. **Zur Liste hinzufügen**; **Fertig** schließt den Editor.
 - Die Bezeichnung gilt für den ganzen Verein, angehakt wird je Garten. Zusatzfelder zählen wie Mängel (Statistik, Diagramm, Nachkontrolle, Übersicht, PDF).
 - Entfernen: Minus rechts an der Zeile (mit Rückfrage, wenn das Feld irgendwo angehakt ist). Eine Bezeichnung lässt sich nicht ändern – entfernen und neu anlegen.
@@ -115,7 +123,7 @@ Eigene Mängel/Kriterien, die der Verein zusätzlich prüfen möchte:
 ## B6. Fotos
 - **Foto machen:** nimmt mit der Kamera des Geräts auf (iPad, iPhone, Android). Am Mac und unter Windows kann die Kamera eingeschränkt sein; dort **Foto Upload** nehmen.
 - **Foto Upload:** Bild aus Fotos/Dateien wählen.
-- Die Fotos stehen unter „Fotos zu Garten <Nr>“ im richtigen Seitenverhältnis und lassen sich mit **Bild löschen** entfernen. Sie werden in der App gespeichert (Kameraaufnahmen komprimiert) und kommen mit ins Backup und ins PDF.
+- Die Fotos stehen unter „Fotos zu Garten <Nr>“ im richtigen Seitenverhältnis und lassen sich mit **Bild löschen** entfernen. Sie werden in der App gespeichert (Kameraaufnahmen komprimiert) und kommen mit in die Sicherung und ins PDF.
 
 ![Fotos zu einem Garten](../assets/handbuch/bilder/gb_B6_fotos.jpg)
 
@@ -137,28 +145,29 @@ Schalter **„Nachkontrolle (optional)“** im Garten: Danach lässt sich jeder 
 - **Garten-PDFs (ZIP) exportieren** (Einstellungen › Export): ein PDF je Garten in einer ZIP-Datei zum Speichern oder Teilen.
 - **PDF-Vorschau:** unten **Drucken**, **Teilen** (fehlt unter Windows) und **Speichern** (**ab Build 48**; Systemdialog „Speichern unter“ – geht ohne WLAN und Mobilfunk).
 - **PDFs auf diesem Gerät (ab Build 48):** „Speichern“ legt zuerst eine Kopie im App-Ordner ab (Seite **Dokumente › Auf diesem Gerät gespeichert**; öffnen, teilen, löschen) und bietet danach „Speichern unter …“ an.
-- **Im Datenordner ablegen:** Einstellungen › Speicherort › „PDFs im Datenordner ablegen“ speichert für jeden Garten mit Inhalt ein PDF bei der Parzelle (siehe A1). Die Seite **Dokumente › Im Datenordner abgelegt** zeigt sie an; Antippen öffnet die Vorschau.
+- **Im Datenordner ablegen:** Fertige Gärten legt die App selbst ab (A11). Von Hand: Einstellungen › Speicherort und Datensicherung › „PDFs im Datenordner ablegen“ speichert für jeden Garten mit Inhalt ein PDF bei der Parzelle (siehe A1). Die Seite **Dokumente › Im Datenordner abgelegt** zeigt sie an; Antippen öffnet die Vorschau.
 - **Logo auf dem PDF:** Stadtverbandslogo (Standard) oder Vereinslogo (Einstellungen › Logo, **ab Build 48**).
 
 ![Gesamtprotokoll als PDF, erste Seite](../assets/handbuch/bilder/gb_B9_protokoll_pdf.jpg)
 
 ## B10. Einstellungen im Überblick
-Vereinsangaben · Logo (ab Build 48) · Speicherort (Betriebsart, Datenordner) · Datensicherung (Backup erstellen, einlesen, zusammenführen; Liste „Backups auf diesem Gerät“ mit Teilen, Zusammenführen, Einlesen, Löschen – ab Build 48) · Export (Garten-PDFs als ZIP) · Zurücksetzen („Alles zurücksetzen“ löscht alle Eingaben, Fotos und Bewertungen; Backup-Liste, Standardfelder, Schriftgröße und Vereinslogo bleiben erhalten).
+Vereinsangaben · Logo (ab Build 48) · Speicherort und Datensicherung (Betriebsart, Datenordner; Sicherung erstellen, einspielen, zusammenführen; Liste „Sicherungen auf diesem Gerät“ mit Teilen, Zusammenführen, Einspielen, Löschen – ab Build 48) · Export (Garten-PDFs als ZIP) · Zurücksetzen („Alles zurücksetzen“ löscht alle Eingaben, Fotos und Bewertungen; Sicherungen, Standardfelder, Schriftgröße und Vereinslogo bleiben erhalten; vorher Prüfung der Protokolle, siehe A11).
 
-## B11. Backups zusammenführen (mehrere Geräte)
-1. Auf jedem Gerät **Backup erstellen** (Dialog: „Teilen“, „Speichern unter …“ oder „Fertig“).
-2. Die Backup-Dateien auf **ein** Gerät bringen (AirDrop, Mail, Teams, Dateien-App).
-3. Dort **Backup zusammenführen** wählen (eine Datei) oder in der Liste mehrere Backups ankreuzen und **„Ausgewählte zusammenführen“** (älteste zuerst).
-4. Gibt es dieselbe Gartennummer auf mehreren Geräten, fragt die App einmal, ob vorhandene Gärten **überschrieben** werden sollen. Beim Überschreiben gilt das neueste Backup.
-5. Danach die Daten durchsehen und ein neues Backup erstellen.
-**Nicht** verwenden: „Backup einlesen“ – es ersetzt alle Daten des Geräts.
+## B11. Sicherungen zusammenführen (mehrere Geräte)
+1. Auf jedem Gerät **Sicherung erstellen** (Passwort vergeben; Dialog: „Teilen“, „Speichern unter …“ oder „Fertig“).
+2. Die Sicherungsdateien auf **ein** Gerät bringen (AirDrop, Mail, Teams, Dateien-App) und das Passwort weitergeben.
+3. Dort **Sicherungen zusammenführen** wählen (eine Datei) oder in der Liste mehrere Sicherungen ankreuzen und **„Ausgewählte zusammenführen“** (älteste zuerst). Die App fragt je Datei das Passwort.
+4. Gibt es dieselbe Gartennummer auf mehreren Geräten, fragt die App einmal, ob vorhandene Gärten **überschrieben** werden sollen. Beim Überschreiben gilt die neueste Sicherung.
+5. Danach die Daten durchsehen und eine neue Sicherung erstellen.
+**Nicht** verwenden: „Sicherung einspielen“ – es ersetzt alle Daten des Geräts.
 
-![Rückfrage beim Zusammenführen von Backups](../assets/handbuch/bilder/gb_B11_backups.jpg)
+![Rückfrage beim Zusammenführen von Sicherungen](../assets/handbuch/bilder/gb_B11_backups.jpg)
 
 ## B12. Häufige Fragen
 - **Ich habe kein WLAN/Mobilfunk in der Anlage.** Alles läuft lokal. Die PDF-Vorschau hat „Speichern“; die PDFs liegen auf dem Gerät und lassen sich später teilen.
 - **Das Foto-Symbol macht am Mac/PC kein Bild.** „Foto Upload“ nehmen.
-- **Ich habe das falsche Backup eingelesen.** „Backup einlesen“ ersetzt alle Daten; Backups vor jeder größeren Änderung aufbewahren.
+- **Ich habe die falsche Sicherung eingespielt.** „Sicherung einspielen“ ersetzt alle Daten; Sicherungen vor jeder größeren Änderung aufbewahren.
+- **Ich habe das Sicherungspasswort vergessen.** Ohne Passwort lässt sich die Sicherung nicht öffnen.
 - **Wo ist mein PDF?** Dokumente › „Auf diesem Gerät gespeichert“ (ab Build 48) bzw. „Im Datenordner abgelegt“.
 - **Welche Version läuft?** Unten links: Version und Stand.
 - **Drucken am Mac hängt.** In 4.2.2 (47) ein Fehler des Druckplugins; in Build 48 behoben.
@@ -169,5 +178,6 @@ Vereinsangaben · Logo (ab Build 48) · Speicherort (Betriebsart, Datenordner) �
 - A1: Gartenbegehung hat keine eigene Datei im Ordner `daten/` (Erfassung lokal). Falls später ein gemeinsames Datenmodell kommt („Datensynchronisierung von 4 Apps“), müssen Gärten, Mängel, Zusatzfelder, Fotos und Unterschriften dorthin überführt werden; A3 und A6 dann neu schreiben.
 - Entschieden am 26.11.2026: Schreibweise „e. V.“ (mit Leerzeichen), Entwicklung „Andreas Klemmstein, Stephanie Schelenz und Siegmar Ebert" (auch in der PDF-Fußzeile). Der Vereinsregistereintrag schreibt „e.V.“.
 - Mit den anderen Apps abgleichen: Betriebsart-Kacheln, Fußblock der Seitenleiste, Handbuchseite mit eingebauter Datei.
+- Neu aufnehmen nach den Umbauten: Seite „Speicherort und Datensicherung“, Übersicht mit Wolkenzeichen, Sicherungs-Dialog; `gb_B11_backups.jpg` zeigt noch die alten Bezeichnungen „Backup“.
 - Bildschirmfotos (iPad, Musteranlage) sind eingebaut; neu aufnehmen nach den Umbauten von Build 48 (Seitenleiste mit Handbuch/Nutzungsbedingungen und Fußblock, Speicherort mit Betriebsart) – `gb_B9_datenordner.png` zeigt noch die alte Karte und ist deshalb nicht eingebaut.
 - Mit den anderen Apps abgleichen: Seitenleiste, Schriftgröße 70–140 %, Logo-Regeln (Vereinslogo-Datei `logos/vereinslogo.png` muss die Verwaltung ablegen), „Speichern“ in der PDF-Vorschau in allen Apps.
