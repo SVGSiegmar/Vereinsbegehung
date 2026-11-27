@@ -283,7 +283,8 @@ class BegehungPage extends StatefulWidget {
   State<BegehungPage> createState() => _BegehungPageState();
 }
 
-class _BegehungPageState extends State<BegehungPage> {
+class _BegehungPageState extends State<BegehungPage>
+    with WidgetsBindingObserver {
   // Aktuelle Seite der Seitenleiste.
   _Seite _seite = _Seite.begehung;
   // Wird erhöht, um die Liste unter „Dokumente“ neu einzulesen.
@@ -349,6 +350,16 @@ class _BegehungPageState extends State<BegehungPage> {
 
   final Map<String, GardenReview> _reviews = {};
   bool _isLoadingData = false;
+
+  // 4.2.3: Protokolle fertiger Gärten sicher im Datenordner ablegen.
+  static const String _protokollAbgelegtSchluessel = 'protokoll_abgelegt_v1';
+
+  /// Garten → Fingerabdruck des zuletzt im Datenordner abgelegten Protokolls
+  /// (gilt nur für den Ordner [_protokollAbgelegtOrdner]).
+  final Map<String, String> _protokollAbgelegt = {};
+  String _protokollAbgelegtOrdner = '';
+  bool _protokollAblageLaeuft = false;
+  bool _protokollNochmal = false;
 
   final List<ProtocolSection> _protocolSections = [
     ProtocolSection(
@@ -466,11 +477,18 @@ class _BegehungPageState extends State<BegehungPage> {
     _vereinController.addListener(_saveData);
     _teilnehmerController.addListener(_saveData);
     _gesamtGaertenController.addListener(_saveData);
-    _loadSavedData();
-    _kgv.laden().then((_) async {
+    WidgetsBinding.instance.addObserver(this);
+    final datenGeladen = _loadSavedData();
+    final kgvGeladen = _kgv.laden().then((_) async {
       await _zuletztGespeichertLaden();
+      await _protokollAbgelegtLaden();
       await _kgvStatusAktualisieren();
       await _betriebsartPruefen();
+    });
+    // Sobald Daten und Datenordner bekannt sind: Protokolle fertiger Gärten
+    // selbst im Datenordner ablegen (nur neue oder geänderte).
+    Future.wait<void>([datenGeladen, kgvGeladen]).then((_) {
+      if (mounted) _protokolleAutomatischAblegen();
     });
     _logoEinstellungLaden();
     // Update-Prüfung (nur Android und Windows, höchstens einmal in 24
@@ -493,7 +511,14 @@ class _BegehungPageState extends State<BegehungPage> {
     _newFieldController.dispose();
     _ordnerPfadController.dispose();
     _zuletztGespeichert.dispose();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Rückkehr in die App: Datenordner ist vielleicht wieder erreichbar.
+    if (state == AppLifecycleState.resumed) _protokolleAutomatischAblegen();
   }
 
   GardenReview _ensureReview(String number) {
@@ -527,6 +552,12 @@ class _BegehungPageState extends State<BegehungPage> {
   int get _completedCount => _reviews.values
       .where((review) => review.status == GardenStatus.finished)
       .length;
+
+  List<GardenReview> get _fertigeGaerten =>
+      _reviews.values
+          .where((review) => review.status == GardenStatus.finished)
+          .toList()
+        ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
 
   int get _photoCount =>
       _reviews.values.fold(0, (sum, review) => sum + review.photos.length);
@@ -1936,6 +1967,11 @@ class _BegehungPageState extends State<BegehungPage> {
 
     if (firstConfirm != true) return;
 
+    // Fertige Protokolle, die nur auf diesem Gerät liegen: erst ablegen oder
+    // deutlich warnen.
+    if (!await _protokolleVorResetPruefen()) return;
+    if (!mounted) return;
+
     final exportBackup = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -1990,6 +2026,8 @@ class _BegehungPageState extends State<BegehungPage> {
   Future<void> _resetAllData() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(GartenbegehungApp.storageKey);
+    _protokollAbgelegt.clear();
+    await prefs.remove(_protokollAbgelegtSchluessel);
 
     for (final review in _reviews.values) {
       review.remarkController.dispose();
@@ -2224,6 +2262,7 @@ class _BegehungPageState extends State<BegehungPage> {
     });
     await _saveData();
     _showMessage('Garten $_selectedGarden wurde ohne Mängel erfasst.');
+    _protokolleAutomatischAblegen();
   }
 
   Future<void> _deletePhoto(String path) async {
@@ -3065,6 +3104,7 @@ class _BegehungPageState extends State<BegehungPage> {
     } finally {
       if (mounted) setState(() => _kgvBusy = false);
     }
+    if (mounted && _kgvFehler.isEmpty) _protokolleAutomatischAblegen();
   }
 
   /// „Ordnerpfad speichern“ (nur Windows und Android): getippten Pfad wie
@@ -3530,6 +3570,7 @@ class _BegehungPageState extends State<BegehungPage> {
     if (alterPfad != null && mounted) {
       await _inhaltMitnehmen(alterPfad, path);
     }
+    if (mounted) _protokolleAutomatischAblegen();
   }
 
   /// svg_datenordner 0.4.0: Beim Wechsel des Datenordners fragen, ob der
@@ -3705,40 +3746,99 @@ class _BegehungPageState extends State<BegehungPage> {
     );
   }
 
-  /// Legt für jeden erfassten Garten das Protokoll im Datenordner ab:
-  /// dokumente/Begehung/Parzelle <Nr>/Begehung_<Nr>_<JJJJ-MM-TT>.pdf
-  /// Ohne Datumsordner – die Kleingartenverwaltung zeigt nur Dateien direkt
-  /// im Parzellenordner. Eine erneute Ablage am selben Begehungstag ersetzt
-  /// die Datei (neuere Fassung desselben Protokolls).
-  Future<void> _pdfsImDatenordnerAblegen() async {
-    final ordner = _kgv.ordner;
-    if (ordner == null) return;
-    final reviews =
-        _reviews.values.where((review) => review.hasContent).toList()
-          ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
-    if (reviews.isEmpty) {
-      _showMessage('Es sind noch keine Gärten mit Daten erfasst.');
-      return;
+  /// Fingerabdruck dessen, was im Protokoll eines Gartens steht: ändert sich
+  /// etwas (Mängel, Bemerkung, Fotos, Datum, Verein, Unterschriften), gilt das
+  /// abgelegte Protokoll als veraltet und wird neu abgelegt.
+  String _protokollFingerabdruck(GardenReview review) {
+    final text = jsonEncode({
+      'g': review.toJson(),
+      'd': DateFormat('yyyy-MM-dd').format(_datum),
+      'v': _vereinController.text.trim(),
+      't': _teilnehmerController.text.trim(),
+      'sv': '$_vereinSignatureName${_vereinSignatureDate?.toIso8601String() ?? ''}',
+      'sp': '$_prueferSignatureName${_prueferSignatureDate?.toIso8601String() ?? ''}',
+    });
+    return '${_fnv(text, 0x811c9dc5)}${_fnv(text, 0x01234567)}${text.length}';
+  }
+
+  static String _fnv(String text, int start) {
+    var h = start;
+    for (final b in utf8.encode(text)) {
+      h ^= b;
+      h = (h * 0x01000193) & 0xFFFFFFFF;
     }
-    if (!await _vereinPruefen(ordner)) return;
-    if (!mounted) return;
-    setState(() => _kgvBusy = true);
+    return h.toRadixString(16).padLeft(8, '0');
+  }
+
+  /// true = das aktuelle Protokoll dieses Gartens liegt im verbundenen
+  /// Datenordner.
+  bool _protokollImDatenordner(GardenReview review) =>
+      _kgv.aktiv &&
+      _protokollAbgelegtOrdner == _kgv.pfad &&
+      _protokollAbgelegt[review.number] == _protokollFingerabdruck(review);
+
+  String get _geraetWort =>
+      (Platform.isIOS || Platform.isAndroid) ? 'Tablet' : 'Gerät';
+
+  Future<void> _protokollAbgelegtLaden() async {
     try {
-      if (!await ordner.erreichbar()) {
-        _showMessage('Datenordner nicht erreichbar: ${ordner.wurzel}');
-        return;
+      final prefs = await SharedPreferences.getInstance();
+      final text = prefs.getString(_protokollAbgelegtSchluessel);
+      if (text == null || text.isEmpty) return;
+      final m = jsonDecode(text);
+      if (m is Map) {
+        _protokollAbgelegtOrdner = (m['ordner'] ?? '').toString();
+        final gaerten = m['gaerten'];
+        _protokollAbgelegt.clear();
+        if (gaerten is Map) {
+          for (final e in gaerten.entries) {
+            _protokollAbgelegt[e.key.toString()] = e.value.toString();
+          }
+        }
       }
-      KgvDaten? kgv;
+    } catch (_) {}
+  }
+
+  Future<void> _protokollAbgelegtSpeichern() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _protokollAbgelegtSchluessel,
+        jsonEncode({
+          'ordner': _protokollAbgelegtOrdner,
+          'gaerten': _protokollAbgelegt,
+        }),
+      );
+    } catch (_) {}
+  }
+
+  /// Schreibt die Protokolle [reviews] nach
+  /// dokumente/Begehung/Parzelle <Nr>/Begehung_<Nr>_<JJJJ-MM-TT>.pdf (ohne
+  /// Datumsordner – die Kleingartenverwaltung zeigt nur Dateien direkt im
+  /// Parzellenordner) und merkt sich je Garten den abgelegten Stand. Eine
+  /// erneute Ablage am selben Begehungstag ersetzt die Datei (neuere Fassung
+  /// desselben Protokolls). Rückgabe: Anzahl der abgelegten Protokolle.
+  Future<int> _protokolleSchreiben(
+    Datenordner ordner,
+    List<GardenReview> reviews,
+  ) async {
+    KgvDaten? kgv;
+    try {
+      kgv = await _kgv.lesen();
+    } catch (_) {
+      // ohne Daten der Verwaltung: Gartennummer wie in der Begehung
+    }
+    final dateText = DateFormat('dd.MM.yyyy').format(_datum);
+    final dateiDatum = DateFormat('yyyy-MM-dd').format(_datum);
+    final logoImage = await _loadPdfLogoImage();
+    if (_protokollAbgelegtOrdner != _kgv.pfad) {
+      _protokollAbgelegt.clear();
+      _protokollAbgelegtOrdner = _kgv.pfad;
+    }
+    var anzahl = 0;
+    Object? letzterFehler;
+    for (final review in reviews) {
       try {
-        kgv = await _kgv.lesen();
-      } catch (_) {
-        // ohne Daten der Verwaltung: Gartennummer wie in der Begehung
-      }
-      final dateText = DateFormat('dd.MM.yyyy').format(_datum);
-      final dateiDatum = DateFormat('yyyy-MM-dd').format(_datum);
-      final logoImage = await _loadPdfLogoImage();
-      var anzahl = 0;
-      for (final review in reviews) {
         // Schreibweise der Kleingartenverwaltung übernehmen (z. B. „12a“),
         // damit der Ordner „Parzelle 12a“ exakt passt.
         final parzelle =
@@ -3758,8 +3858,38 @@ class _BegehungPageState extends State<BegehungPage> {
         await File(
           '${zielOrdner.path}${Platform.pathSeparator}$name',
         ).writeAsBytes(bytes, flush: true);
+        _protokollAbgelegt[review.number] = _protokollFingerabdruck(review);
         anzahl++;
+      } catch (e) {
+        letzterFehler = e;
       }
+    }
+    await _protokollAbgelegtSpeichern();
+    if (mounted) setState(() {});
+    if (anzahl == 0 && letzterFehler != null) throw letzterFehler;
+    return anzahl;
+  }
+
+  /// Von Hand: „PDFs im Datenordner ablegen“ – alle Gärten mit Daten.
+  Future<void> _pdfsImDatenordnerAblegen() async {
+    final ordner = _kgv.ordner;
+    if (ordner == null) return;
+    final reviews =
+        _reviews.values.where((review) => review.hasContent).toList()
+          ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
+    if (reviews.isEmpty) {
+      _showMessage('Es sind noch keine Gärten mit Daten erfasst.');
+      return;
+    }
+    if (!await _vereinPruefen(ordner)) return;
+    if (!mounted) return;
+    setState(() => _kgvBusy = true);
+    try {
+      if (!await ordner.erreichbar()) {
+        _showMessage('Datenordner nicht erreichbar: ${ordner.wurzel}');
+        return;
+      }
+      final anzahl = await _protokolleSchreiben(ordner, reviews);
       _showMessage(
         '$anzahl Begehungsprotokolle abgelegt (dokumente › Begehung › Parzelle …).',
       );
@@ -3768,6 +3898,197 @@ class _BegehungPageState extends State<BegehungPage> {
     } finally {
       if (mounted) setState(() => _kgvBusy = false);
     }
+  }
+
+  /// Automatisch: sobald der Datenordner erreichbar ist (App-Start, Rückkehr
+  /// in die App, nach „Garten fertig“, nach dem Verbinden) legt die App die
+  /// Protokolle aller fertigen Gärten selbst ab – nur neue oder geänderte.
+  Future<void> _protokolleAutomatischAblegen() async {
+    if (_protokollAblageLaeuft) {
+      _protokollNochmal = true;
+      return;
+    }
+    _protokollAblageLaeuft = true;
+    try {
+      do {
+        _protokollNochmal = false;
+        await _protokolleEinmalAblegen();
+      } while (_protokollNochmal && mounted);
+    } finally {
+      _protokollAblageLaeuft = false;
+    }
+  }
+
+  /// Ein Durchgang der automatischen Ablage, mit Vereinsprüfung (ohne
+  /// Rückfragen). Rückgabe: Anzahl abgelegt; 0 auch, wenn nichts zu tun war
+  /// oder der Datenordner nicht erreichbar ist.
+  Future<int> _protokolleEinmalAblegen({bool meldung = true}) async {
+    final ordner = _kgv.ordner;
+    if (ordner == null || _isLoadingData || !mounted) return 0;
+    final offen = _fertigeGaerten
+        .where((review) => !_protokollImDatenordner(review))
+        .toList();
+    if (offen.isEmpty) return 0;
+    try {
+      if (!await ordner.erreichbar()) return 0;
+      if (!await _vereinPruefenStill(ordner)) return 0;
+      final anzahl = await _protokolleSchreiben(ordner, offen);
+      if (anzahl > 0 && meldung) {
+        _showMessage(
+          anzahl == 1
+              ? '1 Protokoll im Datenordner abgelegt'
+              : '$anzahl Protokolle im Datenordner abgelegt',
+        );
+      }
+      return anzahl;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// Vor „Alles zurücksetzen“: Liegen fertige Protokolle nur auf diesem
+  /// Gerät? Dann zuerst Ablage im Datenordner anbieten, sonst deutlich
+  /// warnen. true = weitermachen.
+  Future<bool> _protokolleVorResetPruefen() async {
+    List<GardenReview> offen() => _fertigeGaerten
+        .where((review) => !_protokollImDatenordner(review))
+        .toList();
+    if (offen().isEmpty) return true;
+    final ordner = _kgv.ordner;
+    var erreichbar = false;
+    if (ordner != null) {
+      try {
+        erreichbar =
+            await ordner.erreichbar() && await _vereinPruefenStill(ordner);
+      } catch (_) {}
+    }
+    if (!mounted) return false;
+    var teilweise = false;
+    if (erreichbar) {
+      final n = offen().length;
+      final wahl = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Protokolle noch nicht im Datenordner'),
+          content: Text(
+            n == 1
+                ? '1 fertiges Protokoll liegt noch nicht im Datenordner. '
+                      'Jetzt ablegen, bevor alles zurückgesetzt wird?'
+                : '$n fertige Protokolle liegen noch nicht im Datenordner. '
+                      'Jetzt ablegen, bevor alles zurückgesetzt wird?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop('abbrechen'),
+              child: const Text('Abbrechen'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop('weiter'),
+              child: const Text('Ohne Ablegen weiter'),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.of(context).pop('ablegen'),
+              icon: const Icon(Icons.cloud_upload_outlined),
+              label: const Text('Jetzt im Datenordner ablegen'),
+            ),
+          ],
+        ),
+      );
+      if (wahl == null || wahl == 'abbrechen') return false;
+      if (wahl == 'weiter') return true;
+      final abgelegt = await _protokolleEinmalAblegen(meldung: false);
+      if (!mounted) return false;
+      _showMessage(
+        abgelegt == 1
+            ? '1 Protokoll im Datenordner abgelegt'
+            : '$abgelegt Protokolle im Datenordner abgelegt',
+      );
+      if (offen().isEmpty) return true;
+      teilweise = true;
+    }
+    final rest = offen().length;
+    final grund = ordner == null
+        ? 'Es ist kein Datenordner verbunden.'
+        : teilweise
+        ? 'Nicht alle Protokolle konnten im Datenordner abgelegt werden.'
+        : 'Der Datenordner ist gerade nicht erreichbar.';
+    final weiter = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: Icon(Icons.warning_amber_rounded, color: Colors.red.shade700),
+        title: const Text('Protokolle gehen verloren'),
+        content: Text(
+          '${rest == 1 ? '1 Protokoll liegt' : '$rest Protokolle liegen'} nur '
+          'auf diesem $_geraetWort und '
+          '${rest == 1 ? 'geht' : 'gehen'} beim Zurücksetzen verloren.\n\n'
+          '$grund Besser zuerst verbinden und ablegen, oder vorher unter '
+          '„Einstellungen“ eine Sicherung erstellen.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Trotzdem weiter'),
+          ),
+        ],
+      ),
+    );
+    return weiter == true;
+  }
+
+  /// Kleines Zeichen am fertigen Garten in der Übersicht.
+  Widget _protokollMarke(GardenReview review, bool ausgewaehlt) {
+    final drin = _protokollImDatenordner(review);
+    final Color farbe;
+    if (ausgewaehlt) {
+      farbe = Theme.of(context).colorScheme.onPrimary;
+    } else if (drin) {
+      farbe = Colors.green.shade700;
+    } else {
+      farbe = _kgv.aktiv ? Colors.orange.shade800 : Colors.black45;
+    }
+    return Tooltip(
+      message: drin ? 'im Datenordner' : 'nur auf dem $_geraetWort',
+      child: Icon(
+        drin ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
+        size: 16,
+        color: farbe,
+      ),
+    );
+  }
+
+  Widget _protokollLegende() {
+    Widget eintrag(IconData icon, Color farbe, String text) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: farbe),
+        const SizedBox(width: 4),
+        Text(text, style: const TextStyle(fontSize: 12)),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Wrap(
+        spacing: 16,
+        runSpacing: 4,
+        children: [
+          eintrag(
+            Icons.cloud_done_outlined,
+            Colors.green.shade700,
+            'Protokoll im Datenordner',
+          ),
+          eintrag(
+            Icons.cloud_off_outlined,
+            _kgv.aktiv ? Colors.orange.shade800 : Colors.black45,
+            'Protokoll nur auf dem $_geraetWort',
+          ),
+        ],
+      ),
+    );
   }
 
   Future<List<(String, String)>> _speicherorteGeraetErmitteln() async {
@@ -5561,6 +5882,7 @@ class _BegehungPageState extends State<BegehungPage> {
                         ),
                       ),
                       const SizedBox(height: 12),
+                      if (_completedCount > 0) _protokollLegende(),
                       if (_gardenNumbers.isEmpty)
                         const Text('Noch keine Gärten angelegt.')
                       else
@@ -5628,6 +5950,10 @@ class _BegehungPageState extends State<BegehungPage> {
                                           ? scheme.onPrimary
                                           : Colors.green.shade700,
                                     ),
+                                    const SizedBox(width: 4),
+                                    review == null
+                                        ? const SizedBox.shrink()
+                                        : _protokollMarke(review, isSelected),
                                   ] else if (review != null) ...[
                                     const SizedBox(width: 6),
                                     Container(
@@ -5845,11 +6171,12 @@ class _BegehungPageState extends State<BegehungPage> {
                               label: const Text('Foto Upload'),
                             ),
                             OutlinedButton.icon(
-                              onPressed: () {
+                              onPressed: () async {
                                 setState(() {
                                   selectedReview.status = GardenStatus.finished;
                                 });
-                                _saveData();
+                                await _saveData();
+                                _protokolleAutomatischAblegen();
                               },
                               icon: const Icon(Icons.check_circle),
                               label: const Text('Garten als fertig markieren'),
