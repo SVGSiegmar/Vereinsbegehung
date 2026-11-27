@@ -7,7 +7,7 @@ import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
-    show ByteData, FilteringTextInputFormatter, TextInputFormatter, rootBundle;
+    show FilteringTextInputFormatter, TextInputFormatter, rootBundle;
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
@@ -980,7 +980,6 @@ class _BegehungPageState extends State<BegehungPage> {
     );
 
     final zipped = ZipEncoder().encode(archive);
-    if (zipped == null) return null;
     return Uint8List.fromList(zipped);
   }
 
@@ -1175,7 +1174,7 @@ class _BegehungPageState extends State<BegehungPage> {
           allowedExtensions: ['zip'],
           dialogTitle: 'Backup-Datei auswählen',
         );
-        if (picked == null || picked.isEmpty) return;
+        if (picked.isEmpty) return;
 
         final pickedFile = picked.single;
         fileBytes = await pickedFile.readAsBytes();
@@ -1304,7 +1303,7 @@ class _BegehungPageState extends State<BegehungPage> {
         allowedExtensions: ['zip'],
         dialogTitle: 'Backup zum Zusammenführen auswählen',
       );
-      if (picked == null || picked.isEmpty) return;
+      if (picked.isEmpty) return;
 
       final pickedFile = picked.single;
       final fileBytes = await pickedFile.readAsBytes();
@@ -1943,7 +1942,7 @@ class _BegehungPageState extends State<BegehungPage> {
     final picked = await FilePicker.pickFiles(
       type: FileType.image,
     );
-    if (picked == null || picked.isEmpty) return;
+    if (picked.isEmpty) return;
 
     final review = _ensureReview(_selectedGarden);
     final addedPhotos = <String>[];
@@ -2915,7 +2914,7 @@ class _BegehungPageState extends State<BegehungPage> {
         allowedExtensions: const ['png', 'jpg', 'jpeg'],
         dialogTitle: 'Vereinslogo auswählen',
       );
-      if (picked == null || picked.isEmpty) return;
+      if (picked.isEmpty) return;
       final datei = picked.single;
       final bytes = await datei.readAsBytes();
       final name = datei.name.toLowerCase();
@@ -3645,10 +3644,6 @@ class _BegehungPageState extends State<BegehungPage> {
       }
 
       final zipped = ZipEncoder().encode(archive);
-      if (zipped == null) {
-        _showMessage('Garten-PDFs konnten nicht erstellt werden.');
-        return;
-      }
       final zippedBytes = Uint8List.fromList(zipped);
 
       final selectedPath = await FilePicker.saveFile(
