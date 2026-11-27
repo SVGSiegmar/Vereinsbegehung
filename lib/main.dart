@@ -1016,11 +1016,19 @@ class _BegehungPageState extends State<BegehungPage> {
     return ordner;
   }
 
+  /// Neue Sicherungen enden auf „.svgsicherung“ (verschlüsselt, gemeinsames
+  /// Verfahren aller Apps); ältere Sicherungen (ZIP) bleiben les- und
+  /// einspielbar.
+  static bool _istSicherungsDatei(String pfad) {
+    final p = pfad.toLowerCase();
+    return p.endsWith('.svgsicherung') || p.endsWith('.zip');
+  }
+
   Future<List<File>> _backupsLaden() async {
     final ordner = await _backupOrdner();
     final dateien = <File>[];
     await for (final e in ordner.list(followLinks: false)) {
-      if (e is File && e.path.toLowerCase().endsWith('.zip')) dateien.add(e);
+      if (e is File && _istSicherungsDatei(e.path)) dateien.add(e);
     }
     dateien.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
     return dateien;
@@ -1035,27 +1043,192 @@ class _BegehungPageState extends State<BegehungPage> {
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1).replaceAll('.', ',')} MB';
   }
 
-  /// Legt das Backup im App-Ordner ab; gibt es den Namen schon, wird „_2“,
+  /// Legt die Sicherung im App-Ordner ab; gibt es den Namen schon, wird „_2“,
   /// „_3“ … angehängt (nie überschreiben).
   Future<File> _backupAblegen(Uint8List bytes, String name) async {
     final ordner = await _backupOrdner();
-    final basis = name.toLowerCase().endsWith('.zip')
-        ? name.substring(0, name.length - 4)
-        : name;
-    var ziel = File('${ordner.path}${Platform.pathSeparator}$basis.zip');
+    return _dateiOhneUeberschreiben(ordner, name, bytes);
+  }
+
+  Future<File> _dateiOhneUeberschreiben(
+    Directory ordner,
+    String name,
+    Uint8List bytes,
+  ) async {
+    final punkt = name.lastIndexOf('.');
+    final basis = punkt > 0 ? name.substring(0, punkt) : name;
+    final endung = punkt > 0 ? name.substring(punkt) : '';
+    var ziel = File('${ordner.path}${Platform.pathSeparator}$basis$endung');
     var nr = 2;
     while (await ziel.exists()) {
-      ziel = File('${ordner.path}${Platform.pathSeparator}${basis}_$nr.zip');
+      ziel = File('${ordner.path}${Platform.pathSeparator}${basis}_$nr$endung');
       nr++;
     }
     await ziel.writeAsBytes(bytes, flush: true);
     return ziel;
   }
 
+  /// Ist ein Datenordner verbunden, liegt die Sicherung zusätzlich unter
+  /// backups/gartenbegehung/. Still, ohne Rückfrage: nur wenn der Ordner
+  /// erreichbar ist und zum eigenen Verein gehört.
+  Future<File?> _sicherungInDatenordner(Uint8List bytes, String name) async {
+    final ordner = _kgv.ordner;
+    if (ordner == null) return null;
+    try {
+      if (!await ordner.erreichbar()) return null;
+      if (!await _vereinPruefenStill(ordner)) return null;
+      final ziel = Directory(ordner.pfad(['backups', 'gartenbegehung']));
+      await ziel.create(recursive: true);
+      return await _dateiOhneUeberschreiben(ziel, name, bytes);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Vereinsprüfung ohne Rückfragen (für automatische Abläufe): true nur,
+  /// wenn der Ordner leer ist oder zum eigenen Verein gehört.
+  Future<bool> _vereinPruefenStill(Datenordner ordner) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final ergebnis = await VereinsPruefung.pruefen(
+        ordner,
+        eigenerVereinsname: _vereinController.text.trim(),
+        eigeneKennung: prefs.getString(_vereinKennungSchluessel) ?? '',
+      );
+      return ergebnis.darfWeiter;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Passwort für eine neue Sicherung (zweimal, mindestens 8 Zeichen).
+  Future<String?> _sicherungPasswortNeu() async {
+    final p1 = TextEditingController();
+    final p2 = TextEditingController();
+    String? fehler;
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDlg) => AlertDialog(
+          title: const Text('Sicherung erstellen'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: p1,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Passwort der Sicherung (mindestens 8 Zeichen)',
+                ),
+              ),
+              TextField(
+                controller: p2,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: 'Passwort wiederholen',
+                  errorText: fehler,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Die Sicherung wird verschlüsselt. Bitte das Passwort gut '
+                'aufbewahren – ohne Passwort lässt sie sich nicht einspielen.',
+                style: TextStyle(fontSize: 12),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final a = p1.text.trim();
+                final b = p2.text.trim();
+                if (a.length < SvgSicherung.mindestLaenge) {
+                  setDlg(
+                    () => fehler =
+                        'Mindestens ${SvgSicherung.mindestLaenge} Zeichen.',
+                  );
+                  return;
+                }
+                if (a != b) {
+                  setDlg(() => fehler = 'Die Passwörter sind nicht gleich.');
+                  return;
+                }
+                Navigator.of(dialogContext).pop(a);
+              },
+              child: const Text('Weiter'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<String?> _sicherungPasswortFragen(String dateiname) async {
+    final pass = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sicherung einspielen'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (dateiname.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(dateiname, style: const TextStyle(fontSize: 12)),
+              ),
+            TextField(
+              controller: pass,
+              obscureText: true,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Passwort der Sicherung',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(pass.text.trim()),
+            child: const Text('Öffnen'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Öffnet eine Sicherung: verschlüsselte Dateien (SvgSicherung) mit
+  /// Passwort, ältere ZIP-Dateien unverändert. null = abgebrochen oder
+  /// nicht lesbar.
+  Future<Uint8List?> _sicherungOeffnen(Uint8List bytes, {String name = ''}) async {
+    if (!SvgSicherung.istSicherung(bytes)) return bytes;
+    while (mounted) {
+      final pw = await _sicherungPasswortFragen(name);
+      if (pw == null) return null;
+      try {
+        return await SvgSicherung.entschluesseln(bytes, pw);
+      } on SicherungPasswortFalsch {
+        _showMessage('Das Passwort ist falsch. Bitte noch einmal versuchen.');
+      } catch (e) {
+        _showMessage('Die Sicherung konnte nicht geöffnet werden: $e');
+        return null;
+      }
+    }
+    return null;
+  }
+
   /// Öffnet das Teilen-Fenster des Geräts (AirDrop, Mail, Teams, „In Dateien
   /// sichern“ …).
   Future<void> _backupTeilen(File datei) =>
-      _dateiTeilen(datei, mime: 'application/zip');
+      _dateiTeilen(datei, mime: 'application/octet-stream');
 
   /// Teilen für Backups (ZIP) und PDFs.
   Future<void> _dateiTeilen(File datei, {required String mime}) async {
@@ -1087,10 +1260,9 @@ class _BegehungPageState extends State<BegehungPage> {
       // Unter Windows liefert file_picker den ausgewählten Dateipfad zurück;
       // dort muss die Datei anschließend selbst geschrieben werden.
       final selectedPath = await FilePicker.saveFile(
-        dialogTitle: 'Backup speichern',
+        dialogTitle: 'Sicherung speichern',
         fileName: name,
-        type: FileType.custom,
-        allowedExtensions: const ['zip'],
+        type: FileType.any,
         bytes: bytes,
       );
 
@@ -1100,7 +1272,7 @@ class _BegehungPageState extends State<BegehungPage> {
         await File.fromUri(selectedPath).writeAsBytes(bytes, flush: true);
       }
 
-      _showMessage('Backup wurde gespeichert.');
+      _showMessage('Sicherung wurde gespeichert.');
     } catch (e) {
       _showMessage('Fehler beim Speichern: $e');
     }
@@ -1108,17 +1280,19 @@ class _BegehungPageState extends State<BegehungPage> {
 
   Future<void> _exportBackupZip() async {
     try {
+      final passwort = await _sicherungPasswortNeu();
+      if (passwort == null || !mounted) return;
       final defaultName =
-          '${AppConfig.current.backupFilePrefix}_backup_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.zip';
+          '${AppConfig.current.backupFilePrefix}_sicherung_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.svgsicherung';
       final chosenName = await _askFileName(
         initialName: defaultName,
-        title: 'Backup-Dateiname wählen',
+        title: 'Dateiname der Sicherung wählen',
       );
       if (chosenName == null || chosenName.isEmpty) return;
 
-      final safeName = chosenName.toLowerCase().endsWith('.zip')
+      final safeName = chosenName.toLowerCase().endsWith('.svgsicherung')
           ? chosenName
-          : '$chosenName.zip';
+          : '$chosenName.svgsicherung';
 
       final photoNamesByGarden = <String, List<String>>{};
       final zipped = await _createBackupZipBytes(
@@ -1126,11 +1300,17 @@ class _BegehungPageState extends State<BegehungPage> {
       );
 
       if (zipped == null) {
-        _showMessage('Backup konnte nicht erstellt werden.');
+        _showMessage('Sicherung konnte nicht erstellt werden.');
         return;
       }
 
-      final bytes = Uint8List.fromList(zipped);
+      // Gemeinsames Verfahren aller Apps (svg_datenordner SvgSicherung):
+      // AES-256-GCM, Schlüssel aus dem Passwort.
+      final bytes = await SvgSicherung.verschluesseln(
+        zipped,
+        passwort,
+        app: 'Gartenbegehung',
+      );
       File? kopie;
       try {
         kopie = await _backupAblegen(bytes, safeName);
@@ -1144,16 +1324,21 @@ class _BegehungPageState extends State<BegehungPage> {
         await _backupSpeichernUnter(bytes, safeName);
         return;
       }
+      final imDatenordner = await _sicherungInDatenordner(
+        bytes,
+        _dateiName(kopie),
+      );
       if (!mounted) return;
       final ablage = kopie;
       final aktion = await showDialog<String>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Backup erstellt'),
+          title: const Text('Sicherung erstellt'),
           content: Text(
             '„${_dateiName(ablage)}“ (${_groesseText(bytes.length)}) steht jetzt '
-            'unter „Einstellungen“ in der Liste „Backups auf diesem Gerät“.\n\n'
-            'Möchtest du es an ein anderes Gerät senden oder an einem Ort deiner '
+            'unter „Einstellungen“ in der Liste „Sicherungen auf diesem Gerät“.'
+            '${imDatenordner == null ? '' : '\n\nEine Kopie liegt auch im Datenordner (backups › gartenbegehung).'}'
+            '\n\nMöchtest du sie an ein anderes Gerät senden oder an einem Ort deiner '
             'Wahl speichern?',
           ),
           actions: [
@@ -1179,11 +1364,11 @@ class _BegehungPageState extends State<BegehungPage> {
         await _backupSpeichernUnter(bytes, _dateiName(ablage));
       }
     } catch (e) {
-      _showMessage('Fehler beim Backup: $e');
+      _showMessage('Fehler bei der Sicherung: $e');
     }
   }
 
-  /// [bytes] gesetzt: Backup aus der Liste „Backups auf diesem Gerät“,
+  /// [bytes] gesetzt: Sicherung aus der Liste „Sicherungen auf diesem Gerät“,
   /// sonst Dateiauswahl.
   Future<void> _importBackupZip({Uint8List? bytes}) async {
     try {
@@ -1192,9 +1377,8 @@ class _BegehungPageState extends State<BegehungPage> {
         fileBytes = bytes;
       } else {
         final picked = await FilePicker.pickFiles(
-          type: FileType.custom,
-          allowedExtensions: ['zip'],
-          dialogTitle: 'Backup-Datei auswählen',
+          type: FileType.any,
+          dialogTitle: 'Sicherung auswählen',
         );
         if (picked.isEmpty) return;
 
@@ -1205,9 +1389,9 @@ class _BegehungPageState extends State<BegehungPage> {
       final confirm = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Backup einlesen?'),
+          title: const Text('Sicherung einspielen?'),
           content: const Text(
-            'Die aktuellen Daten in der App werden durch den Inhalt des Backups ersetzt.',
+            'Die aktuellen Daten in der App werden durch den Inhalt der Sicherung ersetzt.',
           ),
           actions: [
             TextButton(
@@ -1216,14 +1400,16 @@ class _BegehungPageState extends State<BegehungPage> {
             ),
             FilledButton(
               onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Einlesen'),
+              child: const Text('Einspielen'),
             ),
           ],
         ),
       );
       if (confirm != true) return;
 
-      final archive = ZipDecoder().decodeBytes(fileBytes);
+      final zipBytes = await _sicherungOeffnen(fileBytes);
+      if (zipBytes == null) return;
+      final archive = ZipDecoder().decodeBytes(zipBytes);
       ArchiveFile? jsonFile;
       final photoData = <String, Uint8List>{};
 
@@ -1280,9 +1466,9 @@ class _BegehungPageState extends State<BegehungPage> {
       if (backupMap.containsKey('customFields')) {
         await _saveCustomFieldDefaults();
       }
-      _showMessage('Backup erfolgreich eingelesen.');
+      _showMessage('Sicherung erfolgreich eingespielt.');
     } catch (e) {
-      _showMessage('Fehler beim Einlesen des Backups: $e');
+      _showMessage('Fehler beim Einspielen der Sicherung: $e');
     }
   }
 
@@ -1293,12 +1479,12 @@ class _BegehungPageState extends State<BegehungPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(
-          anzahl == 1 ? 'Backup zusammenführen?' : '$anzahl Backups zusammenführen?',
+          anzahl == 1 ? 'Sicherung zusammenführen?' : '$anzahl Sicherungen zusammenführen?',
         ),
         content: Text(
           anzahl == 1
-              ? 'Die Gärten aus dem Backup werden zu den vorhandenen Daten hinzugefügt. Wenn eine Gartennummer bereits vorhanden ist, kannst du sie überspringen oder überschreiben.'
-              : 'Die Gärten aus den Backups werden nacheinander (älteste zuerst) zu den vorhandenen Daten hinzugefügt. Wenn eine Gartennummer bereits vorhanden ist, kannst du sie überspringen oder überschreiben; beim Überschreiben gilt am Ende das neueste Backup.',
+              ? 'Die Gärten aus der Sicherung werden zu den vorhandenen Daten hinzugefügt. Wenn eine Gartennummer bereits vorhanden ist, kannst du sie überspringen oder überschreiben.'
+              : 'Die Gärten aus den Sicherungen werden nacheinander (älteste zuerst) zu den vorhandenen Daten hinzugefügt. Wenn eine Gartennummer bereits vorhanden ist, kannst du sie überspringen oder überschreiben; beim Überschreiben gilt am Ende die neueste Sicherung.',
         ),
         actions: [
           TextButton(
@@ -1321,9 +1507,8 @@ class _BegehungPageState extends State<BegehungPage> {
   Future<void> _mergeBackupZip() async {
     try {
       final picked = await FilePicker.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['zip'],
-        dialogTitle: 'Backup zum Zusammenführen auswählen',
+        type: FileType.any,
+        dialogTitle: 'Sicherung zum Zusammenführen auswählen',
       );
       if (picked.isEmpty) return;
 
@@ -1333,7 +1518,12 @@ class _BegehungPageState extends State<BegehungPage> {
       final overwriteDuplicates = await _doppelteFragen();
       if (overwriteDuplicates == null) return;
 
-      final r = await _mergeBackupDaten(fileBytes, overwriteDuplicates);
+      final zipBytes = await _sicherungOeffnen(
+        fileBytes,
+        name: pickedFile.name,
+      );
+      if (zipBytes == null) return;
+      final r = await _mergeBackupDaten(zipBytes, overwriteDuplicates);
       _showMessage(
         'Zusammengeführt: ${r.$1} neu, ${r.$2} überschrieben, ${r.$3} übersprungen.',
       );
@@ -1352,10 +1542,15 @@ class _BegehungPageState extends State<BegehungPage> {
     final fehler = <String>[];
     for (final datei in dateien) {
       try {
-        final r = await _mergeBackupDaten(
+        final zipBytes = await _sicherungOeffnen(
           await datei.readAsBytes(),
-          overwriteDuplicates,
+          name: _dateiName(datei),
         );
+        if (zipBytes == null) {
+          fehler.add('${_dateiName(datei)}: nicht geöffnet');
+          continue;
+        }
+        final r = await _mergeBackupDaten(zipBytes, overwriteDuplicates);
         neu += r.$1;
         ueberschrieben += r.$2;
         uebersprungen += r.$3;
@@ -1365,13 +1560,13 @@ class _BegehungPageState extends State<BegehungPage> {
     }
     final zusammen = dateien.length - fehler.length;
     _showMessage(
-      '$zusammen von ${dateien.length} Backups zusammengeführt: $neu neu, '
+      '$zusammen von ${dateien.length} Sicherungen zusammengeführt: $neu neu, '
       '$ueberschrieben überschrieben, $uebersprungen übersprungen.'
       '${fehler.isEmpty ? '' : ' Fehler: ${fehler.join('; ')}'}',
     );
   }
 
-  /// Übernimmt die Gärten eines Backups (Ergebnis: neu, überschrieben,
+  /// Übernimmt die Gärten einer Sicherung (Ergebnis: neu, überschrieben,
   /// übersprungen). Wirft bei einer unbrauchbaren Datei.
   Future<(int, int, int)> _mergeBackupDaten(
     Uint8List fileBytes,
@@ -1744,18 +1939,18 @@ class _BegehungPageState extends State<BegehungPage> {
     final exportBackup = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Backup vorher exportieren?'),
+        title: const Text('Sicherung vorher erstellen?'),
         content: const Text(
-          'Vor dem Zurücksetzen kannst du die aktuellen Daten als Backup-Datei speichern.',
+          'Vor dem Zurücksetzen kannst du die aktuellen Daten als Sicherung speichern.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Ohne Backup weiter'),
+            child: const Text('Ohne Sicherung weiter'),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Backup speichern'),
+            child: const Text('Sicherung erstellen'),
           ),
         ],
       ),
@@ -3582,7 +3777,7 @@ class _BegehungPageState extends State<BegehungPage> {
       ('Datenbereich der App', docs.path),
       ('Begehungen und Fotos', '${docs.path}${t}garden_photos'),
       ('PDFs auf diesem Gerät', '${docs.path}${t}PDFs'),
-      ('Backups auf diesem Gerät', '${docs.path}${t}Backups'),
+      ('Sicherungen auf diesem Gerät', '${docs.path}${t}Backups'),
       ('Eigenes Vereinslogo', '${docs.path}${t}Vereinslogo'),
     ];
   }
@@ -4512,17 +4707,17 @@ class _BegehungPageState extends State<BegehungPage> {
             FilledButton.icon(
               onPressed: _exportBackupZip,
               icon: const Icon(Icons.save_alt),
-              label: const Text('Backup erstellen'),
+              label: const Text('Sicherung erstellen'),
             ),
             OutlinedButton.icon(
               onPressed: () => _importBackupZip(),
               icon: const Icon(Icons.restore),
-              label: const Text('Backup einlesen'),
+              label: const Text('Sicherung einspielen'),
             ),
             OutlinedButton.icon(
               onPressed: _mergeBackupZip,
               icon: const Icon(Icons.merge_type),
-              label: const Text('Backup zusammenführen'),
+              label: const Text('Sicherungen zusammenführen'),
             ),
           ],
         ),
@@ -4569,7 +4764,7 @@ class _BegehungPageState extends State<BegehungPage> {
     final ja = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Backup löschen?'),
+        title: const Text('Sicherung löschen?'),
         content: Text(
           '„${_dateiName(datei)}“ wird von diesem Gerät gelöscht. '
           'Kopien, die du woanders gespeichert oder verschickt hast, bleiben erhalten.',
@@ -4590,7 +4785,7 @@ class _BegehungPageState extends State<BegehungPage> {
     try {
       await datei.delete();
     } catch (e) {
-      _showMessage('Das Backup konnte nicht gelöscht werden: $e');
+      _showMessage('Die Sicherung konnte nicht gelöscht werden: $e');
     }
     if (mounted) {
       setState(() {
@@ -4615,7 +4810,7 @@ class _BegehungPageState extends State<BegehungPage> {
                 const SizedBox(width: 8),
                 const Expanded(
                   child: Text(
-                    'Backups auf diesem Gerät',
+                    'Sicherungen auf diesem Gerät',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -4627,8 +4822,8 @@ class _BegehungPageState extends State<BegehungPage> {
               ],
             ),
             const Text(
-              'Alle mit dieser App erstellten Backups. Bei mehreren Geräten: '
-              'Backups mit „Teilen“ an ein anderes Gerät senden und dort '
+              'Alle mit dieser App erstellten Sicherungen. Bei mehreren Geräten: '
+              'Sicherungen mit „Teilen“ an ein anderes Gerät senden und dort '
               'zusammenführen.',
               style: TextStyle(fontSize: 12),
             ),
@@ -4651,8 +4846,8 @@ class _BegehungPageState extends State<BegehungPage> {
                   return const Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
                     child: Text(
-                      'Noch keine Backups auf diesem Gerät. Sie erscheinen hier, '
-                      'sobald du „Backup erstellen“ benutzt.',
+                      'Noch keine Sicherungen auf diesem Gerät. Sie erscheinen hier, '
+                      'sobald du „Sicherung erstellen“ benutzt.',
                     ),
                   );
                 }
@@ -4708,7 +4903,7 @@ class _BegehungPageState extends State<BegehungPage> {
                                 ),
                                 PopupMenuItem(
                                   value: 'einlesen',
-                                  child: Text('Einlesen (ersetzt alle Daten)'),
+                                  child: Text('Einspielen (ersetzt alle Daten)'),
                                 ),
                                 PopupMenuItem(
                                   value: 'loeschen',
