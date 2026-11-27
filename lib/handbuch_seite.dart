@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
@@ -124,7 +125,7 @@ class _HandbuchSeiteState extends State<HandbuchSeite> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
+            constraints: const BoxConstraints(maxWidth: 760),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: DecoratedBox(
@@ -135,7 +136,27 @@ class _HandbuchSeiteState extends State<HandbuchSeite> {
                 child: Image.asset(
                   'assets/handbuch/$datei',
                   fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  errorBuilder: (_, fehler, __) {
+                    // Im Debug-Modus sichtbar machen statt still nichts zu
+                    // zeigen (fehlende Datei, falscher Name, nicht in
+                    // pubspec.yaml unter assets eingetragen).
+                    if (kDebugMode) {
+                      debugPrint('Handbuch: Bild „$datei“ nicht geladen: $fehler');
+                      return Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(8),
+                        color: const Color(0xFFFDECEA),
+                        child: Text(
+                          'Bild nicht geladen: assets/handbuch/$datei\n$fehler',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFFB71C1C),
+                          ),
+                        ),
+                      );
+                    }
+                    return const SizedBox.shrink();
+                  },
                 ),
               ),
             ),
