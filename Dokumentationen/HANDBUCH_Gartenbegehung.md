@@ -83,17 +83,23 @@ Oben stehen vier Felder: **Datum** (antippen für Kalender), **Kleingartenverein
 
 Darunter vier Kennzahlen: **Gesamtzahl Anlage**, **fertig bewertet**, **ohne Mängel**, **gespeicherte Fotos**.
 
+![Seite Begehung: Grunddaten und Kennzahlen](../assets/handbuch/bilder/gb_B2_grunddaten.jpg)
+
 ## B3. Garten auswählen oder neu anlegen
 - Gartennummer eintippen (z. B. `42` oder `42 B`) und bestätigen: Ein neuer Garten wird angelegt, ein vorhandener ausgewählt.
 - **Garten suchen** filtert die Liste. Die Gärten stehen als Kacheln: **fertig** hellgrün mit Häkchen, **in Bearbeitung** hellorange, ausgewählt dunkelgrün.
 - **Gartennummer ändern** korrigiert eine falsch angelegte Nummer.
 - **Verein und Gärten laden** (Einstellungen › Datenordner) legt alle Gartennummern des Vereins aus der Kleingartenverwaltung an, ohne bereits Erfasstes zu verändern.
 
+![Gartenkacheln](../assets/handbuch/bilder/gb_B3_gartenkacheln.jpg)
+
 ## B4. Bewertung eines Gartens (Mängelliste)
 Unter „Bewertung Garten <Nr>“ steht die Liste der Mängel zum Abhaken. Zurzeit 25 Standardmängel, zum Beispiel: „1/3 Wirtschaft fehlt“, „Zu hohe Hecke am Weg“, „Beete fehlen“, „Obstbäume fehlen“, „Garten verwildert“, „Vermüllung der Parzelle“, „unzulässige Bebauung und Versiegelung von Flächen“, „Solaranlage vorhanden“, „Invasive Pflanzen vorhanden“.
 - **Ohne Mängel erfassen:** Wenn die Parzelle ohne Beanstandung ist, diesen Knopf antippen. Der Garten zählt dann als „ohne Mängel geprüft“. Wird danach ein Mangel angehakt, entfällt diese Markierung.
 - **Bemerkung:** freier Text je Garten.
 - **Status** (Chip am Garten): **offen** (noch nichts erfasst), **in Bearbeitung** (sobald ein Mangel, ein Foto, eine Bemerkung oder „ohne Mängel“ erfasst ist), **fertig** (Knopf **Garten als fertig markieren**). Fällt der Inhalt ganz weg, wird der Garten wieder „offen“.
+
+![Mängelliste eines Gartens](../assets/handbuch/bilder/gb_B4_maengelliste.jpg)
 
 ## B5. Zusätzliche Felder
 Eigene Mängel/Kriterien, die der Verein zusätzlich prüfen möchte:
@@ -103,18 +109,26 @@ Eigene Mängel/Kriterien, die der Verein zusätzlich prüfen möchte:
 - Die Bezeichnung gilt für den ganzen Verein, angehakt wird je Garten. Zusatzfelder zählen wie Mängel (Statistik, Diagramm, Nachkontrolle, Übersicht, PDF).
 - Entfernen: Minus rechts an der Zeile (mit Rückfrage, wenn das Feld irgendwo angehakt ist). Eine Bezeichnung lässt sich nicht ändern – entfernen und neu anlegen.
 
+![Zusätzliches Feld hinzufügen](../assets/handbuch/bilder/gb_B5_zusatzfelder.jpg)
+
 ## B6. Fotos
 - **Foto machen:** nimmt mit der Kamera des Geräts auf (iPad, iPhone, Android). Am Mac und unter Windows kann die Kamera eingeschränkt sein; dort **Foto Upload** nehmen.
 - **Foto Upload:** Bild aus Fotos/Dateien wählen.
 - Die Fotos stehen unter „Fotos zu Garten <Nr>“ im richtigen Seitenverhältnis und lassen sich mit **Bild löschen** entfernen. Sie werden in der App gespeichert (Kameraaufnahmen komprimiert) und kommen mit ins Backup und ins PDF.
 
+![Fotos zu einem Garten](../assets/handbuch/bilder/gb_B6_fotos.jpg)
+
 ## B7. Nachkontrolle (optional)
 Schalter **„Nachkontrolle (optional)“** im Garten: Danach lässt sich jeder festgestellte Mangel als **behoben** oder **offen** markieren. Die App merkt sich das Datum der letzten Nachkontrolle. Im Einzelgarten-PDF erscheint eine eigene Spalte „Nachkontrolle“, in der Übersicht „x von y Mängeln behoben“.
+
+![Nachkontrolle](../assets/handbuch/bilder/gb_B7_nachkontrolle.jpg)
 
 ## B8. Seite „Übersicht“ und Unterschriften
 - **Gesamtübersicht der Anlage:** je Garten Status, Mängel („ohne Mängel geprüft“ oder Aufzählung), Nachkontrolle und Bemerkung; dazu die **Mängelstatistik** (wie oft jeder Mangel vorkommt, Zahl der Gärten ohne Mängel).
 - **Unterschriften / Kenntnisnahme:** zwei Felder, **Unterschrift Verein** (Vertreter Verein) und **Unterschrift Prüfer / Teilnehmer**. Mit dem Finger oder Stift auf dem Bildschirm unterschreiben, Namen eintragen, speichern. Die Unterschriften bestätigen nur die **Kenntnisnahme** des Protokolls; sie **ersetzen keine qualifizierte elektronische Signatur** und keine gesetzlich vorgeschriebene Schriftform.
 - Der Knopf **PDF erstellen** erzeugt das Gesamtprotokoll.
+
+![Gesamtübersicht und Unterschrift](../assets/handbuch/bilder/gb_B8_uebersicht.jpg)
 
 ## B9. PDF erstellen, speichern, teilen
 - **Gesamtprotokoll** („Protokoll zur Gartenbegehung“): Kopf mit Logo und Datum, Grunddaten (Verein, Prüfer, Zahl der bewerteten Gärten, Gärten mit/ohne Mängel), Mängelstatistik mit Diagramm, je Parzelle Status, Mängel, Bemerkung, Fotos, zuletzt die digitale Kenntnisnahme mit Unterschriften. Fußzeile mit Version und Seitenzahl.
@@ -124,6 +138,8 @@ Schalter **„Nachkontrolle (optional)“** im Garten: Danach lässt sich jeder 
 - **PDFs auf diesem Gerät (ab Build 48):** „Speichern“ legt zuerst eine Kopie im App-Ordner ab (Seite **Dokumente › Auf diesem Gerät gespeichert**; öffnen, teilen, löschen) und bietet danach „Speichern unter …“ an.
 - **Im Datenordner ablegen:** Einstellungen › Speicherort › „PDFs im Datenordner ablegen“ speichert für jeden Garten mit Inhalt ein PDF bei der Parzelle (siehe A1). Die Seite **Dokumente › Im Datenordner abgelegt** zeigt sie an; Antippen öffnet die Vorschau.
 - **Logo auf dem PDF:** Stadtverbandslogo (Standard) oder Vereinslogo (Einstellungen › Logo, **ab Build 48**).
+
+![Gesamtprotokoll als PDF, erste Seite](../assets/handbuch/bilder/gb_B9_protokoll_pdf.jpg)
 
 ## B10. Einstellungen im Überblick
 Vereinsangaben · Logo (ab Build 48) · Speicherort (Betriebsart, Datenordner) · Datensicherung (Backup erstellen, einlesen, zusammenführen; Liste „Backups auf diesem Gerät“ mit Teilen, Zusammenführen, Einlesen, Löschen – ab Build 48) · Export (Garten-PDFs als ZIP) · Zurücksetzen („Alles zurücksetzen“ löscht alle Eingaben, Fotos und Bewertungen; Backup-Liste, Standardfelder, Schriftgröße und Vereinslogo bleiben erhalten).
@@ -135,6 +151,8 @@ Vereinsangaben · Logo (ab Build 48) · Speicherort (Betriebsart, Datenordner) �
 4. Gibt es dieselbe Gartennummer auf mehreren Geräten, fragt die App einmal, ob vorhandene Gärten **überschrieben** werden sollen. Beim Überschreiben gilt das neueste Backup.
 5. Danach die Daten durchsehen und ein neues Backup erstellen.
 **Nicht** verwenden: „Backup einlesen“ – es ersetzt alle Daten des Geräts.
+
+![Rückfrage beim Zusammenführen von Backups](../assets/handbuch/bilder/gb_B11_backups.jpg)
 
 ## B12. Häufige Fragen
 - **Ich habe kein WLAN/Mobilfunk in der Anlage.** Alles läuft lokal. Die PDF-Vorschau hat „Speichern“; die PDFs liegen auf dem Gerät und lassen sich später teilen.
@@ -150,5 +168,5 @@ Vereinsangaben · Logo (ab Build 48) · Speicherort (Betriebsart, Datenordner) �
 - A1: Gartenbegehung hat keine eigene Datei im Ordner `daten/` (Erfassung lokal). Falls später ein gemeinsames Datenmodell kommt („Datensynchronisierung von 4 Apps“), müssen Gärten, Mängel, Zusatzfelder, Fotos und Unterschriften dorthin überführt werden; A3 und A6 dann neu schreiben.
 - Entschieden am 26.11.2026: Schreibweise „e. V.“ (mit Leerzeichen), Entwicklung „Andreas Klemmstein, Stephanie Schelenz und Siegmar Ebert" (auch in der PDF-Fußzeile). Der Vereinsregistereintrag schreibt „e.V.“.
 - Mit den anderen Apps abgleichen: Betriebsart-Kacheln, Fußblock der Seitenleiste, Handbuchseite mit eingebauter Datei.
-- Bildschirmfotos fehlen; Vorschlag: mit der Musteranlage aufnehmen.
+- Bildschirmfotos (iPad, Musteranlage) sind eingebaut; neu aufnehmen nach den Umbauten von Build 48 (Seitenleiste mit Handbuch/Nutzungsbedingungen und Fußblock, Speicherort mit Betriebsart) – `gb_B9_datenordner.png` zeigt noch die alte Karte und ist deshalb nicht eingebaut.
 - Mit den anderen Apps abgleichen: Seitenleiste, Schriftgröße 70–140 %, Logo-Regeln (Vereinslogo-Datei `logos/vereinslogo.png` muss die Verwaltung ablegen), „Speichern“ in der PDF-Vorschau in allen Apps.

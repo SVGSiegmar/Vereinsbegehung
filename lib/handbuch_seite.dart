@@ -57,6 +57,7 @@ class _HandbuchSeiteState extends State<HandbuchSeite> {
     final theme = Theme.of(context);
     final widgets = <Widget>[];
     final nummer = RegExp(r'^(\d+)\.\s+(.*)$');
+    final bildZeile = RegExp(r'^!\[(.*?)\]\((.+?)\)$');
     for (var zeile in const LineSplitter().convert(markdown)) {
       if (zeile.startsWith('[WA] ')) {
         if (_apple) continue;
@@ -67,6 +68,11 @@ class _HandbuchSeiteState extends State<HandbuchSeite> {
       }
       final text = zeile.trimRight();
       if (text.trim().isEmpty) continue;
+      final bild = bildZeile.firstMatch(text.trim());
+      if (bild != null) {
+        widgets.add(_bild(bild.group(1) ?? '', bild.group(2) ?? ''));
+        continue;
+      }
       if (text.startsWith('# ')) {
         widgets.add(
           Padding(
@@ -108,6 +114,43 @@ class _HandbuchSeiteState extends State<HandbuchSeite> {
       }
     }
     return widgets;
+  }
+
+  /// Bildschirmfoto aus `assets/handbuch/` mit Unterschrift darunter.
+  Widget _bild(String unterschrift, String datei) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(color: const Color(0xFFD6DEE9)),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Image.asset(
+                  'assets/handbuch/$datei',
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          ),
+          if (unterschrift.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                unterschrift,
+                style: const TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _zeile(String marke, String text) {
