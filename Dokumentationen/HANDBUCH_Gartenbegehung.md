@@ -97,6 +97,8 @@ Darunter vier Kennzahlen: **Gesamtzahl Anlage**, **fertig bewertet**, **ohne Mä
 
 ![Seite Begehung: Grunddaten und Kennzahlen](../assets/handbuch/bilder/gb_B2_grunddaten.jpg)
 
+Datum und Teilnehmer / Prüfer gelten für **neu erfasste Gärten** (**ab Build 48**, Fehlerbehebung 27.11.2026). Jede Begehung (jeder Garten) hält beides fest, sobald sie Inhalt bekommt (Mangel, Bemerkung, Foto, „ohne Mängel“); ein anderes Datum oder ein anderer Prüfer oben ändert bereits erfasste Begehungen nicht. Im Garten steht „Begehung am <Datum> · <Prüfer>“ mit „Datum/Prüfer ändern“ (nur dieser Garten). Einzel-PDF, ZIP, Protokoll im Datenordner (Dateiname `Begehung_<Nr>_<Datum>.pdf`) und Übersicht nutzen das Datum der jeweiligen Begehung; das Gesamtprotokoll nennt im Kopf den Tag (oder von – bis) und die Prüfer, jeder Garten trägt sein „Begehung am“ und seinen Prüfer. Die Unterschriften (Kenntnisnahme) bleiben für die ganze Anlage gemeinsam.
+
 ## B3. Garten auswählen oder neu anlegen
 - Gartennummer eintippen (z. B. `42` oder `42 B`) und bestätigen: Ein neuer Garten wird angelegt, ein vorhandener ausgewählt.
 - **Garten suchen** filtert die Liste. Die Gärten stehen als Kacheln: **fertig** hellgrün mit Häkchen, **in Bearbeitung** hellorange, ausgewählt dunkelgrün.

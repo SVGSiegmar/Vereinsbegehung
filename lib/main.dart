@@ -784,6 +784,7 @@ class _BegehungPageState extends State<BegehungPage>
   Map<String, dynamic> _buildBackupData({
     Map<String, List<String>>? photoNamesByGarden,
   }) {
+    _begehungStempeln();
     return {
       'datum': _datum.toIso8601String(),
       'verein': _vereinController.text,
@@ -931,6 +932,10 @@ class _BegehungPageState extends State<BegehungPage>
       review.remarkController.addListener(_saveData);
       _reviews[review.number] = review;
     }
+
+    // Ältere Daten ohne eigenes Datum: Begehungen mit Inhalt bekommen das
+    // gespeicherte Datum und den gespeicherten Prüfer (wie bisher angezeigt).
+    _begehungStempeln();
 
     if (_selectedGarden.isEmpty && _reviews.isNotEmpty) {
       _selectedGarden = _gardenNumbers.first;
@@ -1706,6 +1711,10 @@ class _BegehungPageState extends State<BegehungPage>
         restoredPaths.add(outFile.path);
       }
       reviewMap['photos'] = restoredPaths;
+      // Sicherungen ohne eigenes Datum: Angaben der Sicherung übernehmen,
+      // nicht die dieses Geräts.
+      reviewMap['datum'] ??= backupMap['datum'];
+      reviewMap['teilnehmer'] ??= backupMap['teilnehmer'];
 
       final review = GardenReview.fromJson(reviewMap);
       final number = _normalizeGardenNumber(review.number);
@@ -2107,6 +2116,126 @@ class _BegehungPageState extends State<BegehungPage>
     if (mounted) setState(() {});
   }
 
+  /// Datum dieser Begehung (eigenes, sonst das oben eingetragene).
+  DateTime _datumVon(GardenReview review) => review.datum ?? _datum;
+
+  /// Teilnehmer/Prüfer dieser Begehung (eigene Angabe, sonst die oben).
+  String _teilnehmerVon(GardenReview review) =>
+      (review.teilnehmer ?? _teilnehmerController.text).trim();
+
+  static String _datumText(DateTime d) => DateFormat('dd.MM.yyyy').format(d);
+
+  /// Datum für den Kopf des Gesamtprotokolls: ein Tag oder „von – bis“.
+  String _datumTextFuer(List<GardenReview> reviews) {
+    if (reviews.isEmpty) return _datumText(_datum);
+    final tage = reviews.map((r) {
+      final d = _datumVon(r);
+      return DateTime(d.year, d.month, d.day);
+    }).toList()..sort();
+    return tage.first == tage.last
+        ? _datumText(tage.first)
+        : '${_datumText(tage.first)} – ${_datumText(tage.last)}';
+  }
+
+  /// Teilnehmer für das Gesamtprotokoll: alle verschiedenen Angaben.
+  String _teilnehmerTextFuer(List<GardenReview> reviews) {
+    final namen = <String>{
+      for (final r in reviews)
+        if (_teilnehmerVon(r).isNotEmpty) _teilnehmerVon(r),
+    };
+    if (namen.isEmpty && reviews.isEmpty) {
+      final t = _teilnehmerController.text.trim();
+      return t.isEmpty ? '-' : t;
+    }
+    return namen.isEmpty ? '-' : namen.join('; ');
+  }
+
+  /// Hält Datum und Prüfer jeder Begehung mit Inhalt fest. Gärten ohne
+  /// Inhalt bekommen keine eigenen Angaben (sie übernehmen später die oben
+  /// eingetragenen), damit ein späteres Datum oder ein anderer Prüfer an den
+  /// bereits erfassten Begehungen nichts ändert.
+  void _begehungStempeln() {
+    for (final review in _reviews.values) {
+      if (review.hasContent || review.status != GardenStatus.open) {
+        review.datum ??= _datum;
+        review.teilnehmer ??= _teilnehmerController.text.trim();
+      } else {
+        review.datum = null;
+        review.teilnehmer = null;
+      }
+    }
+  }
+
+  /// Datum und Prüfer nur dieser einen Begehung ändern.
+  Future<void> _begehungDiesesGartensAendern(GardenReview review) async {
+    var datum = _datumVon(review);
+    final teilnehmer = TextEditingController(text: _teilnehmerVon(review));
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: Text('Begehung Garten ${review.number}'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Gilt nur für diesen Garten. Andere Begehungen bleiben '
+                  'unverändert.',
+                ),
+                const SizedBox(height: 12),
+                InkWell(
+                  onTap: () async {
+                    final gewaehlt = await showDatePicker(
+                      context: ctx,
+                      initialDate: datum,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2100),
+                    );
+                    if (gewaehlt != null) setDlg(() => datum = gewaehlt);
+                  },
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Datum der Begehung',
+                      border: OutlineInputBorder(),
+                    ),
+                    child: Text(_datumText(datum)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: teilnehmer,
+                  decoration: const InputDecoration(
+                    labelText: 'Teilnehmer / Prüfer',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Speichern'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() {
+      review.datum = datum;
+      review.teilnehmer = teilnehmer.text.trim();
+    });
+    await _saveData();
+  }
+
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
@@ -2432,10 +2561,13 @@ class _BegehungPageState extends State<BegehungPage>
 
   Future<void> _createPdf() async {
     final pdf = pw.Document(theme: _pdfTheme());
-    final dateText = DateFormat('dd.MM.yyyy').format(_datum);
     final reviews =
         _reviews.values.where((review) => review.hasContent).toList()
           ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
+    // Jede Begehung behält ihr Datum und ihren Prüfer; im Kopf steht der Tag
+    // (oder von – bis) und die Liste der Prüfer.
+    final dateText = _datumTextFuer(reviews);
+    final teilnehmerText = _teilnehmerTextFuer(reviews);
 
     final pw.MemoryImage? logoImage = await _loadPdfLogoImage();
 
@@ -2526,12 +2658,7 @@ class _BegehungPageState extends State<BegehungPage>
                           ? '-'
                           : _vereinController.text,
                     ),
-                    _pdfRow(
-                      'Teilnehmer / Prüfer',
-                      _teilnehmerController.text.trim().isEmpty
-                          ? '-'
-                          : _teilnehmerController.text.trim(),
-                    ),
+                    _pdfRow('Teilnehmer / Prüfer', teilnehmerText),
                     _pdfRow('Anzahl bewerteter Gärten', '${reviews.length}'),
                     _pdfRow('Gesamtzahl der Gärten', '$_totalGardensCount'),
                     _pdfRow(
@@ -2690,6 +2817,16 @@ class _BegehungPageState extends State<BegehungPage>
                       1: const pw.FlexColumnWidth(6),
                     },
                     children: [
+                      _pdfRow(
+                        'Begehung am',
+                        _datumText(_datumVon(review)),
+                      ),
+                      _pdfRow(
+                        'Teilnehmer / Prüfer',
+                        _teilnehmerVon(review).isEmpty
+                            ? '-'
+                            : _teilnehmerVon(review),
+                      ),
                       _pdfRow(
                         'Mängel',
                         activeDefects.isEmpty
@@ -2924,9 +3061,9 @@ class _BegehungPageState extends State<BegehungPage>
                     ),
                     _pdfRow(
                       'Teilnehmer / Prüfer',
-                      _teilnehmerController.text.trim().isEmpty
+                      _teilnehmerVon(review).isEmpty
                           ? '-'
-                          : _teilnehmerController.text.trim(),
+                          : _teilnehmerVon(review),
                     ),
                     _pdfRow('Garten', review.number),
                     _pdfRow('Status', review.statusLabel),
@@ -4193,10 +4330,12 @@ class _BegehungPageState extends State<BegehungPage>
   /// abgelegte Protokoll als veraltet und wird neu abgelegt.
   String _protokollFingerabdruck(GardenReview review) {
     final text = jsonEncode({
-      'g': review.toJson(),
-      'd': DateFormat('yyyy-MM-dd').format(_datum),
+      'g': review.toJson()
+        ..remove('datum')
+        ..remove('teilnehmer'),
+      'd': DateFormat('yyyy-MM-dd').format(_datumVon(review)),
       'v': _vereinController.text.trim(),
-      't': _teilnehmerController.text.trim(),
+      't': _teilnehmerVon(review),
       'sv': '$_vereinSignatureName${_vereinSignatureDate?.toIso8601String() ?? ''}',
       'sp': '$_prueferSignatureName${_prueferSignatureDate?.toIso8601String() ?? ''}',
     });
@@ -4276,8 +4415,6 @@ class _BegehungPageState extends State<BegehungPage>
     } catch (_) {
       // ohne Daten der Verwaltung: Gartennummer wie in der Begehung
     }
-    final dateText = DateFormat('dd.MM.yyyy').format(_datum);
-    final dateiDatum = DateFormat('yyyy-MM-dd').format(_datum);
     final logoImage = await _loadPdfLogoImage();
     if (_protokollAbgelegtOrdner != _kgv.ablageKennung) {
       _protokollAbgelegt.clear();
@@ -4292,6 +4429,8 @@ class _BegehungPageState extends State<BegehungPage>
         final parzelle =
             (kgv?.parzelle(review.number)?['parzelle'] ?? review.number)
                 .toString();
+        final dateText = _datumText(_datumVon(review));
+        final dateiDatum = DateFormat('yyyy-MM-dd').format(_datumVon(review));
         final pdf = _buildGardenPdfDocument(
           review,
           logoImage: logoImage,
@@ -4856,7 +4995,7 @@ class _BegehungPageState extends State<BegehungPage>
   }
 
   Future<void> _createGardenPdf(GardenReview review) async {
-    final dateText = DateFormat('dd.MM.yyyy').format(_datum);
+    final dateText = _datumText(_datumVon(review));
     final logoImage = await _loadPdfLogoImage();
     final pdf = _buildGardenPdfDocument(
       review,
@@ -4902,7 +5041,6 @@ class _BegehungPageState extends State<BegehungPage>
           ? chosenName
           : '$chosenName.zip';
 
-      final dateText = DateFormat('dd.MM.yyyy').format(_datum);
       final logoImage = await _loadPdfLogoImage();
 
       final archive = Archive();
@@ -4910,7 +5048,7 @@ class _BegehungPageState extends State<BegehungPage>
         final pdf = _buildGardenPdfDocument(
           review,
           logoImage: logoImage,
-          dateText: dateText,
+          dateText: _datumText(_datumVon(review)),
         );
         final bytes = await pdf.save();
         final name = 'Garten_${_safeFilePart(review.number)}.pdf';
@@ -6288,7 +6426,7 @@ class _BegehungPageState extends State<BegehungPage>
                               onTap: _pickDate,
                               child: InputDecorator(
                                 decoration: const InputDecoration(
-                                  labelText: 'Datum',
+                                  labelText: 'Datum der Begehung',
                                   border: OutlineInputBorder(),
                                 ),
                                 child: Text(
@@ -6315,6 +6453,10 @@ class _BegehungPageState extends State<BegehungPage>
                         decoration: const InputDecoration(
                           labelText: 'Teilnehmer / Prüfer',
                           border: OutlineInputBorder(),
+                          helperText:
+                              'Datum und Prüfer gelten für neu erfasste Gärten. '
+                              'Bereits erfasste Begehungen behalten ihre Angaben.',
+                          helperMaxLines: 2,
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -6583,6 +6725,29 @@ class _BegehungPageState extends State<BegehungPage>
                             _buildStatusChip(selectedReview.status),
                           ],
                         ),
+                        if (selectedReview.hasContent) ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Begehung am ${_datumText(_datumVon(selectedReview))}'
+                                  '${_teilnehmerVon(selectedReview).isEmpty ? '' : ' · ${_teilnehmerVon(selectedReview)}'}',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: Colors.black54,
+                                  ),
+                                ),
+                              ),
+                              TextButton.icon(
+                                onPressed: () =>
+                                    _begehungDiesesGartensAendern(selectedReview),
+                                icon: const Icon(Icons.edit_calendar, size: 18),
+                                label: const Text('Datum/Prüfer ändern'),
+                              ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 8),
                         Row(
                           children: [
@@ -7011,7 +7176,7 @@ class _BegehungPageState extends State<BegehungPage>
       children: [
         Card(
           child: ListTile(
-            title: const Text('Datum'),
+            title: const Text('Datum der aktuellen Begehung'),
             subtitle: Text(DateFormat('dd.MM.yyyy').format(_datum)),
           ),
         ),
@@ -7138,6 +7303,11 @@ class _BegehungPageState extends State<BegehungPage>
                     ],
                   ),
                   const SizedBox(height: 8),
+                  Text(
+                    'Begehung am ${_datumText(_datumVon(review))}'
+                    '${_teilnehmerVon(review).isEmpty ? '' : ' · ${_teilnehmerVon(review)}'}',
+                  ),
+                  const SizedBox(height: 6),
                   Text(
                     'Mängel: ${activeDefects.isEmpty ? (review.checkedWithoutDefects ? 'ohne Mängel geprüft' : 'keine Auswahl') : activeDefects.join(', ')}',
                   ),
@@ -7491,6 +7661,11 @@ class GardenReview {
       ((json['photos'] as List<dynamic>?) ?? []).map((e) => e.toString()),
     );
     review.checkedWithoutDefects = json['checkedWithoutDefects'] == true;
+    final datumText = json['datum'] as String?;
+    review.datum = datumText == null || datumText.isEmpty
+        ? null
+        : DateTime.tryParse(datumText);
+    review.teilnehmer = json['teilnehmer'] as String?;
     review.recheckEnabled = json['recheckEnabled'] == true;
     review.fixedDefects.addAll(
       ((json['fixedDefects'] as List<dynamic>?) ?? []).map((e) => e.toString()),
@@ -7508,6 +7683,13 @@ class GardenReview {
   }
 
   String number;
+
+  /// Datum und Teilnehmer/Prüfer dieser Begehung. Werden festgehalten, sobald
+  /// der Garten Inhalt bekommt, und ändern sich nicht mehr, wenn oben auf der
+  /// Seite „Begehung“ ein anderes Datum oder ein anderer Prüfer eingetragen
+  /// wird. null = noch nichts erfasst (es gelten die Angaben oben).
+  DateTime? datum;
+  String? teilnehmer;
   final Map<String, bool> defects;
   final TextEditingController remarkController = TextEditingController();
   final List<String> photos = [];
@@ -7538,6 +7720,8 @@ class GardenReview {
       'recheckEnabled': recheckEnabled,
       'fixedDefects': fixedDefects.toList(),
       'recheckDate': recheckDate?.toIso8601String(),
+      'datum': datum?.toIso8601String(),
+      'teilnehmer': teilnehmer,
     };
   }
 

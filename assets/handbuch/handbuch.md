@@ -22,6 +22,7 @@ Die Gartenbegehung hält fest, welche Mängel bei einer Begehung auf den Parzell
 
 ## Begehung: Grunddaten
 - Datum (antippen für den Kalender), Kleingartenverein, Teilnehmer / Prüfer und Gesamtzahl der Gärten werden sofort gespeichert. Kleingartenverein und Gesamtzahl stehen auch unter Einstellungen › Vereinsangaben.
+- Datum und Teilnehmer / Prüfer gelten für Gärten, die neu erfasst werden. Jede Begehung hält ihr Datum und ihren Prüfer fest, sobald der Garten Inhalt bekommt; ein späteres Datum oben ändert bereits erfasste Begehungen nicht. Im Garten zeigt eine Zeile „Begehung am …“ die Angaben; „Datum/Prüfer ändern“ ändert nur diesen einen Garten. Protokolle, PDFs und die Dateinamen im Datenordner tragen das Datum der jeweiligen Begehung.
 - Vier Kennzahlen zeigen Gesamtzahl, fertig bewertete Gärten, Gärten ohne Mängel und gespeicherte Fotos.
 ![Seite Begehung mit Grunddaten und den vier Kennzahlen](bilder/gb_B2_grunddaten.jpg)
 
