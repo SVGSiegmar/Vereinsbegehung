@@ -5,7 +5,6 @@ import 'dart:ui' as ui;
 
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
     show ByteData, FilteringTextInputFormatter, TextInputFormatter, rootBundle;
@@ -31,7 +30,7 @@ import 'app_version.dart' as ver;
 /// Schriftgröße der Oberfläche (Faktor; nur auf diesem Gerät gespeichert,
 /// bleibt bei „Alles zurücksetzen“ erhalten). Wie in den anderen Apps.
 final ValueNotifier<double> _schriftFaktor = ValueNotifier<double>(
-  !kIsWeb && Platform.isMacOS ? 1.1 : 1.0,
+  Platform.isMacOS ? 1.1 : 1.0,
 );
 
 /// Wählbare Schriftgrößen (wie im Kassenbuch: 70 bis 140 %).
@@ -318,6 +317,10 @@ class _BegehungPageState extends State<BegehungPage> {
   /// true: PDFs tragen das Vereinslogo; false: Logo des Stadtverbands
   /// (Platzhalter). Nur auf diesem Gerät gespeichert.
   bool _pdfLogoVerein = true;
+
+  /// true = das Logo aus dem Ordner „logos“ im Datenordner wird bewusst nicht
+  /// verwendet (die Datei dort gehört der Verwaltung und wird nie gelöscht).
+  bool _datenordnerLogoAus = false;
   bool _kgvBusy = false;
   String _betriebsart = '';
 
@@ -931,9 +934,6 @@ class _BegehungPageState extends State<BegehungPage> {
 
   Uint8List? _bytesFromDataImage(String value) => bytesFromDataImage(value);
 
-  String _dataImageFromBytes(Uint8List bytes, String extension) =>
-      dataImageFromBytes(bytes, extension);
-
   Future<Uint8List?> _createBackupZipBytes({
     required Map<String, List<String>> photoNamesByGarden,
   }) async {
@@ -996,7 +996,6 @@ class _BegehungPageState extends State<BegehungPage> {
   }
 
   Future<List<File>> _backupsLaden() async {
-    if (kIsWeb) return [];
     final ordner = await _backupOrdner();
     final dateien = <File>[];
     await for (final e in ordner.list(followLinks: false)) {
@@ -1107,17 +1106,6 @@ class _BegehungPageState extends State<BegehungPage> {
 
       if (zipped == null) {
         _showMessage('Backup konnte nicht erstellt werden.');
-        return;
-      }
-
-      if (kIsWeb) {
-        await Share.shareXFiles(
-          [XFile.fromData(zipped, mimeType: 'application/zip', name: safeName)],
-          text: 'Backup ${GartenbegehungApp.appTitle}',
-          subject: 'Backup ${GartenbegehungApp.appTitle}',
-        );
-
-        _showMessage('Backup wurde zum Speichern/Teilen bereitgestellt.');
         return;
       }
 
@@ -1238,15 +1226,12 @@ class _BegehungPageState extends State<BegehungPage> {
           jsonDecode(utf8.decode(jsonFile.content as List<int>))
               as Map<String, dynamic>;
 
-      Directory? restoreDir;
-      if (!kIsWeb) {
-        final docsDir = await getApplicationDocumentsDirectory();
-        restoreDir = Directory(
-          '${docsDir.path}${Platform.pathSeparator}backup_restore_photos',
-        );
-        if (!await restoreDir.exists()) {
-          await restoreDir.create(recursive: true);
-        }
+      final restoreDocs = await getApplicationDocumentsDirectory();
+      final restoreDir = Directory(
+        '${restoreDocs.path}${Platform.pathSeparator}backup_restore_photos',
+      );
+      if (!await restoreDir.exists()) {
+        await restoreDir.create(recursive: true);
       }
 
       final reviews = (backupMap['reviews'] as List<dynamic>?) ?? [];
@@ -1260,17 +1245,11 @@ class _BegehungPageState extends State<BegehungPage> {
           final bytes = photoData[name];
           if (bytes == null) continue;
           final filename = name.split('/').last;
-          if (kIsWeb) {
-            restoredPaths.add(
-              _dataImageFromBytes(bytes, _extensionFromPath(filename)),
-            );
-          } else {
-            final outFile = File(
-              '${restoreDir!.path}${Platform.pathSeparator}$filename',
-            );
-            await outFile.writeAsBytes(bytes, flush: true);
-            restoredPaths.add(outFile.path);
-          }
+          final outFile = File(
+            '${restoreDir.path}${Platform.pathSeparator}$filename',
+          );
+          await outFile.writeAsBytes(bytes, flush: true);
+          restoredPaths.add(outFile.path);
         }
         reviewMap['photos'] = restoredPaths;
       }
@@ -1400,15 +1379,12 @@ class _BegehungPageState extends State<BegehungPage> {
         jsonDecode(utf8.decode(jsonFile.content as List<int>))
             as Map<String, dynamic>;
 
-    Directory? restoreDir;
-    if (!kIsWeb) {
-      final docsDir = await getApplicationDocumentsDirectory();
-      restoreDir = Directory(
-        '${docsDir.path}${Platform.pathSeparator}backup_merge_photos',
-      );
-      if (!await restoreDir.exists()) {
-        await restoreDir.create(recursive: true);
-      }
+    final mergeDocs = await getApplicationDocumentsDirectory();
+    final restoreDir = Directory(
+      '${mergeDocs.path}${Platform.pathSeparator}backup_merge_photos',
+    );
+    if (!await restoreDir.exists()) {
+      await restoreDir.create(recursive: true);
     }
 
     var added = 0;
@@ -1428,17 +1404,11 @@ class _BegehungPageState extends State<BegehungPage> {
         if (bytes == null) continue;
         final filename =
             'merge_${DateTime.now().microsecondsSinceEpoch}_${name.split('/').last}';
-        if (kIsWeb) {
-          restoredPaths.add(
-            _dataImageFromBytes(bytes, _extensionFromPath(filename)),
-          );
-        } else {
-          final outFile = File(
-            '${restoreDir!.path}${Platform.pathSeparator}$filename',
-          );
-          await outFile.writeAsBytes(bytes, flush: true);
-          restoredPaths.add(outFile.path);
-        }
+        final outFile = File(
+          '${restoreDir.path}${Platform.pathSeparator}$filename',
+        );
+        await outFile.writeAsBytes(bytes, flush: true);
+        restoredPaths.add(outFile.path);
       }
       reviewMap['photos'] = restoredPaths;
 
@@ -1859,10 +1829,6 @@ class _BegehungPageState extends State<BegehungPage> {
       final bytes = await image.readAsBytes();
       if (bytes.isEmpty) return null;
 
-      if (kIsWeb) {
-        return _dataImageFromBytes(bytes, extension);
-      }
-
       final documentsDirectory = await getApplicationDocumentsDirectory();
       final photoDirectory = Directory(
         '${documentsDirectory.path}${Platform.pathSeparator}garden_photos',
@@ -1982,27 +1948,18 @@ class _BegehungPageState extends State<BegehungPage> {
     final review = _ensureReview(_selectedGarden);
     final addedPhotos = <String>[];
 
-    Directory? photoDir;
-    if (!kIsWeb) {
-      final docsDir = await getApplicationDocumentsDirectory();
-      photoDir = Directory(
-        '${docsDir.path}${Platform.pathSeparator}garden_photos',
-      );
-      if (!await photoDir.exists()) {
-        await photoDir.create(recursive: true);
-      }
+    final photoDocs = await getApplicationDocumentsDirectory();
+    final photoDir = Directory(
+      '${photoDocs.path}${Platform.pathSeparator}garden_photos',
+    );
+    if (!await photoDir.exists()) {
+      await photoDir.create(recursive: true);
     }
 
     for (final file in picked) {
       final ext = _extensionFromPath(file.name);
-      if (kIsWeb) {
-        final bytes = await file.readAsBytes();
-        addedPhotos.add(_dataImageFromBytes(bytes, ext));
-        continue;
-      }
-
       final sourcePath = file.path;
-      if (sourcePath == null || sourcePath.isEmpty || photoDir == null) {
+      if (sourcePath == null || sourcePath.isEmpty) {
         continue;
       }
       final sourceFile = File(sourcePath);
@@ -2871,6 +2828,7 @@ class _BegehungPageState extends State<BegehungPage> {
     try {
       final prefs = await SharedPreferences.getInstance();
       _pdfLogoVerein = prefs.getBool('pdfLogoVerein') ?? true;
+      _datenordnerLogoAus = prefs.getBool('logoDatenordnerAus') ?? false;
     } catch (_) {}
     final logo = await _vereinslogoLaden();
     if (mounted) setState(() => _vereinslogo = logo);
@@ -2882,15 +2840,17 @@ class _BegehungPageState extends State<BegehungPage> {
   Future<Uint8List?> _vereinslogoLaden() async {
     _vereinslogoQuelle = null;
     try {
-      if (!kIsWeb) {
-        for (final e in _logoEndungen) {
-          final f = await _eigenesLogoDatei(e);
-          if (await f.exists()) {
+      for (final e in _logoEndungen) {
+        final f = await _eigenesLogoDatei(e);
+        if (await f.exists()) {
+          final bytes = await f.readAsBytes();
+          if (await _bildGueltig(bytes)) {
             _vereinslogoQuelle = 'eigene';
-            return await f.readAsBytes();
+            return bytes;
           }
         }
       }
+      if (_datenordnerLogoAus) return null;
       final ordner = _kgv.ordner;
       if (ordner == null) return null;
       final logos = Directory('${ordner.wurzel}${Platform.pathSeparator}logos');
@@ -2906,11 +2866,38 @@ class _BegehungPageState extends State<BegehungPage> {
         final kb = _dateiName(b).toLowerCase().startsWith('vereinslogo') ? 0 : 1;
         return ka != kb ? ka.compareTo(kb) : a.path.compareTo(b.path);
       });
-      _vereinslogoQuelle = 'datenordner';
-      return await bilder.first.readAsBytes();
+      for (final bild in bilder) {
+        final bytes = await bild.readAsBytes();
+        if (await _bildGueltig(bytes)) {
+          _vereinslogoQuelle = 'datenordner';
+          return bytes;
+        }
+      }
+      return null;
     } catch (_) {
       return null;
     }
+  }
+
+  /// Ein beschädigtes Bild darf weder die Seitenleiste noch ein PDF stören.
+  Future<bool> _bildGueltig(Uint8List bytes) async {
+    try {
+      final codec = await ui.instantiateImageCodec(bytes);
+      codec.dispose();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _datenordnerLogoAusSetzen(bool aus) async {
+    _datenordnerLogoAus = aus;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('logoDatenordnerAus', aus);
+    } catch (_) {}
+    final logo = await _vereinslogoLaden();
+    if (mounted) setState(() => _vereinslogo = logo);
   }
 
   Future<void> _pdfLogoVereinSetzen(bool verein) async {
@@ -2960,7 +2947,15 @@ class _BegehungPageState extends State<BegehungPage> {
       }
     } catch (_) {}
     final logo = await _vereinslogoLaden();
-    if (mounted) setState(() => _vereinslogo = logo);
+    if (!mounted) return;
+    setState(() => _vereinslogo = logo);
+    _showMessage(
+      logo == null
+          ? 'Das Vereinslogo ist entfernt. Die Seitenleiste zeigt wieder das '
+              'App-Symbol, die PDFs das Logo des Stadtverbands.'
+          : 'Das gewählte Logo ist entfernt. Jetzt gilt das Logo aus dem '
+              'Datenordner.',
+    );
   }
 
   Widget _buildLogoKarte() {
@@ -3039,6 +3034,18 @@ class _BegehungPageState extends State<BegehungPage> {
                     onPressed: _eigenesLogoEntfernen,
                     icon: const Icon(Icons.delete_outline),
                     label: const Text('Gewähltes Logo entfernen'),
+                  ),
+                if (_vereinslogoQuelle == 'datenordner')
+                  OutlinedButton.icon(
+                    onPressed: () => _datenordnerLogoAusSetzen(true),
+                    icon: const Icon(Icons.hide_image_outlined),
+                    label: const Text('Logo aus dem Datenordner nicht verwenden'),
+                  ),
+                if (_datenordnerLogoAus && _vereinslogoQuelle != 'eigene')
+                  OutlinedButton.icon(
+                    onPressed: () => _datenordnerLogoAusSetzen(false),
+                    icon: const Icon(Icons.image_outlined),
+                    label: const Text('Logo aus dem Datenordner wieder verwenden'),
                   ),
               ],
             ),
@@ -3240,6 +3247,11 @@ class _BegehungPageState extends State<BegehungPage> {
     final alterPfad = _kgv.aktiv ? _kgv.pfad : null;
     setState(() => _kgvBusy = true);
     await _kgv.setzen(path);
+    _datenordnerLogoAus = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('logoDatenordnerAus');
+    } catch (_) {}
     await _kgvStatusAktualisieren();
     if (mounted) setState(() => _kgvBusy = false);
     if (alterPfad != null && mounted) {
@@ -3638,23 +3650,6 @@ class _BegehungPageState extends State<BegehungPage> {
         return;
       }
       final zippedBytes = Uint8List.fromList(zipped);
-
-      if (kIsWeb) {
-        await Share.shareXFiles(
-          [
-            XFile.fromData(
-              zippedBytes,
-              mimeType: 'application/zip',
-              name: safeName,
-            ),
-          ],
-          text: 'Garten-Protokolle ${GartenbegehungApp.appTitle}',
-          subject: 'Garten-Protokolle ${GartenbegehungApp.appTitle}',
-        );
-
-        _showMessage('Garten-PDFs wurden zum Speichern/Teilen bereitgestellt.');
-        return;
-      }
 
       final selectedPath = await FilePicker.saveFile(
         dialogTitle: 'Garten-PDFs speichern',
@@ -4571,7 +4566,6 @@ class _BegehungPageState extends State<BegehungPage> {
   }
 
   Future<List<File>> _gespeichertePdfsLaden() async {
-    if (kIsWeb) return [];
     final ordner = await pdfAblageOrdner();
     final dateien = <File>[];
     await for (final e in ordner.list(followLinks: false)) {
@@ -5479,7 +5473,7 @@ class _BegehungPageState extends State<BegehungPage> {
                                               ),
                                         ),
                                       )
-                                    else if (!kIsWeb)
+                                    else
                                       ClipRRect(
                                         borderRadius: BorderRadius.circular(12),
                                         child: Image.file(
