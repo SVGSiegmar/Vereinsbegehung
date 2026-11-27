@@ -41,8 +41,8 @@ android {
         applicationId = "de.andre.klemmstein.gartenbegehung"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
-        versionCode = 40
-        versionName = "4.0.0"
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
         manifestPlaceholders["appName"] = "Gartenbegehungen"
     }
 
