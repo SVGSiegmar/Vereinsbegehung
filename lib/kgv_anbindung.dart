@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:svg_datenordner/svg_datenordner.dart';
 
+import 'svgcloud_anbindung.dart';
+
 const MethodChannel _macOrdnerKanal = MethodChannel('svg/ordner');
 
 /// Auf dem Mac: Freigabe für einen gewählten Ordner dauerhaft merken,
@@ -34,10 +36,30 @@ class KgvAnbindung {
 
   DatenordnerEinstellung einstellung = DatenordnerEinstellung.nurLokal;
 
-  bool get aktiv => einstellung.istGemeinsam;
-  String get pfad => einstellung.pfad;
+  /// Zugriff auf die SVGCloud (Token im sicheren Speicher des Systems).
+  late final SvgCloudAnbindung cloud = SvgCloudAnbindung(app: app);
 
-  Datenordner? get ordner => aktiv ? Datenordner(einstellung.pfad) : null;
+  /// true = Speicherort ist die SVGCloud.
+  bool get istCloud => einstellung.speicherart == Speicherart.svgCloud;
+
+  /// true = ein gemeinsamer Speicherort ist eingestellt (Ordner oder SVGCloud).
+  bool get aktiv => einstellung.istGemeinsam || istCloud;
+
+  /// Pfad des Datenordners; bei der SVGCloud leer.
+  String get pfad => einstellung.istGemeinsam ? einstellung.pfad : '';
+
+  /// Kennzeichnung des Speicherorts, z. B. um zu merken, wohin Protokolle
+  /// abgelegt wurden: der Ordnerpfad oder „svgcloud“.
+  String get ablageKennung => istCloud ? 'svgcloud' : pfad;
+
+  /// Ohne Netz: Der gelesene Stand stammt aus dem Zwischenspeicher.
+  bool get offline => istCloud && cloud.offline;
+
+  /// Zeitpunkt des angezeigten SVGCloud-Standes.
+  DateTime? get cloudStand => cloud.stand;
+
+  Datenordner? get ordner =>
+      einstellung.istGemeinsam ? Datenordner(einstellung.pfad) : null;
 
   GemeinsameDaten? get daten {
     final o = ordner;
@@ -71,10 +93,28 @@ class KgvAnbindung {
     if (p.isNotEmpty) await ordnerFreigabeMerken(p);
   }
 
+  /// Speicherort SVGCloud einstellen (nach erfolgreicher Kopplung).
+  Future<void> setzenCloud() async {
+    einstellung = const DatenordnerEinstellung(speicherart: Speicherart.svgCloud);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_schluessel, jsonEncode(einstellung.toJson()));
+  }
+
+  /// Trennt die SVGCloud: löscht nur den Zugang auf diesem Gerät (und den
+  /// Zwischenspeicher), in der Cloud bleibt alles.
+  Future<void> trennenCloud() async {
+    await cloud.entkoppeln();
+    await setzen(null);
+  }
+
   /// Liest den aktuellen Stand. null = kein Ordner eingestellt oder noch
   /// keine app_daten.json darin. Fehler (Ordner nicht erreichbar, Datei
   /// beschädigt) werden als Exception weitergereicht.
   Future<KgvDaten?> lesen() async {
+    if (istCloud) {
+      if (!await cloud.gekoppelt()) throw SvgCloudNichtGekoppelt();
+      return cloud.kgvLesen();
+    }
     final gd = daten;
     if (gd == null) return null;
     if (!await gd.ordner.erreichbar()) {
