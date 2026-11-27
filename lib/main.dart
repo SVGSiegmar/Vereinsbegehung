@@ -5494,24 +5494,6 @@ class _BegehungPageState extends State<BegehungPage> {
                                                 ),
                                               ),
                                         ),
-                                      )
-                                    else
-                                      Container(
-                                        width: double.infinity,
-                                        height: 160,
-                                        color: Colors.black12,
-                                        alignment: Alignment.center,
-                                        child: const Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            Icon(Icons.image_not_supported),
-                                            SizedBox(height: 8),
-                                            Text(
-                                              'Bild konnte nicht gelesen werden.',
-                                            ),
-                                          ],
-                                        ),
                                       ),
                                     const SizedBox(height: 4),
                                     OutlinedButton.icon(
