@@ -6257,7 +6257,13 @@ class _BegehungPageState extends State<BegehungPage>
                     '${DateFormat('dd.MM.yyyy HH:mm').format(datei.lastModifiedSync())}'
                     ' · ${_groesseText(datei.lengthSync())}',
                   ),
-                  onTap: () => _dokumentOeffnen(datei),
+                  onTap: () => _dokumentOeffnen(
+                    _AblageDokument(
+                      name: _dateiName(datei),
+                      ort: '',
+                      datei: datei,
+                    ),
+                  ),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

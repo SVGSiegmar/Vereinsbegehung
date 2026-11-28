@@ -11,7 +11,12 @@ import 'package:svg_datenordner/svg_datenordner.dart';
 /// (Windows). Der Token steht nie in den Einstellungen oder Vereinsdaten.
 class SicherheitsTokenSpeicher implements SvgCloudTokenSpeicher {
   SicherheitsTokenSpeicher({FlutterSecureStorage? speicher})
-      : _speicher = speicher ?? const FlutterSecureStorage();
+      : _speicher = speicher ??
+            const FlutterSecureStorage(
+              // macOS: klassischer Schluesselbund, braucht kein
+              // Provisioning-Profil (iOS ignoriert die Angabe).
+              mOptions: MacOsOptions(useDataProtectionKeyChain: false),
+            );
 
   static const String _schluessel = 'svgcloud_geraete_token_gartenbegehung';
   final FlutterSecureStorage _speicher;
@@ -133,7 +138,7 @@ class SvgCloudAnbindung {
       final z = await zwischenspeicher();
       final f = File('${z.path}${Platform.pathSeparator}'
           '${SvgCloudVerbindung.pfadNormal(pfad).replaceAll('/', '__')}.stand.json');
-      if (await f.exists()) return f.lastModified();
+      if (await f.exists()) return await f.lastModified();
     } catch (_) {}
     return null;
   }
