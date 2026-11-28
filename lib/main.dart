@@ -485,8 +485,8 @@ class _BegehungPageState extends State<BegehungPage>
   @override
   void initState() {
     super.initState();
-    _vereinController.addListener(_saveData);
-    _teilnehmerController.addListener(_saveData);
+    _vereinController.addListener(_kopfGeaendert);
+    _teilnehmerController.addListener(_kopfGeaendert);
     _gesamtGaertenController.addListener(_saveData);
     WidgetsBinding.instance.addObserver(this);
     final datenGeladen = _meinNameLaden().then((_) => _loadSavedData());
@@ -854,8 +854,17 @@ class _BegehungPageState extends State<BegehungPage>
       _customFields.add(field);
     }
 
+    // Bereits erfasste Begehungen behalten ihre Angaben, bevor die Werte
+    // oben durch die der Sicherung ersetzt werden.
+    _begehungStempeln(
+      verein: _vereinAlt,
+      teilnehmer: _teilnehmerAlt,
+      datum: _datumAlt,
+    );
+    _kopfOhneStempel = true;
     _vereinController.text = (data['verein'] as String?) ?? '';
     _teilnehmerController.text = (data['teilnehmer'] as String?) ?? '';
+    _kopfOhneStempel = false;
 
     final gesamtGaertenRaw = data['gesamtGaerten'];
     final gesamtGaerten =
@@ -866,6 +875,9 @@ class _BegehungPageState extends State<BegehungPage>
     if (savedDate != null && savedDate.isNotEmpty) {
       _datum = DateTime.tryParse(savedDate) ?? _datum;
     }
+    _vereinAlt = _vereinController.text.trim();
+    _teilnehmerAlt = _teilnehmerController.text.trim();
+    _datumAlt = _datum;
 
     final rawSelectedGarden = data['selectedGarden'];
     _selectedGarden = _normalizeGardenNumber(
@@ -1724,6 +1736,7 @@ class _BegehungPageState extends State<BegehungPage>
       // nicht die dieses Geräts.
       reviewMap['datum'] ??= backupMap['datum'];
       reviewMap['teilnehmer'] ??= backupMap['teilnehmer'];
+      reviewMap['verein'] ??= backupMap['verein'];
 
       final review = GardenReview.fromJson(reviewMap);
       final number = _normalizeGardenNumber(review.number);
@@ -2114,6 +2127,7 @@ class _BegehungPageState extends State<BegehungPage>
     _searchController.clear();
     _gardenInputController.clear();
     _datum = DateTime.now();
+    _datumAlt = _datum;
     _selectedGarden = '';
     _vereinSignatureBytes = null;
     _vereinSignatureName = '';
@@ -2260,20 +2274,61 @@ class _BegehungPageState extends State<BegehungPage>
   /// Inhalt bekommen keine eigenen Angaben (sie übernehmen später die oben
   /// eingetragenen), damit ein späteres Datum oder ein anderer Prüfer an den
   /// bereits erfassten Begehungen nichts ändert.
-  void _begehungStempeln() {
+  void _begehungStempeln({String? verein, String? teilnehmer, DateTime? datum}) {
     for (final review in _reviews.values) {
       if (review.hasContent || review.status != GardenStatus.open) {
         if (review.datum == null && _meinName.isNotEmpty) {
           review.erfasstVon = _meinName;
         }
-        review.datum ??= _datum;
-        review.teilnehmer ??= _teilnehmerController.text.trim();
+        review.datum ??= datum ?? _datum;
+        review.teilnehmer ??= teilnehmer ?? _teilnehmerController.text.trim();
+        review.verein ??= verein ?? _vereinController.text.trim();
       } else {
         review.datum = null;
         review.teilnehmer = null;
+        review.verein = null;
         review.erfasstVon = null;
       }
     }
+  }
+
+  // Werte der Kopfzeile (Datum, Verein, Prüfer) vor der letzten Änderung.
+  // Sie werden an bereits erfasste Begehungen vergeben, BEVOR die neue
+  // Eingabe gilt - sonst bekäme eine noch nicht festgehaltene Begehung schon
+  // den neuen Wert.
+  String _vereinAlt = '';
+  String _teilnehmerAlt = '';
+  DateTime? _datumAlt;
+  bool _kopfOhneStempel = false;
+
+  void _kopfGeaendert() {
+    if (!_kopfOhneStempel) {
+      _begehungStempeln(
+        verein: _vereinAlt,
+        teilnehmer: _teilnehmerAlt,
+        datum: _datumAlt,
+      );
+    }
+    _vereinAlt = _vereinController.text.trim();
+    _teilnehmerAlt = _teilnehmerController.text.trim();
+    _saveData();
+  }
+
+  /// Verein dieser Begehung (eigene Angabe, sonst der oben eingetragene).
+  String _vereinVon(GardenReview review) =>
+      (review.verein ?? _vereinController.text).trim();
+
+  /// Verein(e) für das Gesamtprotokoll.
+  String _vereinTextFuer(List<GardenReview> reviews) {
+    final namen = <String>{
+      for (final r in reviews)
+        if (_vereinVon(r).isNotEmpty) _vereinVon(r),
+    };
+    if (namen.isEmpty) {
+      final v = _vereinController.text.trim();
+      return v.isEmpty ? '-' : v;
+    }
+    return namen.join('; ');
   }
 
   /// Datum und Prüfer nur dieser einen Begehung ändern.
@@ -2354,7 +2409,9 @@ class _BegehungPageState extends State<BegehungPage>
       lastDate: DateTime(2100),
     );
     if (picked != null) {
+      _begehungStempeln(datum: _datum);
       setState(() => _datum = picked);
+      _datumAlt = picked;
       _saveData();
     }
   }
@@ -2762,12 +2819,7 @@ class _BegehungPageState extends State<BegehungPage>
                     1: const pw.FlexColumnWidth(5),
                   },
                   children: [
-                    _pdfRow(
-                      'Kleingartenverein',
-                      _vereinController.text.isEmpty
-                          ? '-'
-                          : _vereinController.text,
-                    ),
+                    _pdfRow('Kleingartenverein', _vereinTextFuer(reviews)),
                     _pdfRow('Teilnehmer / Prüfer', teilnehmerText),
                     _pdfRow('Anzahl bewerteter Gärten', '${reviews.length}'),
                     _pdfRow('Gesamtzahl der Gärten', '$_totalGardensCount'),
@@ -3167,9 +3219,7 @@ class _BegehungPageState extends State<BegehungPage>
                   children: [
                     _pdfRow(
                       'Kleingartenverein',
-                      _vereinController.text.isEmpty
-                          ? '-'
-                          : _vereinController.text,
+                      _vereinVon(review).isEmpty ? '-' : _vereinVon(review),
                     ),
                     _pdfRow(
                       'Teilnehmer / Prüfer',
@@ -4447,9 +4497,10 @@ class _BegehungPageState extends State<BegehungPage>
       'g': review.toJson()
         ..remove('datum')
         ..remove('teilnehmer')
+        ..remove('verein')
         ..remove('erfasstVon'),
       'd': DateFormat('yyyy-MM-dd').format(_datumVon(review)),
-      'v': _vereinController.text.trim(),
+      'v': _vereinVon(review),
       't': _teilnehmerVon(review),
       'sv': '$_vereinSignatureName${_vereinSignatureDate?.toIso8601String() ?? ''}',
       'sp': '$_prueferSignatureName${_prueferSignatureDate?.toIso8601String() ?? ''}',
@@ -7840,6 +7891,7 @@ class GardenReview {
         ? null
         : DateTime.tryParse(datumText);
     review.teilnehmer = json['teilnehmer'] as String?;
+    review.verein = json['verein'] as String?;
     final erfasst = (json['erfasstVon'] as String?)?.trim();
     review.erfasstVon = erfasst == null || erfasst.isEmpty ? null : erfasst;
     review.recheckEnabled = json['recheckEnabled'] == true;
@@ -7866,6 +7918,7 @@ class GardenReview {
   /// wird. null = noch nichts erfasst (es gelten die Angaben oben).
   DateTime? datum;
   String? teilnehmer;
+  String? verein;
 
   /// „erfasst von“: der Name, den die Person auf diesem Gerät eingetragen
   /// hatte, als der Garten Inhalt bekam (zusätzlich zu den Teilnehmern).
@@ -7903,6 +7956,7 @@ class GardenReview {
       'recheckDate': recheckDate?.toIso8601String(),
       'datum': datum?.toIso8601String(),
       'teilnehmer': teilnehmer,
+      'verein': verein,
       'erfasstVon': erfasstVon,
     };
   }
