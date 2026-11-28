@@ -795,7 +795,7 @@ packages:
       path: "../../Pakete/svg_datenordner"
       relative: true
     source: path
-    version: "0.6.0"
+    version: "0.7.0"
   term_glyph:
     dependency: transitive
     description:
