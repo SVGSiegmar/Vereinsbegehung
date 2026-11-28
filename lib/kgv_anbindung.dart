@@ -36,6 +36,12 @@ class KgvAnbindung {
 
   DatenordnerEinstellung einstellung = DatenordnerEinstellung.nurLokal;
 
+  /// „Mein Name auf diesem Gerät“. Geht beim Speichern als Benutzer an
+  /// svg_datenordner (Schreibsperre: „belegt von <Name> (<App>)“). Ohne Namen
+  /// steht der Rechnername darin. Später kann hier der Anmeldename aus
+  /// `daten/benutzer.json` eingesetzt werden.
+  String benutzerName = '';
+
   /// Zugriff auf die SVGCloud (Token im sicheren Speicher des Systems).
   late final SvgCloudAnbindung cloud = SvgCloudAnbindung(app: app);
 
@@ -142,6 +148,9 @@ class KgvAnbindung {
     }
   }
 
-  static String _benutzer() =>
-      Platform.environment['USER'] ?? Platform.environment['USERNAME'] ?? '';
+  String _benutzer() => benutzerName.trim().isNotEmpty
+      ? benutzerName.trim()
+      : (Platform.environment['USER'] ??
+            Platform.environment['USERNAME'] ??
+            '');
 }

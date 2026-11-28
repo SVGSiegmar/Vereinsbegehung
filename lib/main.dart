@@ -316,6 +316,14 @@ class _BegehungPageState extends State<BegehungPage>
   DateTime? _kgvStand;
   final TextEditingController _ordnerPfadController = TextEditingController();
 
+  /// „Mein Name auf diesem Gerät“: nur hier gespeichert (keine Anmeldung).
+  /// Später kann der Anmeldename aus svg_datenordner (daten/benutzer.json)
+  /// diesen Wert ersetzen – alle Stellen lesen nur [_meinName].
+  final TextEditingController _meinNameController = TextEditingController();
+  String _meinName = '';
+  static const String _meinNameSchluessel = 'mein_name_v1';
+  static const String _meinNameGefragtSchluessel = 'mein_name_gefragt_v1';
+
   /// Zeitpunkt der letzten Speicherung der Begehungsdaten auf diesem Gerät
   /// (für die Statuszeile unter „Speicherort und Datensicherung“).
   final ValueNotifier<DateTime?> _zuletztGespeichert =
@@ -481,7 +489,7 @@ class _BegehungPageState extends State<BegehungPage>
     _teilnehmerController.addListener(_saveData);
     _gesamtGaertenController.addListener(_saveData);
     WidgetsBinding.instance.addObserver(this);
-    final datenGeladen = _loadSavedData();
+    final datenGeladen = _meinNameLaden().then((_) => _loadSavedData());
     final kgvGeladen = _kgv.laden().then((_) async {
       await _zuletztGespeichertLaden();
       await _protokollAbgelegtLaden();
@@ -514,6 +522,7 @@ class _BegehungPageState extends State<BegehungPage>
     }
     _newFieldController.dispose();
     _ordnerPfadController.dispose();
+    _meinNameController.dispose();
     _zuletztGespeichert.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -2116,6 +2125,103 @@ class _BegehungPageState extends State<BegehungPage>
     if (mounted) setState(() {});
   }
 
+  Future<void> _meinNameLaden() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _meinName = (prefs.getString(_meinNameSchluessel) ?? '').trim();
+    } catch (_) {}
+    _meinNameController.text = _meinName;
+    _kgv.benutzerName = _meinName;
+  }
+
+  /// Speichert den Namen (nur auf diesem Gerät). Wird er zum ersten Mal
+  /// eingetragen, bekommen die bereits erfassten Begehungen ohne Namen
+  /// diesen Namen (das Gerät gehört der Person, die darauf erfasst hat);
+  /// später ändert ein anderer Name an bestehenden Einträgen nichts.
+  Future<void> _meinNameSetzen(String name) async {
+    final neu = name.trim();
+    final warLeer = _meinName.isEmpty;
+    _meinName = neu;
+    _kgv.benutzerName = neu;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_meinNameSchluessel, neu);
+      await prefs.setBool(_meinNameGefragtSchluessel, true);
+    } catch (_) {}
+    if (warLeer && neu.isNotEmpty) {
+      for (final review in _reviews.values) {
+        if (review.hasContent && (review.erfasstVon ?? '').isEmpty) {
+          review.erfasstVon = neu;
+        }
+      }
+    }
+    if (mounted) setState(() {});
+    await _saveData();
+  }
+
+  /// Beim ersten Speichern in den gemeinsamen Speicherort einmal freundlich
+  /// nach dem Namen fragen; überspringbar, wird nicht wieder gefragt.
+  Future<void> _namenErfragenFallsNoetig() async {
+    if (_meinName.isNotEmpty || !mounted) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_meinNameGefragtSchluessel) ?? false) return;
+      await prefs.setBool(_meinNameGefragtSchluessel, true);
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    final eingabe = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Wie heißt du?'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Die App braucht keine Anmeldung. Dein Name wird bei neu '
+                'erfassten Gärten als „erfasst von“ vermerkt, damit im Verein '
+                'erkennbar ist, wer das Protokoll angelegt hat. Er wird nur '
+                'auf diesem Gerät gespeichert. Du kannst das auch '
+                'überspringen und später unter „Einstellungen“ eintragen.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: eingabe,
+                autofocus: true,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  labelText: 'Mein Name',
+                ),
+                onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Überspringen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, eingabe.text.trim()),
+            child: const Text('Speichern'),
+          ),
+        ],
+      ),
+    );
+    if (name != null && name.isNotEmpty) await _meinNameSetzen(name);
+  }
+
+  /// „ · erfasst von <Name>“ für Anzeigen, leer ohne Namen.
+  String _erfasstText(GardenReview review) =>
+      (review.erfasstVon ?? '').isEmpty ? '' : ' · erfasst von ${review.erfasstVon}';
+
   /// Datum dieser Begehung (eigenes, sonst das oben eingetragene).
   DateTime _datumVon(GardenReview review) => review.datum ?? _datum;
 
@@ -2157,11 +2263,15 @@ class _BegehungPageState extends State<BegehungPage>
   void _begehungStempeln() {
     for (final review in _reviews.values) {
       if (review.hasContent || review.status != GardenStatus.open) {
+        if (review.datum == null && _meinName.isNotEmpty) {
+          review.erfasstVon = _meinName;
+        }
         review.datum ??= _datum;
         review.teilnehmer ??= _teilnehmerController.text.trim();
       } else {
         review.datum = null;
         review.teilnehmer = null;
+        review.erfasstVon = null;
       }
     }
   }
@@ -2827,6 +2937,8 @@ class _BegehungPageState extends State<BegehungPage>
                             ? '-'
                             : _teilnehmerVon(review),
                       ),
+                      if ((review.erfasstVon ?? '').isNotEmpty)
+                        _pdfRow('Erfasst von', review.erfasstVon!),
                       _pdfRow(
                         'Mängel',
                         activeDefects.isEmpty
@@ -3065,6 +3177,8 @@ class _BegehungPageState extends State<BegehungPage>
                           ? '-'
                           : _teilnehmerVon(review),
                     ),
+                    if ((review.erfasstVon ?? '').isNotEmpty)
+                      _pdfRow('Erfasst von', review.erfasstVon!),
                     _pdfRow('Garten', review.number),
                     _pdfRow('Status', review.statusLabel),
                   ],
@@ -4332,7 +4446,8 @@ class _BegehungPageState extends State<BegehungPage>
     final text = jsonEncode({
       'g': review.toJson()
         ..remove('datum')
-        ..remove('teilnehmer'),
+        ..remove('teilnehmer')
+        ..remove('erfasstVon'),
       'd': DateFormat('yyyy-MM-dd').format(_datumVon(review)),
       'v': _vereinController.text.trim(),
       't': _teilnehmerVon(review),
@@ -4409,6 +4524,7 @@ class _BegehungPageState extends State<BegehungPage>
     final ordner = _kgv.ordner;
     final cloud = _kgv.istCloud ? _kgv.cloud : null;
     if (ordner == null && cloud == null) return 0;
+    await _namenErfragenFallsNoetig();
     KgvDaten? kgv;
     try {
       kgv = await _kgv.lesen();
@@ -5668,6 +5784,8 @@ class _BegehungPageState extends State<BegehungPage>
       children: [
         _abschnittTitel('Vereinsangaben'),
         _buildVereinsangabenKarte(),
+        _abschnittTitel('Mein Name'),
+        _buildMeinNameKarte(),
         _abschnittTitel('Logo'),
         _buildLogoKarte(),
         _abschnittTitel('Speicherort und Datensicherung'),
@@ -5733,6 +5851,54 @@ class _BegehungPageState extends State<BegehungPage>
           ),
         ],
       ],
+    );
+  }
+
+  Widget _buildMeinNameKarte() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _meinNameController,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                      labelText: 'Mein Name auf diesem Gerät',
+                    ),
+                    onSubmitted: (v) async {
+                      await _meinNameSetzen(v);
+                      _showMessage('Name gespeichert.');
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.tonal(
+                  onPressed: () async {
+                    await _meinNameSetzen(_meinNameController.text);
+                    _showMessage('Name gespeichert.');
+                  },
+                  child: const Text('Speichern'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Die App braucht keine Anmeldung. Der Name wird nur auf diesem '
+              'Gerät gespeichert. Bei neu erfassten Gärten steht er als '
+              '„erfasst von“ im Protokoll, zusätzlich zu den Teilnehmern. '
+              'Ohne Name bleibt das Feld leer.',
+              style: TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -6732,7 +6898,8 @@ class _BegehungPageState extends State<BegehungPage>
                               Expanded(
                                 child: Text(
                                   'Begehung am ${_datumText(_datumVon(selectedReview))}'
-                                  '${_teilnehmerVon(selectedReview).isEmpty ? '' : ' · ${_teilnehmerVon(selectedReview)}'}',
+                                  '${_teilnehmerVon(selectedReview).isEmpty ? '' : ' · ${_teilnehmerVon(selectedReview)}'}'
+                                  '${_erfasstText(selectedReview)}',
                                   style: const TextStyle(
                                     fontSize: 13,
                                     color: Colors.black54,
@@ -7305,7 +7472,8 @@ class _BegehungPageState extends State<BegehungPage>
                   const SizedBox(height: 8),
                   Text(
                     'Begehung am ${_datumText(_datumVon(review))}'
-                    '${_teilnehmerVon(review).isEmpty ? '' : ' · ${_teilnehmerVon(review)}'}',
+                    '${_teilnehmerVon(review).isEmpty ? '' : ' · ${_teilnehmerVon(review)}'}'
+                    '${_erfasstText(review)}',
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -7666,6 +7834,8 @@ class GardenReview {
         ? null
         : DateTime.tryParse(datumText);
     review.teilnehmer = json['teilnehmer'] as String?;
+    final erfasst = (json['erfasstVon'] as String?)?.trim();
+    review.erfasstVon = erfasst == null || erfasst.isEmpty ? null : erfasst;
     review.recheckEnabled = json['recheckEnabled'] == true;
     review.fixedDefects.addAll(
       ((json['fixedDefects'] as List<dynamic>?) ?? []).map((e) => e.toString()),
@@ -7690,6 +7860,11 @@ class GardenReview {
   /// wird. null = noch nichts erfasst (es gelten die Angaben oben).
   DateTime? datum;
   String? teilnehmer;
+
+  /// „erfasst von“: der Name, den die Person auf diesem Gerät eingetragen
+  /// hatte, als der Garten Inhalt bekam (zusätzlich zu den Teilnehmern).
+  /// null = kein Name eingetragen.
+  String? erfasstVon;
   final Map<String, bool> defects;
   final TextEditingController remarkController = TextEditingController();
   final List<String> photos = [];
@@ -7722,6 +7897,7 @@ class GardenReview {
       'recheckDate': recheckDate?.toIso8601String(),
       'datum': datum?.toIso8601String(),
       'teilnehmer': teilnehmer,
+      'erfasstVon': erfasstVon,
     };
   }
 
