@@ -196,7 +196,7 @@ class NutzungsbedingungenSeite extends StatefulWidget {
     required this.onSchliessen,
   });
 
-  /// Version mit Build-Nummer, z. B. „4.2.3 (Build 48)“.
+  /// Version mit Build-Nummer, z. B. „4.3.0 (Build 48)“.
   final String version;
 
   /// Datum und Uhrzeit des Programmstands.

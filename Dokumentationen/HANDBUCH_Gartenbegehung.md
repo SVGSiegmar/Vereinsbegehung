@@ -1,6 +1,6 @@
 # Handbuch Gartenbegehung – Zuarbeit für das gemeinsame Handbuch
 
-Stand: 29.11.2026 · veröffentlicht: 4.2.2 (47) · im Quellcode: 4.2.3 (48), noch nicht gebaut (Build 48 enthält die gemeinsamen Festlegungen vom 26.11.2026, alles noch ungetestet). Abschnitte mit „(ab Build 48)“ gelten erst nach dem nächsten Build und sind noch nicht getestet.
+Stand: 29.11.2026 · veröffentlicht: 4.2.2 (47) · im Quellcode: 4.3.0 (48), noch nicht gebaut (Build 48 enthält die gemeinsamen Festlegungen vom 26.11.2026, alles noch ungetestet). Abschnitte mit „(ab Build 48)“ gelten erst nach dem nächsten Build und sind noch nicht getestet.
 Quelle: Programmcode `lib/main.dart` (Flutter) und `MERKZETTEL.md` der Gartenbegehung.
 Aufbau wie das Handbuch der Kleingartenverwaltung: **Teil A** nennt, wo die Gartenbegehung von den gemeinsamen Kapiteln abweicht; **Teil B** ist das Kapitel der Gartenbegehung. Gemeint ist die Ausgabe **„Gartenbegehung für Vereine“** (ohne Punktebewertung des Vereins; das „Punkteprotokoll“ gibt es in dieser Ausgabe nicht).
 
