@@ -117,17 +117,17 @@ Aufbau wie das Handbuch der Kleingartenverwaltung: **Teil A** nennt, wo die Gart
 Die Gartenbegehung hält fest, welche Mängel auf den Parzellen eines Vereins gefunden wurden, und erzeugt daraus ein Protokoll als PDF. Sie arbeitet auch **ohne Netz** (Kamera, Speicherung und PDF laufen auf dem Gerät) – ideal in der Gartenanlage ohne WLAN und Mobilfunk.
 
 Typischer Ablauf:
-1. **Grunddaten** eintragen (Datum, Verein, Prüfer) – oder mit „Verein und Gärten laden“ aus der Kleingartenverwaltung übernehmen.
+1. **Grunddaten** prüfen: Datum (mit heute vorbelegt), Verein (fest aus den Einstellungen), Prüfer (jeden Tag neu eintragen) – oder mit „Verein und Gärten laden“ aus der Kleingartenverwaltung übernehmen.
 2. Gartennummer auswählen oder neu anlegen.
 3. **Mängel abhaken**, Bemerkung schreiben, Fotos machen.
-4. Garten als **fertig** markieren; weiter mit dem nächsten.
-5. In der **Übersicht** kontrollieren und die Unterschriften (Kenntnisnahme) einholen.
+4. Im Garten **unterschreiben** lassen (Verein, Prüfer) und den Garten mit **Garten als fertig markieren** speichern: danach unveränderbar. Weiter mit dem nächsten.
+5. In der **Übersicht** kontrollieren.
 6. **PDF erstellen** (ganzes Protokoll oder je Garten), speichern, teilen oder drucken.
-7. Bei Bedarf **Nachkontrolle** (behobene Mängel abhaken) und neues PDF.
+7. Bei Bedarf **Nachkontrolle** (behobene Mängel abhaken, neu unterschreiben, unveränderbar speichern; mehrere möglich) und neues PDF.
 8. Eine **Sicherung** erstellen, bevor die App aktualisiert wird oder das Gerät wechselt.
 
 ## B2. Seite „Begehung“: Grunddaten
-Oben stehen vier Felder: **Datum** (antippen für Kalender), **Kleingartenverein**, **Teilnehmer / Prüfer**, **Gesamtzahl Anlage** (Gesamtzahl der Gärten). Diese Eingaben werden sofort gespeichert. Kleingartenverein und Gesamtzahl stehen auch unter **Einstellungen › Vereinsangaben** (dieselben Daten).
+Oben stehen vier Felder: **Datum** (antippen für Kalender), **Kleingartenverein** (nur Anzeige, wird unter Einstellungen › Vereinsangaben festgelegt), darunter **Teilnehmer / Prüfer** und **Gesamtzahl Anlage** (Gesamtzahl der Gärten). Diese Eingaben werden sofort gespeichert. Das Datum steht am ersten Start eines Tages auf heute; der **Prüfer wird an jedem neuen Tag geleert** und muss neu eingetragen werden. Jede Begehung hält Datum, Verein und Prüfer fest, sobald der Garten Inhalt bekommt; spätere Änderungen oben ändern erfasste Gärten nicht. Im Garten stehen die Zeilen „Begehung am …“, „Verein“ und „Prüfer“; **Datum/Prüfer ändern** (unter dem Datum) wirkt nur für diesen Garten und nur bis zum Speichern.
 
 Darunter vier Kennzahlen: **Gesamtzahl Anlage**, **fertig bewertet**, **ohne Mängel**, **gespeicherte Fotos**.
 
@@ -138,16 +138,16 @@ Datum und Teilnehmer / Prüfer gelten für **neu erfasste Gärten** (**ab Build 
 ## B3. Garten auswählen oder neu anlegen
 - Gartennummer eintippen (z. B. `42` oder `42 B`) und bestätigen: Ein neuer Garten wird angelegt, ein vorhandener ausgewählt.
 - **Garten suchen** filtert die Liste. Die Gärten stehen als Kacheln: **fertig** hellgrün mit Häkchen, **in Bearbeitung** hellorange, ausgewählt dunkelgrün.
-- **Gartennummer ändern** korrigiert eine falsch angelegte Nummer.
+- **Gartennummer ändern** korrigiert eine falsch angelegte Nummer, möglich bis zum Speichern des Gartens.
 - **Verein und Gärten laden** (Einstellungen › Datenordner) legt alle Gartennummern des Vereins aus der Kleingartenverwaltung an, ohne bereits Erfasstes zu verändern.
 
 ![Gartenkacheln](../assets/handbuch/bilder/gb_B3_gartenkacheln.jpg)
 
 ## B4. Bewertung eines Gartens (Mängelliste)
 Unter „Bewertung Garten <Nr>“ steht die Liste der Mängel zum Abhaken. Zurzeit 25 Standardmängel, zum Beispiel: „1/3 Wirtschaft fehlt“, „Zu hohe Hecke am Weg“, „Beete fehlen“, „Obstbäume fehlen“, „Garten verwildert“, „Vermüllung der Parzelle“, „unzulässige Bebauung und Versiegelung von Flächen“, „Solaranlage vorhanden“, „Invasive Pflanzen vorhanden“.
-- **Ohne Mängel erfassen:** Wenn die Parzelle ohne Beanstandung ist, diesen Knopf antippen. Der Garten zählt dann als „ohne Mängel geprüft“. Wird danach ein Mangel angehakt, entfällt diese Markierung.
+- **Ohne Mängel erfassen:** Wenn die Parzelle ohne Beanstandung ist, diesen Knopf antippen. Der Garten zählt dann als „ohne Mängel geprüft“. Wird danach ein Mangel angehakt, entfällt diese Markierung. Die Parzelle ist damit noch nicht gespeichert (erst unterschreiben, dann **Garten als fertig markieren**).
 - **Bemerkung:** freier Text je Garten.
-- **Status** (Chip am Garten): **offen** (noch nichts erfasst), **in Bearbeitung** (sobald ein Mangel, ein Foto, eine Bemerkung oder „ohne Mängel“ erfasst ist), **fertig** (Knopf **Garten als fertig markieren**). Fällt der Inhalt ganz weg, wird der Garten wieder „offen“.
+- **Status** (Chip am Garten): **offen** (noch nichts erfasst), **in Bearbeitung** (sobald ein Mangel, ein Foto, eine Bemerkung oder „ohne Mängel“ erfasst ist), **fertig** (Knopf **Garten als fertig markieren** = Speichern, danach gesperrt, siehe B7). Fällt der Inhalt ganz weg, wird der Garten wieder „offen“.
 
 ![Mängelliste eines Gartens](../assets/handbuch/bilder/gb_B4_maengelliste.jpg)
 
@@ -168,21 +168,25 @@ Eigene Mängel/Kriterien, die der Verein zusätzlich prüfen möchte:
 
 ![Fotos zu einem Garten](../assets/handbuch/bilder/gb_B6_fotos.jpg)
 
-## B7. Nachkontrolle (optional)
-Schalter **„Nachkontrolle (optional)“** im Garten: Danach lässt sich jeder festgestellte Mangel als **behoben** oder **offen** markieren. Die App merkt sich das Datum der letzten Nachkontrolle. Im Einzelgarten-PDF erscheint eine eigene Spalte „Nachkontrolle“, in der Übersicht „x von y Mängeln behoben“.
+## B7. Garten speichern, Unterschriften und Nachkontrolle
+**Unterschriften je Garten.** Unter der Mängelliste jedes Gartens stehen zwei Felder, **Unterschrift Verein** und **Unterschrift Prüfer / Teilnehmer**. Mit dem Finger oder Stift unterschreiben, **Übernehmen**. Die Unterschriften bestätigen nur die **Kenntnisnahme**; sie **ersetzen keine qualifizierte elektronische Signatur** und keine gesetzlich vorgeschriebene Schriftform. Misslingt eine Unterschrift, lässt sie sich **bis zum Speichern löschen** und neu erfassen.
+
+**Speichern = unveränderbares Dokument.** Der Knopf **Garten als fertig markieren** speichert die Begehung. Danach lässt sich nichts mehr ändern: Mängel, Bemerkung, Fotos, Gartennummer, Datum, Verein, Prüfer und Unterschriften sind gesperrt, die Unterschriftenfelder deaktiviert; ein Hinweis „Gespeichert am … – unveränderbar“ erscheint. Vor dem Speichern ist die Gartennummer änderbar. Ein gespeicherter Garten lässt sich nicht wieder öffnen (nur Sicherung zurückspielen). Frühere, schon „fertige“ Gärten gelten als gespeichert.
+
+**Nachkontrolle (mehrere möglich).** Bei einem gespeicherten Garten mit Mängeln startet **Nachkontrolle durchführen** einen neuen Eintrag mit dem heutigen Datum und einem eigenen Prüfer. Jeder noch offene Mangel wird als **behoben** markiert oder bleibt offen. Der Eintrag bekommt **eigene Unterschriften** von Verein und Prüfer und wird mit **Nachkontrolle speichern** unveränderbar; **Verwerfen** bricht eine noch nicht gespeicherte Nachkontrolle ab. Die ursprüngliche Begehung bleibt unverändert. Beliebig viele Nachkontrollen nacheinander, jede mit Datum, Prüfer und Unterschriften. Im Einzelgarten-PDF erscheinen sie mit ihren Unterschriften, in der Übersicht „x von y Mängeln behoben“.
 
 ![Nachkontrolle](../assets/handbuch/bilder/gb_B7_nachkontrolle.jpg)
 
-## B8. Seite „Übersicht“ und Unterschriften
+## B8. Seite „Übersicht“
 - **Gesamtübersicht der Anlage:** je Garten Status, Mängel („ohne Mängel geprüft“ oder Aufzählung), Nachkontrolle und Bemerkung; dazu die **Mängelstatistik** (wie oft jeder Mangel vorkommt, Zahl der Gärten ohne Mängel).
-- **Unterschriften / Kenntnisnahme:** zwei Felder, **Unterschrift Verein** (Vertreter Verein) und **Unterschrift Prüfer / Teilnehmer**. Mit dem Finger oder Stift auf dem Bildschirm unterschreiben, Namen eintragen, speichern. Die Unterschriften bestätigen nur die **Kenntnisnahme** des Protokolls; sie **ersetzen keine qualifizierte elektronische Signatur** und keine gesetzlich vorgeschriebene Schriftform.
+- **Unterschriften** gibt es in der Übersicht nicht mehr; sie werden je Garten geleistet (B7).
 - Der Knopf **PDF erstellen** erzeugt das Gesamtprotokoll.
 
 ![Gesamtübersicht und Unterschrift](../assets/handbuch/bilder/gb_B8_uebersicht.jpg)
 
 ## B9. PDF erstellen, speichern, teilen
-- **Gesamtprotokoll** („Protokoll zur Gartenbegehung“): Kopf mit Logo und Datum, Grunddaten (Verein, Prüfer, Zahl der bewerteten Gärten, Gärten mit/ohne Mängel), Mängelstatistik mit Diagramm, je Parzelle Status, Mängel, Bemerkung, Fotos, zuletzt die digitale Kenntnisnahme mit Unterschriften. Fußzeile mit Version und Seitenzahl.
-- **PDF für diesen Garten:** Einzelprotokoll („Protokoll zur Gartenbegehung – Einzelgarten“) mit Mängeln, Nachkontroll-Spalte, Bemerkung und Fotos.
+- **Gesamtprotokoll** („Protokoll zur Gartenbegehung“): Kopf mit Logo und Datum, Grunddaten (Verein, Prüfer, Zahl der bewerteten Gärten, Gärten mit/ohne Mängel), Mängelstatistik mit Diagramm, je Parzelle Status, Mängel, Bemerkung, Fotos, **ohne Unterschriften** (diese stehen nur im Einzelgarten-PDF). Fußzeile mit Version und Seitenzahl.
+- **PDF für diesen Garten:** Einzelprotokoll („Protokoll zur Gartenbegehung – Einzelgarten“) mit Mängeln, Bemerkung, Fotos, den **Unterschriften der Begehung** und allen **Nachkontrollen** mit Datum, Prüfer, behobenen Mängeln und Unterschriften.
 - **Garten-PDFs (ZIP) exportieren** (Einstellungen › Export): ein PDF je Garten in einer ZIP-Datei zum Speichern oder Teilen.
 - **PDF-Vorschau:** unten **Drucken**, **Teilen** (fehlt unter Windows) und **Speichern** (**ab Build 48**; Systemdialog „Speichern unter“ – geht ohne WLAN und Mobilfunk).
 - **PDFs auf diesem Gerät (ab Build 48):** „Speichern“ legt zuerst eine Kopie im App-Ordner ab (Seite **Dokumente › Auf diesem Gerät gespeichert**; öffnen, teilen, löschen) und bietet danach „Speichern unter …“ an.
@@ -211,6 +215,10 @@ Vereinsangaben · Logo (ab Build 48) · Speicherort und Datensicherung (Betriebs
 - **Ich habe das Sicherungspasswort vergessen.** Ohne Passwort lässt sich die Sicherung nicht öffnen.
 - **Wo ist mein PDF?** Dokumente › „Auf diesem Gerät gespeichert“ (ab Build 48) bzw. „Im Datenordner abgelegt“.
 - **Welche Version läuft?** Unten links: Version und Stand.
+- **Falsche Gartennummer?** „Gartennummer ändern“ geht bis zum Speichern.
+- **Gespeicherten Garten ändern?** Nicht möglich (gewollt); Ergänzungen über eine Nachkontrolle.
+- **Unterschrift misslungen?** Vor dem Speichern löschen und neu schreiben.
+- **Prüfer fehlt am nächsten Tag?** Der Name wird jeden Tag neu eingetragen.
 - **Drucken am Mac hängt.** In 4.2.2 (47) ein Fehler des Druckplugins; in Build 48 behoben.
 
 ---
@@ -336,7 +344,8 @@ Umgekehrt ließen sich späte Zahlungen im alten Jahr nicht mehr zuordnen. Eine 
 ---
 
 ## Offen für die Zusammenführung
-- A1: Gartenbegehung hat keine eigene Datei im Ordner `daten/` (Erfassung lokal). Falls später ein gemeinsames Datenmodell kommt („Datensynchronisierung von 4 Apps“), müssen Gärten, Mängel, Zusatzfelder, Fotos und Unterschriften dorthin überführt werden; A3 und A6 dann neu schreiben.
+- A1: Gartenbegehung hat keine eigene Datei im Ordner `daten/` (Erfassung lokal). Falls später ein gemeinsames Datenmodell kommt („Datensynchronisierung von 4 Apps“), müssen Gärten, Mängel, Zusatzfelder, Fotos, Unterschriften und Nachkontrollen dorthin überführt werden; A3 und A6 dann neu schreiben.
+- Stand 30.11.2026: B2, B4, B7, B8, B9 und B12 beschreiben Speichern/Sperre/Unterschrift je Garten/Nachkontrolle (Code noch nicht kompiliert und nicht getestet). Die Bilder `gb_B2`, `gb_B4`, `gb_B7`, `gb_B8` zeigen noch den alten Stand und müssen neu aufgenommen werden.
 - Entschieden am 26.11.2026: Schreibweise „e. V.“ (mit Leerzeichen), Entwicklung „Andreas Klemmstein, Stephanie Schelenz und Siegmar Ebert" (auch in der PDF-Fußzeile). Der Vereinsregistereintrag schreibt „e.V.“.
 - Mit den anderen Apps abgleichen: Betriebsart-Kacheln, Fußblock der Seitenleiste, Handbuchseite mit eingebauter Datei.
 - Neu aufnehmen nach den Umbauten: Seite „Speicherort und Datensicherung“, Übersicht mit Wolkenzeichen, Sicherungs-Dialog; `gb_B11_backups.jpg` zeigt noch die alten Bezeichnungen „Backup“.

@@ -3,13 +3,13 @@
 Die Gartenbegehung hält fest, welche Mängel bei einer Begehung auf den Parzellen eines Kleingartenvereins gefunden wurden, und erzeugt daraus ein Protokoll als PDF. Sie arbeitet auch ohne Internet: Kamera, Speicherung und PDF laufen auf dem Gerät.
 
 ## Ablauf einer Begehung
-1. Grunddaten eintragen: Datum, Verein, Prüfer. Mit „Verein und Gärten laden“ (Einstellungen › Speicherort und Datensicherung) übernimmt die App Vereinsname und Gartennummern aus der Kleingartenverwaltung.
+1. Grunddaten prüfen: Das Datum ist mit heute vorbelegt, der Verein kommt aus den Einstellungen, den Prüfer tragen Sie jeden Tag neu ein. Mit „Verein und Gärten laden“ (Einstellungen › Speicherort und Datensicherung) übernimmt die App Vereinsname und Gartennummern aus der Kleingartenverwaltung.
 2. Gartennummer auswählen oder neu anlegen.
 3. Mängel abhaken, Bemerkung schreiben, Fotos machen.
-4. Den Garten als fertig markieren und mit dem nächsten weitermachen. Ist ein Datenordner verbunden, legt die App das Protokoll fertiger Gärten selbst dort ab (Meldung „3 Protokolle im Datenordner abgelegt“).
-5. In der Übersicht kontrollieren und die Unterschriften (Kenntnisnahme) einholen.
+4. Im Garten die Unterschriften einholen (Verein und Prüfer) und den Garten mit „Garten als fertig markieren“ speichern. Ab dann ist die Begehung dieses Gartens ein unveränderbares Dokument. Ist ein Datenordner verbunden, legt die App das Protokoll fertiger Gärten selbst dort ab (Meldung „3 Protokolle im Datenordner abgelegt“).
+5. Mit dem nächsten Garten weitermachen und in der Übersicht kontrollieren.
 6. PDF erstellen, speichern, teilen oder drucken.
-7. Bei Bedarf eine Nachkontrolle durchführen und ein neues PDF erstellen.
+7. Bei Bedarf eine Nachkontrolle durchführen: ergänzen, neu unterschreiben und wieder unveränderbar speichern.
 8. Eine Sicherung erstellen, bevor die App aktualisiert wird oder das Gerät wechselt.
 
 ## Seitenleiste und Bedienung
@@ -21,22 +21,23 @@ Die Gartenbegehung hält fest, welche Mängel bei einer Begehung auf den Parzell
 ![Schriftgröße: Auswahl von 70 bis 140 Prozent (Beispiel aus der Kleingartenverwaltung, in der Gartenbegehung gleich)](bilder/gemeinsam_A7_schriftgroesse.jpg)
 
 ## Begehung: Grunddaten
-- Datum (antippen für den Kalender), Kleingartenverein, Teilnehmer / Prüfer und Gesamtzahl der Gärten werden sofort gespeichert. Kleingartenverein und Gesamtzahl stehen auch unter Einstellungen › Vereinsangaben.
-- Datum und Teilnehmer / Prüfer gelten für Gärten, die neu erfasst werden. Jede Begehung hält ihr Datum und ihren Prüfer fest, sobald der Garten Inhalt bekommt; ein späteres Datum oben ändert bereits erfasste Begehungen nicht. Im Garten zeigt eine Zeile „Begehung am …“ die Angaben; „Datum/Prüfer ändern“ ändert nur diesen einen Garten. Protokolle, PDFs und die Dateinamen im Datenordner tragen das Datum der jeweiligen Begehung.
+- Datum (antippen für den Kalender), Teilnehmer / Prüfer und Gesamtzahl der Gärten werden sofort gespeichert. Das Datum steht beim ersten Start eines Tages auf heute. Der Kleingartenverein wird in den Einstellungen › Vereinsangaben festgelegt und lässt sich hier nicht ändern; dort steht auch die Gesamtzahl.
+- Der Prüfer muss an jedem neuen Tag neu eingetragen werden: Beim ersten Start an einem anderen Tag ist das Feld leer.
+- Datum, Verein und Prüfer gelten für Gärten, die neu erfasst werden. Jede Begehung hält ihr Datum, ihren Verein und ihren Prüfer fest, sobald der Garten Inhalt bekommt; eine spätere Änderung oben ändert bereits erfasste Begehungen nicht. Im Garten zeigen die Zeilen „Begehung am …“, „Verein“ und „Prüfer“ die Angaben; „Datum/Prüfer ändern“ unter dem Datum ändert nur diesen einen Garten und nur bis zum Speichern. Protokolle, PDFs und die Dateinamen im Datenordner tragen das Datum der jeweiligen Begehung.
 - Vier Kennzahlen zeigen Gesamtzahl, fertig bewertete Gärten, Gärten ohne Mängel und gespeicherte Fotos.
 ![Seite Begehung mit Grunddaten und den vier Kennzahlen](bilder/gb_B2_grunddaten.jpg)
 
 ## Garten auswählen oder neu anlegen
 - Gartennummer eintippen (zum Beispiel 42 oder 42 B) und bestätigen: Ein neuer Garten wird angelegt, ein vorhandener ausgewählt.
 - „Garten suchen“ filtert die Liste. Fertige Gärten sind hellgrün mit Häkchen, Gärten in Bearbeitung hellorange, der gewählte Garten dunkelgrün.
-- „Gartennummer ändern“ korrigiert eine falsch angelegte Nummer.
+- „Gartennummer ändern“ korrigiert eine falsch angelegte Nummer. Das geht bis zum Speichern des Gartens; danach ist die Nummer gesperrt.
 ![Gartenkacheln: fertig grün, in Bearbeitung orange, ausgewählt dunkel](bilder/gb_B3_gartenkacheln.jpg)
 
 ## Mängel bewerten
 - Unter „Bewertung Garten“ stehen die Mängel zum Abhaken, zum Beispiel „Zu hohe Hecke am Weg“, „Beete fehlen“, „Garten verwildert“, „Vermüllung der Parzelle“.
-- „Ohne Mängel erfassen“ markiert eine Parzelle ohne Beanstandung. Wird danach ein Mangel angehakt, entfällt diese Markierung.
+- „Ohne Mängel erfassen“ markiert eine Parzelle ohne Beanstandung. Wird danach ein Mangel angehakt, entfällt diese Markierung. Die Parzelle ist damit noch nicht gespeichert: Unterschreiben und „Garten als fertig markieren“ folgen wie bei jedem Garten.
 - Die Bemerkung ist ein freier Text je Garten.
-- Status: offen (noch nichts erfasst), in Bearbeitung (sobald ein Mangel, ein Foto, eine Bemerkung oder „ohne Mängel“ erfasst ist), fertig (Knopf „Garten als fertig markieren“).
+- Status: offen (noch nichts erfasst), in Bearbeitung (sobald ein Mangel, ein Foto, eine Bemerkung oder „ohne Mängel“ erfasst ist), fertig (Knopf „Garten als fertig markieren“; das ist zugleich das Speichern, siehe „Garten speichern und Unterschriften“).
 ![Mängelliste eines Gartens mit Haken, Bemerkung und „Ohne Mängel erfassen“](bilder/gb_B4_maengelliste.jpg)
 
 ## Zusätzliche Felder
@@ -55,18 +56,28 @@ Die Gartenbegehung hält fest, welche Mängel bei einer Begehung auf den Parzell
 - „Bild löschen“ entfernt ein Foto. Fotos kommen in die Sicherung und ins PDF.
 ![Fotos zu einem Garten](bilder/gb_B6_fotos.jpg)
 
+## Garten speichern und Unterschriften
+- Die Unterschriften stehen im Garten selbst, unterhalb der Mängelliste: eine für den Verein, eine für den Prüfer bzw. Teilnehmer. Unterschrieben wird mit Finger oder Stift; „Übernehmen“ legt die Unterschrift ab. Die Unterschriften bestätigen nur die Kenntnisnahme und ersetzen keine qualifizierte elektronische Signatur.
+- Misslingt eine Unterschrift, lässt sie sich vor dem Speichern löschen und neu schreiben.
+- „Garten als fertig markieren“ speichert die Begehung. Danach ist sie ein unveränderbares Dokument: Mängel, Bemerkung, Fotos, Gartennummer, Datum, Verein, Prüfer und Unterschriften lassen sich nicht mehr ändern, und die Unterschriftenfelder sind deaktiviert.
+- Ein gespeicherter Garten lässt sich nicht wieder öffnen. Wurde versehentlich zu früh gespeichert, hilft nur das Zurückspielen einer früheren Sicherung. Vor dem Speichern deshalb in Ruhe prüfen.
+- Alte Begehungen, die schon als fertig markiert waren, gelten ebenfalls als gespeichert.
+
 ## Nachkontrolle
-Der Schalter „Nachkontrolle (optional)“ im Garten erlaubt, jeden festgestellten Mangel als behoben oder offen zu markieren. Die App merkt sich das Datum der letzten Nachkontrolle. Das Einzelgarten-PDF zeigt eine eigene Spalte „Nachkontrolle“, die Übersicht „x von y Mängeln behoben“.
+- Bei einem gespeicherten Garten mit Mängeln beginnt „Nachkontrolle durchführen“ eine neue Nachkontrolle. Sie trägt das heutige Datum; den Prüfer dieser Nachkontrolle tragen Sie ein. Jeden noch offenen Mangel markieren Sie als behoben oder lassen ihn offen.
+- Die Nachkontrolle bekommt eigene Unterschriften von Verein und Prüfer. „Nachkontrolle speichern“ macht sie unveränderbar. Die ursprüngliche Begehung bleibt dabei unverändert; es wird nur die Nachkontrolle ergänzt.
+- Es sind mehrere Nachkontrollen nacheinander möglich. Jede ist ein eigener, unveränderbarer Eintrag mit Datum, Prüfer und Unterschriften. Eine noch nicht gespeicherte Nachkontrolle lässt sich mit „Verwerfen“ abbrechen.
+- Das Einzelgarten-PDF zeigt die Nachkontrollen mit ihren Unterschriften, die Übersicht „x von y Mängeln behoben“.
 ![Nachkontrolle: Mängel als behoben oder offen markieren](bilder/gb_B7_nachkontrolle.jpg)
 
-## Übersicht und Unterschriften
+## Übersicht
 - Die Gesamtübersicht zeigt je Garten Status, Mängel, Nachkontrolle und Bemerkung, dazu die Mängelstatistik.
-- Unter „Unterschriften / Kenntnisnahme“ unterschreiben der Verein und der Prüfer bzw. Teilnehmer mit Finger oder Stift. Die Unterschriften bestätigen nur die Kenntnisnahme und ersetzen keine qualifizierte elektronische Signatur.
+- Unterschriften gibt es hier nicht mehr; sie werden je Garten geleistet (siehe „Garten speichern und Unterschriften“).
 ![Gesamtübersicht und Unterschrift der Kenntnisnahme](bilder/gb_B8_uebersicht.jpg)
 
 ## PDF erstellen, speichern, teilen
-- „PDF erstellen“ erzeugt das Gesamtprotokoll mit Grunddaten, Mängelstatistik, allen Parzellen mit Fotos und den Unterschriften.
-- „PDF für diesen Garten“ erzeugt ein Einzelprotokoll.
+- „PDF erstellen“ erzeugt das Gesamtprotokoll mit Grunddaten, Mängelstatistik und allen Parzellen mit Fotos, ohne Unterschriften.
+- „PDF für diesen Garten“ erzeugt ein Einzelprotokoll mit den Unterschriften der Begehung und, falls vorhanden, allen Nachkontrollen samt Unterschriften.
 - Einstellungen › Export: „Garten-PDFs (ZIP) exportieren“ legt ein PDF je Garten in eine ZIP-Datei.
 - In der PDF-Vorschau stehen unten Drucken, Teilen und Speichern. „Speichern“ legt eine Kopie auf dem Gerät ab (Seite Dokumente › Auf diesem Gerät gespeichert) und bietet „Speichern unter …“ an. Das geht ohne Internet.
 - Auf der Seite Dokumente lassen sich gespeicherte PDFs öffnen, teilen und löschen. Darunter stehen die im Datenordner abgelegten Protokolle.
@@ -142,3 +153,7 @@ Die vier Apps des Stadtverbands (Kleingartenverwaltung, Gartenvergabe, Gartenbeg
 - Wo ist mein PDF? Seite Dokumente, entweder „Auf diesem Gerät gespeichert“ oder „Im Datenordner abgelegt“.
 - Welche Version läuft? Unten links in der Seitenleiste.
 - Das Foto-Symbol macht kein Bild: „Foto Upload“ nehmen.
+- Ich habe mich bei der Gartennummer vertan: „Gartennummer ändern“, solange der Garten nicht gespeichert ist.
+- Ich möchte einen gespeicherten Garten ändern: Das ist gewollt nicht möglich. Mängel nach einer Kontrolle ergänzen Sie mit einer Nachkontrolle.
+- Die Unterschrift ist misslungen: vor dem Speichern löschen und neu schreiben.
+- Der Prüfer fehlt am nächsten Tag: Der Name wird jeden Tag neu eingetragen.

@@ -487,6 +487,9 @@ class _BegehungPageState extends State<BegehungPage>
     super.initState();
     _vereinController.addListener(_kopfGeaendert);
     _teilnehmerController.addListener(_kopfGeaendert);
+    _teilnehmerController.addListener(() {
+      if (!_kopfOhneStempel) _kopfTag = _tagText(DateTime.now());
+    });
     _gesamtGaertenController.addListener(_saveData);
     WidgetsBinding.instance.addObserver(this);
     final datenGeladen = _meinNameLaden().then((_) => _loadSavedData());
@@ -532,7 +535,10 @@ class _BegehungPageState extends State<BegehungPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Rückkehr in die App: Datenordner oder SVGCloud sind vielleicht wieder
     // erreichbar.
-    if (state == AppLifecycleState.resumed) _nachRueckkehr();
+    if (state == AppLifecycleState.resumed) {
+      if (!_isLoadingData) _kopfTagespruefung();
+      _nachRueckkehr();
+    }
   }
 
   Future<void> _nachRueckkehr() async {
@@ -741,6 +747,7 @@ class _BegehungPageState extends State<BegehungPage>
     } finally {
       _isLoadingData = false;
     }
+    _kopfTagespruefung();
   }
 
   // Standardfelder des Vereins: werden getrennt von den Begehungsdaten
@@ -801,6 +808,7 @@ class _BegehungPageState extends State<BegehungPage>
       'gesamtGaerten': _totalGardensCount,
       'customFields': _customFields.map((f) => f.toJson()).toList(),
       'selectedGarden': _selectedGarden,
+      'kopfTag': _kopfTag,
       'vereinSignatureName': _vereinSignatureName,
       'vereinSignatureDate': _vereinSignatureDate?.toIso8601String(),
       'vereinSignaturePngBase64': _vereinSignatureBytes == null
@@ -878,6 +886,7 @@ class _BegehungPageState extends State<BegehungPage>
     _vereinAlt = _vereinController.text.trim();
     _teilnehmerAlt = _teilnehmerController.text.trim();
     _datumAlt = _datum;
+    _kopfTag = (data['kopfTag'] as String?) ?? '';
 
     final rawSelectedGarden = data['selectedGarden'];
     _selectedGarden = _normalizeGardenNumber(
@@ -1748,6 +1757,12 @@ class _BegehungPageState extends State<BegehungPage>
           skipped++;
           continue;
         }
+        final lokal = _reviews[number];
+        if (lokal != null && lokal.gesperrt && !review.gesperrt) {
+          review.remarkController.dispose();
+          skipped++;
+          continue;
+        }
         _reviews[number]?.remarkController.dispose();
         updated++;
       } else {
@@ -1812,16 +1827,13 @@ class _BegehungPageState extends State<BegehungPage>
     return byteData!.buffer.asUint8List();
   }
 
-  Future<void> _captureSignature({required bool forVerein}) async {
-    final nameController = TextEditingController(
-      text: forVerein
-          ? (_vereinSignatureName.isNotEmpty
-                ? _vereinSignatureName
-                : _vereinController.text.trim())
-          : (_prueferSignatureName.isNotEmpty
-                ? _prueferSignatureName
-                : _teilnehmerController.text.trim()),
-    );
+  /// Zeichenfeld für eine Unterschrift. Gibt das Bild und den Namen zurück,
+  /// null bei „Abbrechen“.
+  Future<_SignatureResult?> _signaturDialog({
+    required bool forVerein,
+    required String vorschlag,
+  }) async {
+    final nameController = TextEditingController(text: vorschlag);
     final points = <Offset?>[];
     final title = forVerein
         ? 'Unterschrift Verein'
@@ -1971,7 +1983,7 @@ class _BegehungPageState extends State<BegehungPage>
                                     ),
                                   );
                                 },
-                          child: const Text('Speichern'),
+                          child: const Text('Übernehmen'),
                         ),
                       ],
                     ),
@@ -1984,34 +1996,61 @@ class _BegehungPageState extends State<BegehungPage>
       ),
     );
     nameController.dispose();
+    return result;
+  }
 
-    if (result == null) return;
-
+  /// Unterschrift für [ziel] (Begehung oder Nachkontrolle) erfassen. Läuft
+  /// nur, solange das Dokument nicht gespeichert ist ([gesperrt] liefert
+  /// false).
+  Future<void> _unterschriftErfassen(
+    Unterschriften ziel, {
+    required bool forVerein,
+    required String vorschlag,
+    required bool Function() gesperrt,
+  }) async {
+    if (gesperrt()) return;
+    final bisher = forVerein ? ziel.vereinName : ziel.prueferName;
+    final result = await _signaturDialog(
+      forVerein: forVerein,
+      vorschlag: bisher.isNotEmpty ? bisher : vorschlag,
+    );
+    if (result == null || !mounted) return;
+    if (gesperrt()) return;
     setState(() {
       if (forVerein) {
-        _vereinSignatureBytes = result.bytes;
-        _vereinSignatureName = result.name;
-        _vereinSignatureDate = DateTime.now();
+        ziel.vereinPng = result.bytes;
+        ziel.vereinName = result.name;
+        ziel.vereinZeit = DateTime.now();
       } else {
-        _prueferSignatureBytes = result.bytes;
-        _prueferSignatureName = result.name;
-        _prueferSignatureDate = DateTime.now();
+        ziel.prueferPng = result.bytes;
+        ziel.prueferName = result.name;
+        ziel.prueferZeit = DateTime.now();
       }
     });
     await _saveData();
-    _showMessage('$title wurde gespeichert.');
+    _showMessage(
+      forVerein
+          ? 'Unterschrift Verein wurde übernommen.'
+          : 'Unterschrift Prüfer / Teilnehmer wurde übernommen.',
+    );
   }
 
-  Future<void> _deleteSignature({required bool forVerein}) async {
+  /// Eine misslungene Unterschrift löschen (nur vor dem Speichern).
+  Future<void> _unterschriftLoeschen(
+    Unterschriften ziel, {
+    required bool forVerein,
+    required bool Function() gesperrt,
+  }) async {
+    if (gesperrt()) return;
     setState(() {
       if (forVerein) {
-        _vereinSignatureBytes = null;
-        _vereinSignatureName = '';
-        _vereinSignatureDate = null;
+        ziel.vereinPng = null;
+        ziel.vereinName = '';
+        ziel.vereinZeit = null;
       } else {
-        _prueferSignatureBytes = null;
-        _prueferSignatureName = '';
-        _prueferSignatureDate = null;
+        ziel.prueferPng = null;
+        ziel.prueferName = '';
+        ziel.prueferZeit = null;
       }
     });
     await _saveData();
@@ -2019,6 +2058,459 @@ class _BegehungPageState extends State<BegehungPage>
       forVerein
           ? 'Unterschrift Verein wurde gelöscht.'
           : 'Unterschrift Prüfer / Teilnehmer wurde gelöscht.',
+    );
+  }
+
+  // ----------------------------------------------- Speichern und Sperren
+
+  /// Fragt vor dem Speichern nach; nennt fehlende Unterschriften.
+  Future<bool> _speichernBestaetigen({
+    required String titel,
+    required String text,
+    required Unterschriften unterschriften,
+  }) async {
+    final fehlt = <String>[
+      if (unterschriften.vereinPng == null) 'Verein',
+      if (unterschriften.prueferPng == null) 'Prüfer / Teilnehmer',
+    ];
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(titel),
+        content: Text(
+          fehlt.isEmpty
+              ? text
+              : '$text\n\nNoch keine Unterschrift von: ${fehlt.join(' und ')}. '
+                    'Nach dem Speichern lässt sie sich nicht mehr nachholen.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Speichern'),
+          ),
+        ],
+      ),
+    );
+    return ok == true && mounted;
+  }
+
+  /// „Garten als fertig markieren“ = Begehung speichern: Das Dokument wird
+  /// gesperrt (Datum, Prüfer, Verein, Mängel, Bemerkung, Fotos und
+  /// Unterschriften sind danach unveränderbar), nur eine Nachkontrolle kann
+  /// noch ergänzt werden.
+  Future<void> _gartenSpeichern(GardenReview review) async {
+    if (review.gesperrt) return;
+    if (!review.hasContent) {
+      _showMessage(
+        'Garten ${review.number} hat noch keinen Inhalt. Bitte Mängel, '
+        '„Ohne Mängel“, eine Bemerkung oder ein Foto erfassen.',
+      );
+      return;
+    }
+    final ok = await _speichernBestaetigen(
+      titel: 'Garten ${review.number} speichern?',
+      text:
+          'Mit dem Speichern wird die Begehung ein unveränderbares Dokument: '
+          'Datum, Prüfer, Verein, Mängel, Bemerkung, Fotos und Unterschriften '
+          'lassen sich danach nicht mehr ändern. Möglich bleibt nur eine '
+          'Nachkontrolle mit neuer Unterschrift.',
+      unterschriften: review.unterschriften,
+    );
+    if (!ok || review.gesperrt) return;
+    setState(() {
+      _begehungStempeln();
+      review.status = GardenStatus.finished;
+      review.gespeichertAm = DateTime.now();
+    });
+    await _saveData();
+    _showMessage('Garten ${review.number} wurde gespeichert.');
+    _protokolleAutomatischAblegen();
+  }
+
+  void _nachkontrolleBeginnen(GardenReview review) {
+    if (!review.gesperrt || review.offeneNachkontrolle != null) return;
+    setState(() {
+      review.nachkontrollen.add(
+        Nachkontrolle(
+          datum: DateTime.now(),
+          pruefer: _teilnehmerController.text.trim(),
+        ),
+      );
+    });
+    _saveData();
+  }
+
+  Future<void> _nachkontrolleVerwerfen(GardenReview review) async {
+    final nk = review.offeneNachkontrolle;
+    if (nk == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Nachkontrolle verwerfen?'),
+        content: const Text(
+          'Die Angaben und Unterschriften dieser noch nicht gespeicherten '
+          'Nachkontrolle gehen verloren. Die gespeicherte Begehung bleibt '
+          'unverändert.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Verwerfen'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted || nk.gespeichert) return;
+    setState(() => review.nachkontrollen.remove(nk));
+    await _saveData();
+  }
+
+  Future<void> _nachkontrolleSpeichern(GardenReview review) async {
+    final nk = review.offeneNachkontrolle;
+    if (nk == null) return;
+    if (nk.pruefer.trim().isEmpty) {
+      _showMessage('Bitte den Namen des Prüfers für die Nachkontrolle eintragen.');
+      return;
+    }
+    final ok = await _speichernBestaetigen(
+      titel: 'Nachkontrolle speichern?',
+      text:
+          'Die Nachkontrolle vom ${_datumText(nk.datum)} wird ein '
+          'unveränderbarer Eintrag zu Garten ${review.number}. Weitere '
+          'Nachkontrollen sind später möglich.',
+      unterschriften: nk.unterschriften,
+    );
+    if (!ok || nk.gespeichert) return;
+    setState(() {
+      nk.gespeichertAm = DateTime.now();
+      review.fixedDefects.addAll(nk.behoben);
+      review.recheckEnabled = true;
+      review.recheckDate = nk.datum;
+    });
+    await _saveData();
+    _showMessage('Nachkontrolle wurde gespeichert.');
+    _protokolleAutomatischAblegen();
+  }
+
+  // --------------------------------------------- Anzeige im Garten-Reiter
+
+  /// Datum, Verein und Prüfer der Begehung. „Datum/Prüfer ändern“ steht unter
+  /// dem Datum und verschwindet nach dem Speichern.
+  Widget _buildBegehungsKopf(GardenReview review) {
+    const stil = TextStyle(fontSize: 13, color: Colors.black54);
+    final verein = _vereinVon(review);
+    final pruefer = _teilnehmerVon(review);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Begehung am ${_datumText(_datumVon(review))}', style: stil),
+        if (!review.gesperrt)
+          TextButton.icon(
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(0, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              alignment: Alignment.centerLeft,
+            ),
+            onPressed: () => _begehungDiesesGartensAendern(review),
+            icon: const Icon(Icons.edit_calendar, size: 18),
+            label: const Text('Datum/Prüfer ändern'),
+          ),
+        Text('Verein: ${verein.isEmpty ? '-' : verein}', style: stil),
+        Text(
+          'Prüfer: ${pruefer.isEmpty ? '-' : pruefer}${_erfasstText(review)}',
+          style: stil,
+        ),
+      ],
+    );
+  }
+
+  /// Beide Unterschriften nebeneinander, nur zum Ansehen.
+  Widget _unterschriftenKompakt(Unterschriften u) {
+    Widget feld(String titel, Uint8List? png, String name, DateTime? zeit) {
+      return Expanded(
+        child: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            border: Border.all(color: Colors.black26),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                titel,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Container(
+                height: 60,
+                width: double.infinity,
+                color: Colors.white,
+                alignment: Alignment.centerLeft,
+                child: png == null
+                    ? const Text(
+                        'keine Unterschrift',
+                        style: TextStyle(fontSize: 12, color: Colors.black54),
+                      )
+                    : Image.memory(png),
+              ),
+              const SizedBox(height: 4),
+              Text(name.isEmpty ? '-' : name, style: const TextStyle(fontSize: 12)),
+              Text(
+                zeit == null ? '-' : DateFormat('dd.MM.yyyy HH:mm').format(zeit),
+                style: const TextStyle(fontSize: 11, color: Colors.black54),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        feld('Unterschrift Verein', u.vereinPng, u.vereinName, u.vereinZeit),
+        const SizedBox(width: 8),
+        feld(
+          'Unterschrift Prüfer / Teilnehmer',
+          u.prueferPng,
+          u.prueferName,
+          u.prueferZeit,
+        ),
+      ],
+    );
+  }
+
+  /// Unterschriften zum Erfassen (mit Löschen), solange [gesperrt] false ist.
+  Widget _unterschriftenBearbeiten(
+    Unterschriften u, {
+    required String vereinVorschlag,
+    required String prueferVorschlag,
+    required bool Function() gesperrt,
+  }) {
+    return Column(
+      children: [
+        _buildSignaturePreviewCard(
+          title: 'Unterschrift Verein',
+          role: 'Vertreter Verein',
+          bytes: u.vereinPng,
+          name: u.vereinName,
+          date: u.vereinZeit,
+          onCapture: () => _unterschriftErfassen(
+            u,
+            forVerein: true,
+            vorschlag: vereinVorschlag,
+            gesperrt: gesperrt,
+          ),
+          onDelete: u.vereinPng == null
+              ? null
+              : () => _unterschriftLoeschen(
+                  u,
+                  forVerein: true,
+                  gesperrt: gesperrt,
+                ),
+        ),
+        const SizedBox(height: 12),
+        _buildSignaturePreviewCard(
+          title: 'Unterschrift Prüfer / Teilnehmer',
+          role: 'Vertreter Prüfer / Teilnehmer',
+          bytes: u.prueferPng,
+          name: u.prueferName,
+          date: u.prueferZeit,
+          onCapture: () => _unterschriftErfassen(
+            u,
+            forVerein: false,
+            vorschlag: prueferVorschlag,
+            gesperrt: gesperrt,
+          ),
+          onDelete: u.prueferPng == null
+              ? null
+              : () => _unterschriftLoeschen(
+                  u,
+                  forVerein: false,
+                  gesperrt: gesperrt,
+                ),
+        ),
+      ],
+    );
+  }
+
+  /// Unterschriften der Begehung eines Gartens.
+  Widget _buildGartenUnterschriften(GardenReview review) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Unterschriften / Kenntnisnahme',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          review.gesperrt
+              ? 'Die Begehung ist gespeichert. Die Unterschriften lassen sich '
+                    'nicht mehr ändern.'
+              : 'Die Unterschriften bestätigen die Kenntnisnahme des '
+                    'Protokolls. Sie ersetzen keine qualifizierte elektronische '
+                    'Signatur und keine gesetzlich vorgeschriebene Schriftform. '
+                    'Eine misslungene Unterschrift lässt sich bis zum '
+                    'Speichern löschen und neu erfassen.',
+        ),
+        const SizedBox(height: 12),
+        if (review.gesperrt)
+          _unterschriftenKompakt(review.unterschriften)
+        else
+          _unterschriftenBearbeiten(
+            review.unterschriften,
+            vereinVorschlag: _vereinVon(review),
+            prueferVorschlag: _teilnehmerVon(review),
+            gesperrt: () => review.gesperrt,
+          ),
+      ],
+    );
+  }
+
+  /// Hinweis statt des Speichern-Knopfs, wenn die Begehung gesperrt ist.
+  Widget _buildGespeichertHinweis(GardenReview review) {
+    final zeit = review.gespeichertAm;
+    return Chip(
+      avatar: const Icon(Icons.lock, size: 18),
+      label: Text(
+        zeit == null
+            ? 'Gespeichert – unveränderbar'
+            : 'Gespeichert am ${DateFormat('dd.MM.yyyy HH:mm').format(zeit)} – unveränderbar',
+      ),
+    );
+  }
+
+  /// Nachkontrollen eines gespeicherten Gartens: bisherige Einträge zum
+  /// Ansehen, darunter die laufende Nachkontrolle oder der Knopf für eine
+  /// neue.
+  Widget _buildNachkontrolleKarte(GardenReview review) {
+    final aktive = review.defects.entries
+        .where((e) => e.value)
+        .map((e) => e.key)
+        .toList();
+    final offen = aktive
+        .where((d) => !review.fixedDefects.contains(d))
+        .toList();
+    final nk = review.offeneNachkontrolle;
+    final gespeicherte = review.nachkontrollen
+        .where((n) => n.gespeichert)
+        .toList();
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Nachkontrolle', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              '${aktive.length - offen.length} von ${aktive.length} Mängeln behoben',
+            ),
+            for (final n in gespeicherte) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Nachkontrolle am ${_datumText(n.datum)} · Prüfer: '
+                '${n.pruefer.isEmpty ? '-' : n.pruefer}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              Text(
+                n.behoben.isEmpty
+                    ? 'Dabei wurde nichts als behoben abgehakt.'
+                    : 'Behoben: ${n.behoben.join(', ')}',
+                style: const TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 6),
+              _unterschriftenKompakt(n.unterschriften),
+            ],
+            if (nk != null) ...[
+              const Divider(height: 24),
+              Text(
+                'Nachkontrolle vom ${_datumText(nk.datum)} (noch nicht gespeichert)',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                key: ValueKey('nk_pruefer_${review.number}_${review.nachkontrollen.length}'),
+                initialValue: nk.pruefer,
+                decoration: const InputDecoration(
+                  labelText: 'Prüfer dieser Nachkontrolle',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                onChanged: (v) {
+                  nk.pruefer = v.trim();
+                  _saveData();
+                },
+              ),
+              const SizedBox(height: 8),
+              for (final defect in offen)
+                CheckboxListTile(
+                  value: nk.behoben.contains(defect),
+                  onChanged: (value) {
+                    setState(() {
+                      if (value == true) {
+                        nk.behoben.add(defect);
+                      } else {
+                        nk.behoben.remove(defect);
+                      }
+                    });
+                    _saveData();
+                  },
+                  title: Text(defect),
+                  subtitle: Text(nk.behoben.contains(defect) ? 'behoben' : 'offen'),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+              const SizedBox(height: 8),
+              _unterschriftenBearbeiten(
+                nk.unterschriften,
+                vereinVorschlag: _vereinVon(review),
+                prueferVorschlag: nk.pruefer,
+                gesperrt: () => nk.gespeichert,
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    onPressed: () => _nachkontrolleSpeichern(review),
+                    icon: const Icon(Icons.lock_outline),
+                    label: const Text('Nachkontrolle speichern'),
+                  ),
+                  TextButton(
+                    onPressed: () => _nachkontrolleVerwerfen(review),
+                    child: const Text('Verwerfen'),
+                  ),
+                ],
+              ),
+            ] else if (offen.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              FilledButton.tonalIcon(
+                onPressed: () => _nachkontrolleBeginnen(review),
+                icon: const Icon(Icons.fact_check_outlined),
+                label: const Text('Nachkontrolle durchführen'),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -2301,6 +2793,28 @@ class _BegehungPageState extends State<BegehungPage>
   DateTime? _datumAlt;
   bool _kopfOhneStempel = false;
 
+  /// Tag (JJJJ-MM-TT), an dem Prüfer und Datum oben zuletzt eingetragen
+  /// wurden. An einem anderen Tag wird der Prüfer geleert und das Datum auf
+  /// heute gesetzt; erfasste Begehungen behalten ihre Angaben.
+  String _kopfTag = '';
+
+  static String _tagText(DateTime d) => DateFormat('yyyy-MM-dd').format(d);
+
+  void _kopfTagespruefung() {
+    final heute = _tagText(DateTime.now());
+    if (_kopfTag == heute) return;
+    _begehungStempeln();
+    _kopfOhneStempel = true;
+    _teilnehmerController.clear();
+    _kopfOhneStempel = false;
+    _teilnehmerAlt = '';
+    _datum = DateTime.now();
+    _datumAlt = _datum;
+    _kopfTag = heute;
+    if (mounted) setState(() {});
+    _saveData();
+  }
+
   void _kopfGeaendert() {
     if (!_kopfOhneStempel) {
       _begehungStempeln(
@@ -2412,6 +2926,7 @@ class _BegehungPageState extends State<BegehungPage>
       _begehungStempeln(datum: _datum);
       setState(() => _datum = picked);
       _datumAlt = picked;
+      _kopfTag = _tagText(DateTime.now());
       _saveData();
     }
   }
@@ -2454,6 +2969,10 @@ class _BegehungPageState extends State<BegehungPage>
     }
 
     final review = _ensureReview(_selectedGarden);
+    if (review.gesperrt) {
+      _showMessage('Garten ${review.number} ist gespeichert und lässt sich nicht mehr ändern.');
+      return;
+    }
     final picker = ImagePicker();
     final image = await picker.pickImage(
       source: ImageSource.camera,
@@ -2481,6 +3000,14 @@ class _BegehungPageState extends State<BegehungPage>
 
   Future<void> _renameSelectedGarden() async {
     if (_selectedGarden.isEmpty) return;
+    final aktuell = _reviews[_selectedGarden];
+    if (aktuell != null && aktuell.gesperrt) {
+      _showMessage(
+        'Garten $_selectedGarden ist gespeichert, die Nummer lässt sich nicht '
+        'mehr ändern.',
+      );
+      return;
+    }
 
     final controller = TextEditingController(text: _selectedGarden);
     final newNumber = await showDialog<String>(
@@ -2544,6 +3071,10 @@ class _BegehungPageState extends State<BegehungPage>
     if (picked.isEmpty) return;
 
     final review = _ensureReview(_selectedGarden);
+    if (review.gesperrt) {
+      _showMessage('Garten ${review.number} ist gespeichert und lässt sich nicht mehr ändern.');
+      return;
+    }
     final addedPhotos = <String>[];
 
     final photoDocs = await getApplicationDocumentsDirectory();
@@ -2594,6 +3125,10 @@ class _BegehungPageState extends State<BegehungPage>
     }
 
     final review = _ensureReview(_selectedGarden);
+    if (review.gesperrt) {
+      _showMessage('Garten ${review.number} ist gespeichert und lässt sich nicht mehr ändern.');
+      return;
+    }
     setState(() {
       for (final key in review.defects.keys.toList()) {
         review.defects[key] = false;
@@ -2602,16 +3137,19 @@ class _BegehungPageState extends State<BegehungPage>
       review.recheckEnabled = false;
       review.fixedDefects.clear();
       review.recheckDate = null;
-      review.status = GardenStatus.finished;
+      review.status = GardenStatus.inProgress;
     });
     await _saveData();
-    _showMessage('Garten $_selectedGarden wurde ohne Mängel erfasst.');
-    _protokolleAutomatischAblegen();
+    _showMessage(
+      'Garten $_selectedGarden ist ohne Mängel erfasst. Bitte unterschreiben '
+      'und „Garten als fertig markieren“ wählen.',
+    );
   }
 
   Future<void> _deletePhoto(String path) async {
     if (_selectedGarden.isEmpty) return;
     final review = _ensureReview(_selectedGarden);
+    if (review.gesperrt) return;
 
     setState(() {
       review.photos.remove(path);
@@ -3021,47 +3559,6 @@ class _BegehungPageState extends State<BegehungPage>
               ),
             );
           }),
-          pw.SizedBox(height: 24),
-          pw.Container(
-            width: double.infinity,
-            padding: const pw.EdgeInsets.all(10),
-            decoration: pw.BoxDecoration(border: pw.Border.all()),
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Text(
-                  'Digitale Kenntnisnahme',
-                  style: _pdfStil(fontWeight: pw.FontWeight.bold),
-                ),
-                pw.SizedBox(height: 6),
-                pw.Text(
-                  'Mit den folgenden Unterschriften wird bestätigt, dass das Protokoll zur Kenntnis genommen wurde. Diese digitalen Unterschriften ersetzen keine qualifizierte elektronische Signatur und keine gesetzlich vorgeschriebene Schriftform.',
-                  style: _pdfStil(fontSize: 9),
-                ),
-                pw.SizedBox(height: 12),
-                pw.Row(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    _signatureBox(
-                      title: 'Unterschrift Verein',
-                      role: 'Vertreter Verein',
-                      signatureBytes: _vereinSignatureBytes,
-                      name: _vereinSignatureName,
-                      date: _vereinSignatureDate,
-                    ),
-                    _signatureBox(
-                      title: 'Unterschrift Prüfer / Teilnehmer',
-                      role: 'Vertreter Prüfer / Teilnehmer',
-                      signatureBytes: _prueferSignatureBytes,
-                      name: _prueferSignatureName,
-                      date: _prueferSignatureDate,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
         ],
         footer: (context) => pw.Container(
           alignment: pw.Alignment.centerRight,
@@ -3231,6 +3728,11 @@ class _BegehungPageState extends State<BegehungPage>
                       _pdfRow('Erfasst von', review.erfasstVon!),
                     _pdfRow('Garten', review.number),
                     _pdfRow('Status', review.statusLabel),
+                    if (review.gespeichertAm != null)
+                      _pdfRow(
+                        'Gespeichert am',
+                        DateFormat('dd.MM.yyyy HH:mm').format(review.gespeichertAm!),
+                      ),
                   ],
                 ),
               ],
@@ -3335,46 +3837,12 @@ class _BegehungPageState extends State<BegehungPage>
             ),
           ),
           pw.SizedBox(height: 24),
-          pw.Container(
-            width: double.infinity,
-            padding: const pw.EdgeInsets.all(10),
-            decoration: pw.BoxDecoration(border: pw.Border.all()),
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Text(
-                  'Digitale Kenntnisnahme',
-                  style: _pdfStil(fontWeight: pw.FontWeight.bold),
-                ),
-                pw.SizedBox(height: 6),
-                pw.Text(
-                  'Mit den folgenden Unterschriften wird bestätigt, dass das Protokoll zur Kenntnis genommen wurde. Diese digitalen Unterschriften ersetzen keine qualifizierte elektronische Signatur und keine gesetzlich vorgeschriebene Schriftform.',
-                  style: _pdfStil(fontSize: 9),
-                ),
-                pw.SizedBox(height: 12),
-                pw.Row(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    _signatureBox(
-                      title: 'Unterschrift Verein',
-                      role: 'Vertreter Verein',
-                      signatureBytes: _vereinSignatureBytes,
-                      name: _vereinSignatureName,
-                      date: _vereinSignatureDate,
-                    ),
-                    _signatureBox(
-                      title: 'Unterschrift Prüfer / Teilnehmer',
-                      role: 'Vertreter Prüfer / Teilnehmer',
-                      signatureBytes: _prueferSignatureBytes,
-                      name: _prueferSignatureName,
-                      date: _prueferSignatureDate,
-                    ),
-                  ],
-                ),
-              ],
-            ),
+          _pdfUnterschriftenBlock(
+            'Digitale Kenntnisnahme',
+            review.unterschriften,
           ),
+          for (final n in review.nachkontrollen.where((n) => n.gespeichert))
+            ..._pdfNachkontrolle(review, n),
         ],
         footer: (context) => pw.Container(
           alignment: pw.Alignment.centerRight,
@@ -4656,8 +5124,6 @@ class _BegehungPageState extends State<BegehungPage>
       'd': DateFormat('yyyy-MM-dd').format(_datumVon(review)),
       'v': _vereinVon(review),
       't': _teilnehmerVon(review),
-      'sv': '$_vereinSignatureName${_vereinSignatureDate?.toIso8601String() ?? ''}',
-      'sp': '$_prueferSignatureName${_prueferSignatureDate?.toIso8601String() ?? ''}',
     });
     return '${_fnv(text, 0x811c9dc5)}${_fnv(text, 0x01234567)}${text.length}';
   }
@@ -5451,6 +5917,111 @@ class _BegehungPageState extends State<BegehungPage>
       padding: const pw.EdgeInsets.all(6),
       child: pw.Text(text, style: _pdfStil(fontSize: 10)),
     );
+  }
+
+  /// Kasten mit den beiden Unterschriften eines Dokuments.
+  pw.Widget _pdfUnterschriftenBlock(String titel, Unterschriften u) {
+    return pw.Container(
+      width: double.infinity,
+      padding: const pw.EdgeInsets.all(10),
+      decoration: pw.BoxDecoration(border: pw.Border.all()),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(titel, style: _pdfStil(fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 6),
+          pw.Text(
+            'Mit den folgenden Unterschriften wird bestätigt, dass das Protokoll zur Kenntnis genommen wurde. Diese digitalen Unterschriften ersetzen keine qualifizierte elektronische Signatur und keine gesetzlich vorgeschriebene Schriftform.',
+            style: _pdfStil(fontSize: 9),
+          ),
+          pw.SizedBox(height: 12),
+          pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              _signatureBox(
+                title: 'Unterschrift Verein',
+                role: 'Vertreter Verein',
+                signatureBytes: u.vereinPng,
+                name: u.vereinName,
+                date: u.vereinZeit,
+              ),
+              _signatureBox(
+                title: 'Unterschrift Prüfer / Teilnehmer',
+                role: 'Vertreter Prüfer / Teilnehmer',
+                signatureBytes: u.prueferPng,
+                name: u.prueferName,
+                date: u.prueferZeit,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Eine gespeicherte Nachkontrolle im Einzelgarten-PDF.
+  List<pw.Widget> _pdfNachkontrolle(GardenReview review, Nachkontrolle n) {
+    final nummer = review.nachkontrollen.where((x) => x.gespeichert).toList().indexOf(n) + 1;
+    return [
+      pw.SizedBox(height: 18),
+      pw.Container(
+        width: double.infinity,
+        padding: const pw.EdgeInsets.all(10),
+        decoration: pw.BoxDecoration(border: pw.Border.all()),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              'Nachkontrolle $nummer',
+              style: _pdfStil(fontSize: 13, fontWeight: pw.FontWeight.bold),
+            ),
+            pw.SizedBox(height: 8),
+            pw.Table(
+              border: pw.TableBorder.all(),
+              columnWidths: {
+                0: const pw.FlexColumnWidth(2),
+                1: const pw.FlexColumnWidth(5),
+              },
+              children: [
+                _pdfRow('Datum', _datumText(n.datum)),
+                _pdfRow('Prüfer', n.pruefer.isEmpty ? '-' : n.pruefer),
+                _pdfRow(
+                  'Behoben',
+                  n.behoben.isEmpty ? 'nichts als behoben abgehakt' : n.behoben.join(', '),
+                ),
+                if (n.gespeichertAm != null)
+                  _pdfRow(
+                    'Gespeichert am',
+                    DateFormat('dd.MM.yyyy HH:mm').format(n.gespeichertAm!),
+                  ),
+              ],
+            ),
+            pw.SizedBox(height: 12),
+            pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                _signatureBox(
+                  title: 'Unterschrift Verein',
+                  role: 'Vertreter Verein',
+                  signatureBytes: n.unterschriften.vereinPng,
+                  name: n.unterschriften.vereinName,
+                  date: n.unterschriften.vereinZeit,
+                ),
+                _signatureBox(
+                  title: 'Unterschrift Prüfer / Teilnehmer',
+                  role: 'Vertreter Prüfer / Teilnehmer',
+                  signatureBytes: n.unterschriften.prueferPng,
+                  name: n.unterschriften.prueferName,
+                  date: n.unterschriften.prueferZeit,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ];
   }
 
   pw.Widget _signatureBox({
@@ -6612,6 +7183,15 @@ class _BegehungPageState extends State<BegehungPage>
   }
 
   Future<void> _removeCustomField(CustomField field) async {
+    if (_reviews.values.any(
+      (r) => r.gesperrt && r.defects[field.label] == true,
+    )) {
+      _showMessage(
+        '„${field.label}“ ist in einem gespeicherten Garten angehakt und '
+        'lässt sich nicht entfernen.',
+      );
+      return;
+    }
     final used = _reviews.values.any((r) => r.defects[field.label] == true);
     if (used) {
       final confirmed = await showDialog<bool>(
@@ -6718,74 +7298,6 @@ class _BegehungPageState extends State<BegehungPage>
     );
   }
 
-  Widget _buildRecheckSection(GardenReview review) {
-    final activeDefects = review.defects.entries
-        .where((entry) => entry.value)
-        .map((entry) => entry.key)
-        .toList();
-    final fixedCount = activeDefects
-        .where((defect) => review.fixedDefects.contains(defect))
-        .length;
-
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SwitchListTile(
-            value: review.recheckEnabled,
-            onChanged: (value) {
-              setState(() {
-                review.recheckEnabled = value;
-                if (value) {
-                  review.recheckDate ??= DateTime.now();
-                }
-              });
-              _saveData();
-            },
-            title: const Text('Nachkontrolle (optional)'),
-            subtitle: Text(
-              review.recheckEnabled
-                  ? '$fixedCount von ${activeDefects.length} Mängeln behoben'
-                  : 'Einschalten, um behobene Mängel abzuhaken',
-            ),
-          ),
-          if (review.recheckEnabled) ...[
-            for (final defect in activeDefects)
-              CheckboxListTile(
-                value: review.fixedDefects.contains(defect),
-                onChanged: (value) {
-                  setState(() {
-                    if (value == true) {
-                      review.fixedDefects.add(defect);
-                    } else {
-                      review.fixedDefects.remove(defect);
-                    }
-                    review.recheckDate = DateTime.now();
-                  });
-                  _saveData();
-                },
-                title: Text(defect),
-                subtitle: Text(
-                  review.fixedDefects.contains(defect) ? 'behoben' : 'offen',
-                ),
-                controlAffinity: ListTileControlAffinity.leading,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-              ),
-            if (review.recheckDate != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                child: Text(
-                  'Letzte Nachkontrolle: ${DateFormat('dd.MM.yyyy').format(review.recheckDate!)}',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-          ],
-        ],
-      ),
-    );
-  }
-
   Widget _buildGardenTab(GardenReview? selectedReview) {
     return Column(
       children: [
@@ -6799,6 +7311,7 @@ class _BegehungPageState extends State<BegehungPage>
                   child: Column(
                     children: [
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
                             child: InkWell(
@@ -6807,6 +7320,9 @@ class _BegehungPageState extends State<BegehungPage>
                                 decoration: const InputDecoration(
                                   labelText: 'Datum der Begehung',
                                   border: OutlineInputBorder(),
+                                  helperText:
+                                      'Heute vorbelegt, gilt für neu erfasste Gärten.',
+                                  helperMaxLines: 2,
                                 ),
                                 child: Text(
                                   DateFormat('dd.MM.yyyy').format(_datum),
@@ -6816,27 +7332,34 @@ class _BegehungPageState extends State<BegehungPage>
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: TextField(
-                              controller: _vereinController,
-                              decoration: const InputDecoration(
-                                labelText: 'Kleingartenverein',
-                                border: OutlineInputBorder(),
-                              ),
+                            child: Column(
+                              children: [
+                                TextField(
+                                  controller: _vereinController,
+                                  readOnly: true,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Kleingartenverein',
+                                    border: OutlineInputBorder(),
+                                    helperText:
+                                        'Festgelegt unter Einstellungen › Vereinsangaben.',
+                                    helperMaxLines: 2,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                TextField(
+                                  controller: _teilnehmerController,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Teilnehmer / Prüfer',
+                                    border: OutlineInputBorder(),
+                                    helperText:
+                                        'Jeden Tag neu eintragen. Gilt für neu erfasste Gärten.',
+                                    helperMaxLines: 2,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _teilnehmerController,
-                        decoration: const InputDecoration(
-                          labelText: 'Teilnehmer / Prüfer',
-                          border: OutlineInputBorder(),
-                          helperText:
-                              'Datum und Prüfer gelten für neu erfasste Gärten. '
-                              'Bereits erfasste Begehungen behalten ihre Angaben.',
-                          helperMaxLines: 2,
-                        ),
                       ),
                       const SizedBox(height: 12),
                       _gesamtGaertenFeld(),
@@ -7079,7 +7602,6 @@ class _BegehungPageState extends State<BegehungPage>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Expanded(
                               child: Text(
@@ -7089,51 +7611,22 @@ class _BegehungPageState extends State<BegehungPage>
                                 ).textTheme.headlineSmall,
                               ),
                             ),
-                            IconButton.filledTonal(
-                              onPressed: _renameSelectedGarden,
-                              icon: const Icon(Icons.edit),
-                              tooltip: 'Gartennummer ändern',
-                            ),
-                            const SizedBox(width: 8),
-                            IconButton.filledTonal(
-                              onPressed: _markSelectedGardenWithoutDefects,
-                              icon: const Icon(Icons.verified),
-                              tooltip: 'Ohne Mängel erfassen',
-                            ),
                             const SizedBox(width: 8),
                             _buildStatusChip(selectedReview.status),
                           ],
                         ),
                         if (selectedReview.hasContent) ...[
                           const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'Begehung am ${_datumText(_datumVon(selectedReview))}'
-                                  '${_teilnehmerVon(selectedReview).isEmpty ? '' : ' · ${_teilnehmerVon(selectedReview)}'}'
-                                  '${_erfasstText(selectedReview)}',
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    color: Colors.black54,
-                                  ),
-                                ),
-                              ),
-                              TextButton.icon(
-                                onPressed: () =>
-                                    _begehungDiesesGartensAendern(selectedReview),
-                                icon: const Icon(Icons.edit_calendar, size: 18),
-                                label: const Text('Datum/Prüfer ändern'),
-                              ),
-                            ],
-                          ),
+                          _buildBegehungsKopf(selectedReview),
                         ],
                         const SizedBox(height: 8),
                         Row(
                           children: [
                             Expanded(
                               child: OutlinedButton.icon(
-                                onPressed: _renameSelectedGarden,
+                                onPressed: selectedReview.gesperrt
+                                    ? null
+                                    : _renameSelectedGarden,
                                 icon: const Icon(Icons.edit),
                                 label: const Text('Gartennummer ändern'),
                               ),
@@ -7141,9 +7634,11 @@ class _BegehungPageState extends State<BegehungPage>
                             const SizedBox(width: 8),
                             Expanded(
                               child: FilledButton.tonalIcon(
-                                onPressed: _markSelectedGardenWithoutDefects,
+                                onPressed: selectedReview.gesperrt
+                                    ? null
+                                    : _markSelectedGardenWithoutDefects,
                                 icon: const Icon(Icons.verified),
-                                label: const Text('Ohne Mängel'),
+                                label: const Text('Ohne Mängel erfassen'),
                               ),
                             ),
                           ],
@@ -7157,14 +7652,6 @@ class _BegehungPageState extends State<BegehungPage>
                           ),
                         ],
                         const SizedBox(height: 16),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.tonalIcon(
-                            onPressed: _markSelectedGardenWithoutDefects,
-                            icon: const Icon(Icons.verified),
-                            label: const Text('Ohne Mängel erfassen'),
-                          ),
-                        ),
                         const SizedBox(height: 8),
                         Column(
                           children: _allDefectLabels.map((field) {
@@ -7176,7 +7663,9 @@ class _BegehungPageState extends State<BegehungPage>
                                 width: double.infinity,
                                 child: CheckboxListTile(
                                   value: checked,
-                                  onChanged: (value) {
+                                  onChanged: selectedReview.gesperrt
+                                      ? null
+                                      : (value) {
                                     setState(() {
                                       final checked = value ?? false;
                                       selectedReview.defects[field] = checked;
@@ -7231,17 +7720,17 @@ class _BegehungPageState extends State<BegehungPage>
                             );
                           }).toList(),
                         ),
-                        const SizedBox(height: 4),
-                        _buildCustomFieldsSection(),
-                        if (selectedReview.hasDefects) ...[
-                          const SizedBox(height: 8),
-                          _buildRecheckSection(selectedReview),
+                        if (!selectedReview.gesperrt) ...[
+                          const SizedBox(height: 4),
+                          _buildCustomFieldsSection(),
                         ],
                         const SizedBox(height: 16),
                         TextField(
                           controller: selectedReview.remarkController,
                           maxLines: 4,
+                          readOnly: selectedReview.gesperrt,
                           onChanged: (_) {
+                            if (selectedReview.gesperrt) return;
                             setState(() {
                               if (!selectedReview.hasContent) {
                                 selectedReview.status = GardenStatus.open;
@@ -7264,25 +7753,18 @@ class _BegehungPageState extends State<BegehungPage>
                           runSpacing: 12,
                           children: [
                             FilledButton.icon(
-                              onPressed: _capturePhoto,
+                              onPressed: selectedReview.gesperrt
+                                  ? null
+                                  : _capturePhoto,
                               icon: const Icon(Icons.camera_alt),
                               label: const Text('Foto machen'),
                             ),
                             FilledButton.tonalIcon(
-                              onPressed: _uploadPhotos,
+                              onPressed: selectedReview.gesperrt
+                                  ? null
+                                  : _uploadPhotos,
                               icon: const Icon(Icons.upload_file),
                               label: const Text('Foto Upload'),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: () async {
-                                setState(() {
-                                  selectedReview.status = GardenStatus.finished;
-                                });
-                                await _saveData();
-                                _protokolleAutomatischAblegen();
-                              },
-                              icon: const Icon(Icons.check_circle),
-                              label: const Text('Garten als fertig markieren'),
                             ),
                             OutlinedButton.icon(
                               onPressed: () => _createGardenPdf(selectedReview),
@@ -7359,17 +7841,38 @@ class _BegehungPageState extends State<BegehungPage>
                                               ),
                                         ),
                                       ),
-                                    const SizedBox(height: 4),
-                                    OutlinedButton.icon(
-                                      onPressed: () => _deletePhoto(path),
-                                      icon: const Icon(Icons.delete_outline),
-                                      label: const Text('Bild löschen'),
-                                    ),
+                                    if (!selectedReview.gesperrt) ...[
+                                      const SizedBox(height: 4),
+                                      OutlinedButton.icon(
+                                        onPressed: () => _deletePhoto(path),
+                                        icon: const Icon(Icons.delete_outline),
+                                        label: const Text('Bild löschen'),
+                                      ),
+                                    ],
                                   ],
                                 ),
                               );
                             }).toList(),
                           ),
+                        const SizedBox(height: 20),
+                        _buildGartenUnterschriften(selectedReview),
+                        const SizedBox(height: 16),
+                        if (!selectedReview.gesperrt)
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              onPressed: () => _gartenSpeichern(selectedReview),
+                              icon: const Icon(Icons.lock_outline),
+                              label: const Text('Garten als fertig markieren'),
+                            ),
+                          )
+                        else
+                          _buildGespeichertHinweis(selectedReview),
+                        if (selectedReview.gesperrt &&
+                            selectedReview.hasDefects) ...[
+                          const SizedBox(height: 16),
+                          _buildNachkontrolleKarte(selectedReview),
+                        ],
                       ],
                     ),
                   ),
@@ -7486,7 +7989,7 @@ class _BegehungPageState extends State<BegehungPage>
     required Uint8List? bytes,
     required String name,
     required DateTime? date,
-    required VoidCallback onCapture,
+    required VoidCallback? onCapture,
     required VoidCallback? onDelete,
   }) {
     return Container(
@@ -7526,13 +8029,14 @@ class _BegehungPageState extends State<BegehungPage>
             spacing: 8,
             runSpacing: 8,
             children: [
-              FilledButton.icon(
-                onPressed: onCapture,
-                icon: const Icon(Icons.draw),
-                label: Text(
-                  bytes == null ? '$title erfassen' : '$title neu erfassen',
+              if (onCapture != null)
+                FilledButton.icon(
+                  onPressed: onCapture,
+                  icon: const Icon(Icons.draw),
+                  label: Text(
+                    bytes == null ? '$title erfassen' : '$title neu erfassen',
+                  ),
                 ),
-              ),
               if (onDelete != null)
                 OutlinedButton.icon(
                   onPressed: onDelete,
@@ -7617,48 +8121,6 @@ class _BegehungPageState extends State<BegehungPage>
             ),
           ),
         ),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Unterschriften / Kenntnisnahme',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Die Unterschriften bestätigen die Kenntnisnahme des Protokolls. Sie ersetzen keine qualifizierte elektronische Signatur und keine gesetzlich vorgeschriebene Schriftform.',
-                ),
-                const SizedBox(height: 12),
-                _buildSignaturePreviewCard(
-                  title: 'Unterschrift Verein',
-                  role: 'Vertreter Verein',
-                  bytes: _vereinSignatureBytes,
-                  name: _vereinSignatureName,
-                  date: _vereinSignatureDate,
-                  onCapture: () => _captureSignature(forVerein: true),
-                  onDelete: _vereinSignatureBytes == null
-                      ? null
-                      : () => _deleteSignature(forVerein: true),
-                ),
-                const SizedBox(height: 12),
-                _buildSignaturePreviewCard(
-                  title: 'Unterschrift Prüfer / Teilnehmer',
-                  role: 'Vertreter Prüfer / Teilnehmer',
-                  bytes: _prueferSignatureBytes,
-                  name: _prueferSignatureName,
-                  date: _prueferSignatureDate,
-                  onCapture: () => _captureSignature(forVerein: false),
-                  onDelete: _prueferSignatureBytes == null
-                      ? null
-                      : () => _deleteSignature(forVerein: false),
-                ),
-              ],
-            ),
-          ),
-        ),
         const SizedBox(height: 12),
         ...reviews.map((review) {
           final activeDefects = review.defects.entries
@@ -7704,6 +8166,13 @@ class _BegehungPageState extends State<BegehungPage>
                   ),
                   const SizedBox(height: 6),
                   Text('Fotos: ${review.photos.length}'),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Unterschriften: Verein ${review.unterschriften.vereinPng != null ? 'ja' : 'nein'}, '
+                    'Prüfer ${review.unterschriften.prueferPng != null ? 'ja' : 'nein'}'
+                    '${review.gesperrt ? ' · gespeichert' : ' · noch nicht gespeichert'}'
+                    '${review.nachkontrollen.where((n) => n.gespeichert).isEmpty ? '' : ' · ${review.nachkontrollen.where((n) => n.gespeichert).length} Nachkontrolle(n)'}',
+                  ),
                   const SizedBox(height: 10),
                   Align(
                     alignment: Alignment.centerRight,
@@ -7996,6 +8465,94 @@ class CustomField {
   };
 }
 
+/// Unterschriften von Verein und Prüfer unter einem Dokument (Begehung oder
+/// Nachkontrolle). Bis zum Speichern des Dokuments lassen sie sich löschen
+/// und neu erfassen, danach nicht mehr.
+class Unterschriften {
+  Uint8List? vereinPng;
+  String vereinName = '';
+  DateTime? vereinZeit;
+  Uint8List? prueferPng;
+  String prueferName = '';
+  DateTime? prueferZeit;
+
+  bool get leer => vereinPng == null && prueferPng == null;
+
+  Map<String, dynamic> toJson() => {
+    'vereinName': vereinName,
+    'vereinZeit': vereinZeit?.toIso8601String(),
+    'vereinPng': vereinPng == null ? null : base64Encode(vereinPng!),
+    'prueferName': prueferName,
+    'prueferZeit': prueferZeit?.toIso8601String(),
+    'prueferPng': prueferPng == null ? null : base64Encode(prueferPng!),
+  };
+
+  static Uint8List? _bytes(dynamic wert) {
+    if (wert is! String || wert.isEmpty) return null;
+    try {
+      return base64Decode(wert);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static DateTime? _zeit(dynamic wert) =>
+      wert is String && wert.isNotEmpty ? DateTime.tryParse(wert) : null;
+
+  static Unterschriften fromJson(dynamic json) {
+    final u = Unterschriften();
+    if (json is! Map) return u;
+    u.vereinPng = _bytes(json['vereinPng']);
+    u.vereinName = (json['vereinName'] ?? '').toString();
+    u.vereinZeit = _zeit(json['vereinZeit']);
+    u.prueferPng = _bytes(json['prueferPng']);
+    u.prueferName = (json['prueferName'] ?? '').toString();
+    u.prueferZeit = _zeit(json['prueferZeit']);
+    return u;
+  }
+}
+
+/// Eine Nachkontrolle zu einem gespeicherten Garten: eigenes Datum, eigener
+/// Prüfer, die dabei als behoben abgehakten Mängel und eigene Unterschriften.
+/// Bis zum Speichern kann sie bearbeitet oder verworfen werden, danach ist
+/// sie unveränderbar.
+class Nachkontrolle {
+  Nachkontrolle({required this.datum, this.pruefer = ''});
+
+  DateTime datum;
+  String pruefer;
+  final Set<String> behoben = {};
+  Unterschriften unterschriften = Unterschriften();
+  DateTime? gespeichertAm;
+
+  bool get gespeichert => gespeichertAm != null;
+
+  Map<String, dynamic> toJson() => {
+    'datum': datum.toIso8601String(),
+    'pruefer': pruefer,
+    'behoben': behoben.toList(),
+    'unterschriften': unterschriften.toJson(),
+    'gespeichertAm': gespeichertAm?.toIso8601String(),
+  };
+
+  static Nachkontrolle fromJson(Map<String, dynamic> json) {
+    final n = Nachkontrolle(
+      datum: DateTime.tryParse((json['datum'] ?? '').toString()) ??
+          DateTime.now(),
+      pruefer: (json['pruefer'] ?? '').toString(),
+    );
+    n.behoben.addAll(
+      ((json['behoben'] as List<dynamic>?) ?? []).map((e) => e.toString()),
+    );
+    n.unterschriften = Unterschriften.fromJson(json['unterschriften']);
+    final zeit = json['gespeichertAm'] as String?;
+    n.gespeichertAm = zeit == null || zeit.isEmpty
+        ? null
+        : DateTime.tryParse(zeit);
+    return n;
+  }
+}
+
 class GardenReview {
   GardenReview({required this.number})
     : defects = {
@@ -8058,6 +8615,18 @@ class GardenReview {
     review.recheckDate = recheckDateText == null
         ? null
         : DateTime.tryParse(recheckDateText);
+    review.unterschriften = Unterschriften.fromJson(json['unterschriften']);
+    final gespeichertText = json['gespeichertAm'] as String?;
+    review.gespeichertAm = gespeichertText == null || gespeichertText.isEmpty
+        ? null
+        : DateTime.tryParse(gespeichertText);
+    for (final eintrag in (json['nachkontrollen'] as List<dynamic>? ?? [])) {
+      if (eintrag is Map) {
+        review.nachkontrollen.add(
+          Nachkontrolle.fromJson(Map<String, dynamic>.from(eintrag)),
+        );
+      }
+    }
     final statusName = (json['status'] as String?) ?? 'open';
     review.status = GardenStatus.values.firstWhere(
       (value) => value.name == statusName,
@@ -8091,6 +8660,26 @@ class GardenReview {
   final Set<String> fixedDefects = {};
   DateTime? recheckDate;
 
+  /// Unterschriften unter dem Dokument dieser Begehung (Verein, Prüfer).
+  Unterschriften unterschriften = Unterschriften();
+
+  /// Zeitpunkt des Speicherns („Garten als fertig markieren“). Ab dann ist
+  /// das Dokument gesperrt; älteres „fertig“ ohne Zeitpunkt gilt genauso.
+  DateTime? gespeichertAm;
+
+  /// Nachkontrollen nach dem Speichern, die letzte darf noch offen sein.
+  final List<Nachkontrolle> nachkontrollen = [];
+
+  /// Gespeichert = unveränderbar. Nur eine Nachkontrolle kann ergänzt werden.
+  bool get gesperrt => status == GardenStatus.finished;
+
+  Nachkontrolle? get offeneNachkontrolle {
+    for (final n in nachkontrollen) {
+      if (!n.gespeichert) return n;
+    }
+    return null;
+  }
+
   bool get hasDefects => defects.values.any((value) => value);
 
   bool get hasContent =>
@@ -8114,6 +8703,9 @@ class GardenReview {
       'teilnehmer': teilnehmer,
       'verein': verein,
       'erfasstVon': erfasstVon,
+      'unterschriften': unterschriften.leer ? null : unterschriften.toJson(),
+      'gespeichertAm': gespeichertAm?.toIso8601String(),
+      'nachkontrollen': nachkontrollen.map((n) => n.toJson()).toList(),
     };
   }
 
