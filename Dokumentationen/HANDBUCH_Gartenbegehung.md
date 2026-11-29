@@ -1,6 +1,6 @@
 # Handbuch Gartenbegehung – Zuarbeit für das gemeinsame Handbuch
 
-Stand: 26.11.2026 · veröffentlicht: 4.2.2 (47) · im Quellcode: 4.2.3 (48), noch nicht gebaut (Build 48 enthält die gemeinsamen Festlegungen vom 26.11.2026, alles noch ungetestet). Abschnitte mit „(ab Build 48)“ gelten erst nach dem nächsten Build und sind noch nicht getestet.
+Stand: 29.11.2026 · veröffentlicht: 4.2.2 (47) · im Quellcode: 4.2.3 (48), noch nicht gebaut (Build 48 enthält die gemeinsamen Festlegungen vom 26.11.2026, alles noch ungetestet). Abschnitte mit „(ab Build 48)“ gelten erst nach dem nächsten Build und sind noch nicht getestet.
 Quelle: Programmcode `lib/main.dart` (Flutter) und `MERKZETTEL.md` der Gartenbegehung.
 Aufbau wie das Handbuch der Kleingartenverwaltung: **Teil A** nennt, wo die Gartenbegehung von den gemeinsamen Kapiteln abweicht; **Teil B** ist das Kapitel der Gartenbegehung. Gemeint ist die Ausgabe **„Gartenbegehung für Vereine“** (ohne Punktebewertung des Vereins; das „Punkteprotokoll“ gibt es in dieser Ausgabe nicht).
 
@@ -11,13 +11,35 @@ Aufbau wie das Handbuch der Kleingartenverwaltung: **Teil A** nennt, wo die Gart
 ## A1. Die Apps im Verbund
 - Die Gartenbegehung ist die einzige App, die **nicht** mit einer eigenen Datei im Ordner `daten/` arbeitet: Ihre Erfassung (Begehungen, Mängel, Fotos, Unterschriften) liegt **nur auf dem Gerät** (App-Speicher, mit Sicherung sicherbar).
 - Aus dem gemeinsamen Datenordner **liest** sie nur `daten/app_daten.json` der Kleingartenverwaltung (Vereinsname, Gesamtzahl der Gärten, Gartennummern). Sie schreibt dort **nie** in Dateien der anderen Apps.
-- In den Datenordner schreibt sie nur fertige **PDF-Protokolle** nach `dokumente/Begehung/Parzelle <Nr>/Begehung_<Nr>_<JJJJ-MM-TT>.pdf` (**ab Build 48 automatisch**, siehe A11; zusätzlich der Knopf „PDFs im Datenordner ablegen“). Ein PDF desselben Tages wird ersetzt. Außerdem legt sie dort Sicherungen unter `backups/gartenbegehung/` ab (A6).
+- In den Datenordner schreibt sie nur fertige **PDF-Protokolle** nach `dokumente/Begehung/Parzelle <Nr>/Begehung_<Nr>_<JJJJ-MM-TT>.pdf` (**ab Build 48 automatisch**, siehe A11; zusätzlich der Knopf „PDFs im Datenordner ablegen“). Im Datenordner wird ein PDF desselben Tages ersetzt; in der SVGCloud wird nie überschrieben (die App hängt „(2)“ an). Außerdem legt sie dort Sicherungen unter `backups/gartenbegehung/` ab (A6).
 - Es gibt keinen Austausch mit Kassenbuch oder Gartenvergabe.
 - Der Datenordner ist **freiwillig**: „Die Begehung funktioniert auch ohne.“
 
 ## A2. Gemeinsamen Datenordner einrichten
 - **Betriebsart (ab Build 48):** Beim ersten Start fragt die App „Wo sollen die Daten liegen?“ mit Kacheln **SVGCloud** (gemeinsamer Datenordner beim Stadtverband, für Vereine ohne eigene NAS), **Gemeinsamer Ordner (NAS, FRITZ!Box, Cloud-Ordner)** und **Nur auf diesem Gerät**; **Datenbank** ist ausgegraut („in Vorbereitung“). Dieselbe Auswahl steht später unter **Einstellungen › Speicherort und Datensicherung**. Gemeinsamer Ordner öffnet die Ordnerauswahl. **SVGCloud (ab Build 48, `svg_datenordner` 0.10.1, Stand 29.11.2026):** über das WebDAV-Laufwerk des Vereins statt über einen Verbindungsschlüssel. Dialog „Gerätezugang“ mit Verbindungsadresse (Vorgabe `https://svgcloud.de/webdav/club-`), Benutzername und Passwort (verdeckt, Einfügen erlaubt; Hinweis: die Angaben stehen auf svgcloud.de unter Cloud-Zugänge, für jedes Gerät einen eigenen Zugang anlegen). Ablauf: `SvgWebDavVerbindung.anmelden` → `ordnerListe` (Auswahl des Datenordners, „Neuen Ordner anlegen“ → `ordnerAnlegen`) → `ordnerWaehlen` → Vereinsprüfung über `daten/verein.json` (gleiche Rückfragen wie beim Ordner; bei anderem Verein oder Abbruch wird der Zugang wieder gelöscht). Der Zugang liegt als JSON im sicheren Speicher (flutter_secure_storage, Schlüssel `svgcloud_geraetezugang_gartenbegehung`), nie in den Einstellungen. Gemeinsame Dateien über `CloudGemeinsameDaten` mit dem relativen Pfad des Datenordners (`daten/app_daten.json`, Versionsprüfung über das ETag), Dokumente über `cloudDokumentAblegen`. Die Gartenbegehung liest `daten/app_daten.json` nur und schreibt dort nichts; sie legt Protokolle (`dokumente/Begehung/Parzelle <Nr>/…pdf`) und Sicherungskopien (`backups/gartenbegehung/<Name>.svgsicherung.zip`) ab, nie überschreibend (gleicher Name → „(2)“). Ohne Internet: letzter Stand aus dem Zwischenspeicher (je Datenordner eigener Unterordner), graue Statuszeile „SVGCloud nicht erreichbar – letzter Stand von <Zeit>“; Nachholen beim Start, bei der Rückkehr und mit „Jetzt neu laden“; bei Konflikt die Rückfrage „Neu laden / Meine Fassung“. Grüne Statuszeile „SVGCloud – <Ordner> (<Vereinsname>)“. Wechsel Ordner → SVGCloud: Umzug des eigenen Bereichs (`speichern` mit `erwarteteFassung: ''`, vorhandene Dateien werden gemeldet, nicht überschrieben). „Ordner trennen“ = `abmelden`: löscht Zugang und Zwischenspeicher auf diesem Gerät. Mac/Windows: beides bleibt möglich (im System verbundenes WebDAV-Laufwerk als „Gemeinsamer Ordner“ oder die Kachel); das Handbuch empfiehlt die Kachel.
 - **Vereinsprüfung (ab Build 48, `svg_datenordner` 0.5.0):** Vor „Verein und Gärten laden“ und „PDFs im Datenordner ablegen“ prüft die App, ob der Ordner zum eigenen Verein gehört. Bei einem anderen Verein wird nichts geladen oder geschrieben; ist es unklar, fragt die App („Es ist unser Ordner“); danach legt sie `daten/verein.json` an (nie überschrieben) und merkt sich die Kennung je Gerät. Gilt auch für SVGCloud.
+![Einstellungen › Speicherort und Datensicherung: Karte „Gemeinsamer Datenordner und Datensicherung“ mit „Ordner auswählen“ (Beispiel aus der Kleingartenverwaltung)](../assets/handbuch/bilder/gemeinsam_A2_ordner_auswaehlen.jpg)
+- **Anderer Verein? (ab Build 48):** Wählt man einen Ordner (oder in der SVGCloud einen Datenordner), vergleicht die App den Vereinsnamen und die Kennung in `daten/verein.json` mit dem eigenen Verein. Die Meldung **„Anderer Verein“** heißt: Dieser Ordner gehört nach seiner Kennung zu einem anderen Verein. Die App hat **nichts geladen und nichts geschrieben**. Dann bitte den Ordner des eigenen Vereins wählen (in der SVGCloud den Gerätezugang des eigenen Vereins eingeben). Wird das Gerät künftig für einen anderen Verein genutzt, zuerst „Ordner trennen“. Die Meldung **„Ordner prüfen“** erscheint, wenn die App es nicht entscheiden kann (zum Beispiel ein neuer, leerer Ordner oder ein Ordner ohne Kennung). **Im Zweifel „Abbrechen“:** Es passiert nichts, und man kann nachfragen. „Es ist unser Ordner“ nur wählen, wenn man sicher ist; die App legt dann `daten/verein.json` an (nie überschrieben).
+- **Umzug mit Problemen (ab Build 48):** Bricht der Umzug in einen neuen Ordner ab (Netz weg, Ordner nicht erreichbar, Gerät eingeschlafen), ist nichts verloren: Der alte Ordner bleibt unverändert, und im neuen Ordner liegt, was schon kopiert war. **Einfach noch einmal denselben Ordner wählen** und „Inhalt mitnehmen“ bestätigen: Fehlendes wird nachgeholt, Vorhandenes bleibt unberührt und wird nie überschrieben.
+- **SVGCloud: Registrierung und Vereinsbereich (Stand 29.11.2026):** Die SVGCloud ist der gemeinsame Datenordner des Stadtverbands für Vereine ohne eigene NAS. Der Verein registriert sich einmal auf svgcloud.de; dort richtet der Vereins-Admin auch die Cloud-Zugänge für die Geräte ein (die App fragt danach den „Gerätezugang“, siehe oben). Die Schritte mit Bildschirmfotos der Website:
+  1. Startseite svgcloud.de.
+  2. „Registrierung“: Antrag für den Verein ausfüllen.
+  3. Der Antrag ist eingegangen (Bestätigungsseite).
+  4. Per E-Mail kommt ein Bestätigungslink (24 Stunden gültig).
+  5. Die E-Mail-Adresse ist bestätigt; der Stadtverband gibt den Verein frei.
+  6. Anmelden mit dem Vereinszugang.
+  7. Der Vereinsbereich zeigt Cloud-Zugänge, Mitglieder unterwegs und das Vereinslaufwerk.
+  8. Im Arbeitsplatz liegen die Ordner des Vereins.
+  9. Ein gemeinsamer Ordner (hier mit Lesezugriff).
+![svgcloud.de: Startseite](../assets/handbuch/bilder/svgcloud_1_startseite.jpg)
+![svgcloud.de: Registrierungsantrag des Vereins](../assets/handbuch/bilder/svgcloud_2_registrierung.jpg)
+![svgcloud.de: Antrag erhalten](../assets/handbuch/bilder/svgcloud_3_antrag_erhalten.jpg)
+![E-Mail mit Bestätigungslink (24 Stunden gültig)](../assets/handbuch/bilder/svgcloud_4_mail_bestaetigen.jpg)
+![svgcloud.de: E-Mail-Adresse bestätigt](../assets/handbuch/bilder/svgcloud_5_email_bestaetigt.jpg)
+![svgcloud.de: Anmeldung des Vereins](../assets/handbuch/bilder/svgcloud_6_login.jpg)
+![svgcloud.de: Vereinsbereich mit Cloud-Zugängen, Mitgliedern unterwegs und Vereinslaufwerk](../assets/handbuch/bilder/svgcloud_7_vereinsbereich.jpg)
+![svgcloud.de: Arbeitsplatz des Vereins](../assets/handbuch/bilder/svgcloud_8_arbeitsplatz.jpg)
+![svgcloud.de: gemeinsamer Ordner mit Lesezugriff](../assets/handbuch/bilder/svgcloud_9_gemeinsamer_ordner.jpg)
 - **Speicherorte auf diesem Gerät (ab Build 48):** Unter Einstellungen › „Speicherort und Datensicherung“ listet die App unter „Speicherorte auf diesem Gerät“ (einheitliche Bezeichnungen in allen vier Apps) Datenbereich der App, Gemeinsamer Datenordner, Begehungen und Fotos, PDFs, Sicherungen und eigenes Vereinslogo (Mac und Windows: Ordner-Symbol öffnet den Ordner).
 - **Einstellungen › Speicherort und Datensicherung** (einheitliche Seite, Stand Build 48): Oben die vier Kacheln, darunter die gleich benannten Knöpfe **„Ordner auswählen“** (bietet beim Wechsel den Umzug an), **„Ordnerpfad speichern“** (nur Windows und Android; am Mac nicht nötig), **„Jetzt neu laden“** (liest Verein, Logo und Erreichbarkeit neu ein) und **„Ordner trennen“**. Darunter die app-eigenen Knöpfe „Verein und Gärten laden“ und „PDFs im Datenordner ablegen“. Es folgen die Liste der Speicherorte, **eine grüne Statuszeile** „Verbunden: <Vereinsname> · zuletzt gespeichert <Datum Uhrzeit>“ (Zeitpunkt der letzten Speicherung der Begehungsdaten auf diesem Gerät; Rot nur bei einem echten Fehler wie „Datenordner nicht erreichbar“) und **ein grauer Hinweis**: „Auf dem Mac den Ordner immer über „Ordner auswählen“ festlegen. Auf jedem Gerät darf der Pfad anders lauten – entscheidend ist derselbe Vereinsordner.“ Technische Angaben (Arbeitsbereich-ID, Datenstand) gehören nur ins Protokoll; die Gartenbegehung hat kein Protokoll und zeigt sie nicht. Paket `svg_datenordner` jetzt **0.10.1** (SVGCloud über das WebDAV-Laufwerk; Tag 0.10.1 erst nach bestandenem Gerätetest, Veröffentlichung erst nach Abstimmung der Schreibrechte je Programm mit Andreas).
 - Auf dem Mac den Ordner über die Auswahl festlegen (nur so gibt macOS die Freigabe).
@@ -28,11 +50,21 @@ Aufbau wie das Handbuch der Kleingartenverwaltung: **Teil A** nennt, wo die Gart
 ## A3. Mehrere Rechner und gleichzeitiges Arbeiten
 - Es gibt keine gemeinsame Bearbeitung und keine Schreibsperre, weil die Erfassung lokal liegt. **Jedes Gerät hat seinen eigenen Stand.**
 - Wird ein Verein mit mehreren Tablets oder Laptops begangen: je Gerät eine Sicherung erstellen und die Sicherungen auf **einem** Gerät **zusammenführen** (siehe B9). Sicherungen lassen sich dafür mit „Teilen“ (AirDrop, Mail, Teams …) senden (**ab Build 48**).
+- In der Statuszeile der Kleingartenverwaltung steht, wann zuletzt gespeichert und mit dem Kassenbuch ausgetauscht wurde. In der Gartenbegehung zeigt die grüne Zeile unter „Speicherort und Datensicherung“ den letzten Speicherstand.
+![Statuszeile: letzter Speicherstand (Beispiel aus der Kleingartenverwaltung)](../assets/handbuch/bilder/gemeinsam_A3_statuszeile.jpg)
+- Hat jemand anderes in der Zwischenzeit gespeichert, zeigt die Verwaltung die rote Leiste „Nicht gespeichert“ und die Rückfrage „Änderung wurde nicht gespeichert“ (Neu laden / Meine Fassung speichern / Später). Die Gartenbegehung schreibt keine gemeinsamen Datendateien, sondern nur Protokolle und Sicherungen, und die werden nie überschrieben; deshalb gibt es dort kaum Konflikte.
+![Konflikt: Rückfrage „Änderung wurde nicht gespeichert“ (Beispiel aus der Kleingartenverwaltung)](../assets/handbuch/bilder/gemeinsam_A3_konflikt.jpg)
 
-## A4. Zugänge, Sperre und Passwort
-- Die Gartenbegehung hat **keine Anmeldung, keine Benutzer, keine Sperre und keinen Lizenzschlüssel**. Wer die App und das Gerät hat, sieht alle Daten – das Gerät entsprechend schützen (Bildschirmsperre).
-
-- **Name statt Anmeldung (Entscheidung 28.11.2026):** Die App bleibt ohne Anmeldung. **Einstellungen › „Mein Name“** (Feld „Mein Name auf diesem Gerät“, Schlüssel `mein_name_v1`, nur auf dem Gerät, nie im Datenordner). Beim ersten Ablegen in den Datenordner oder die SVGCloud fragt die App einmal („Wie heißt du?“, überspringbar, `mein_name_gefragt_v1`). Der Name geht als `benutzer` an `svg_datenordner` (`GemeinsameDaten`; die Gartenbegehung schreibt dort nichts und nutzt keine Schreibsperre, deshalb hier ohne sichtbare Wirkung) und wird je Garten als **„erfasst von“** festgehalten (`GardenReview.erfasstVon`, gesetzt wenn der Garten Inhalt bekommt; in Übersicht, Einzel- und Gesamtprotokoll, zusätzlich zu Teilnehmer / Prüfer; leer ohne Namen). Erster Name nachträglich: schon erfasste Gärten ohne Namen bekommen ihn. Vorbereitet: Später kann der Anmeldename aus `daten/benutzer.json` den Wert ersetzen (alle Stellen lesen `_meinName` bzw. `KgvAnbindung.benutzerName`).
+## A4. Benutzer und Anmeldung
+- **Start ohne Anmeldung.** Die Apps mit Seriennummer starten nach der einmaligen Aktivierung ohne Anmeldung. Die Gartenbegehung braucht keine Aktivierung, keine Anmeldung, keine Benutzer, keine Sperre und keinen Lizenzschlüssel. Wer die App und das Gerät hat, sieht alle Daten – das Gerät entsprechend schützen (Bildschirmsperre).
+- **Mein Name auf diesem Gerät.** Damit Sperrmeldungen und Änderungsverlauf zeigen, wer gearbeitet hat, trägt jeder in den Einstellungen einmal „Mein Name auf diesem Gerät“ ein (Schlüssel `mein_name_v1`, nur auf dem Gerät, nie im Datenordner oder in der SVGCloud). Beim ersten Ablegen in den Datenordner oder die SVGCloud fragt die App einmal („Wie heißt du?“, überspringbar, `mein_name_gefragt_v1`). Der Name geht als `benutzer` an `svg_datenordner` (die Gartenbegehung schreibt dort keine Datendateien und nutzt keine Schreibsperre, deshalb ohne sichtbare Wirkung) und wird je Garten als **„erfasst von“** festgehalten (`GardenReview.erfasstVon`, gesetzt, wenn der Garten Inhalt bekommt; in Übersicht, Einzel- und Gesamtprotokoll, zusätzlich zu Teilnehmer / Prüfer; leer ohne Namen). Ein erster Name nachträglich: schon erfasste Gärten ohne Namen bekommen ihn; ein späterer anderer Name ändert Bestehendes nicht.
+![Gartenbegehung: Einstellungen mit dem Feld „Mein Name auf diesem Gerät“](../assets/handbuch/bilder/gemeinsam_A4_mein_name.jpg)
+- **Optionale Anmeldung (nur Kassenbuch und Kleingartenverwaltung).** Vereine mit mehreren Nutzern schalten dort unter Einstellungen › „Benutzer und Rechte“ eine einfache Anmeldung mit Benutzername oder E-Mail und Passwort ein (Schalter „Anmeldung beim Start“). Vorher muss ein Administrator registriert sein; er legt die Benutzer an und vergibt die Rechte, auch für die Übertragungen zwischen den Apps (zum Beispiel Forderungen übergeben oder Zahlungen zurückmelden). Eine Person hat ein Konto für beide Apps (`daten/benutzer.json`, Passwörter nur als Hash). Gartenvergabe und Gartenbegehung bleiben vorerst ohne Anmeldung; bei Bedarf lässt sie sich dort genauso einschalten. Später kann der Anmeldename den Wert „Mein Name“ ersetzen (alle Stellen lesen `_meinName` bzw. `KgvAnbindung.benutzerName`).
+![Kassenbuch: Einstellungen › Benutzer und Rechte, Anmeldung optional (Schalter „Anmeldung beim Start“ aus)](../assets/handbuch/bilder/gemeinsam_A4_anmeldung.jpg)
+![Kassenbuch: Dialog „Benutzer anlegen“](../assets/handbuch/bilder/gemeinsam_A4_benutzerverwaltung.jpg)
+- **Passwort vergessen.** Ein Administrator setzt das Passwort zurück, oder es wird über die E-Mail-Adresse zurückgesetzt.
+- **Was die Rechte leisten.** Die Rechte schützen **vor Versehen** in den Apps, nicht vor dem Zugriff auf den Datenordner: Wer an den Ordner selbst herankommt, kann die Dateien dort weiterhin öffnen. Die eigentliche Absicherung bleibt der Zugang zum Ordner (NAS-Konto, Cloud-Freigabe, SVGCloud-Zugang).
+- Entfallen sind die frühere Anmeldeseite, der Demo-Modus und das Wiederherstellungs-PDF.
 
 ## A5. Lizenz
 - **Keine Schlüsselabfrage** (auch nicht unter Windows und Android).
@@ -43,6 +75,7 @@ Aufbau wie das Handbuch der Kleingartenverwaltung: **Teil A** nennt, wo die Gart
 - **Ab Build 48 verschlüsselt:** Beim Erstellen fragt die App ein Passwort (mindestens 8 Zeichen, zweimal). Gemeinsamer Baustein `SvgSicherung` aus `svg_datenordner` (AES-256-GCM, Schlüssel per PBKDF2); Dateiendung `.svgsicherung`; Inhalt ist weiterhin die ZIP-Datei mit Erfassung, Fotos, Unterschriften und eigenen Feldern. Das Passwort wird nirgends gespeichert. Ältere ZIP-Sicherungen ohne Passwort lassen sich weiterhin einspielen und zusammenführen.
 - Jede erstellte Sicherung liegt zusätzlich im App-Ordner und erscheint in der Liste „Sicherungen auf diesem Gerät“. Ist ein Datenordner verbunden (und gehört zum eigenen Verein), liegt außerdem eine Kopie unter `backups/gartenbegehung/` im Datenordner.
 - Vor „Alles zurücksetzen“ bietet die App „Sicherung vorher erstellen“ an.
+![Karte „Datensicherung“ mit „Backup exportieren / importieren“ (Beispiel aus der Kleingartenverwaltung; in der Gartenbegehung heißt es „Sicherung erstellen / einspielen“)](../assets/handbuch/bilder/gemeinsam_A6_datensicherung.jpg)
 
 ## A7. Bedienung
 - **Seitenleiste** links: Begehung, Übersicht, Dokumente, Einstellungen, Handbuch, Nutzungsbedingungen (ab Build 48). Auf schmalen oder niedrigen Bildschirmen (iPhone, Android, kleines Fenster) bleiben nur die **Symbole** stehen, die Namen erscheinen als Hinweis beim Antippen/Darüberfahren.
@@ -50,11 +83,12 @@ Aufbau wie das Handbuch der Kleingartenverwaltung: **Teil A** nennt, wo die Gart
 - **Schriftgröße:** Symbol „Tт“ in der Kopfzeile, 70 bis 140 % in Zehnerschritten (**ab Build 48**; Mac-Standard 110 %); gilt auch für den Text in den PDFs. Die Einstellung gilt nur für dieses Gerät und bleibt bei „Alles zurücksetzen“ erhalten.
 - **Vereinslogo:** Einstellungen › Logo (**ab Build 48**): Umschalter „Stadtverband / Vereinslogo“ für die PDFs; „Logo auswählen …“ (png oder jpg). Ohne Vereinslogo steht auf den PDFs das Logo des Stadtverbands (Platzhalter) und oben links in der Seitenleiste das App-Symbol; sobald ein Vereinslogo vorhanden ist (eigene Datei oder Ordner `logos`), zeigt die Seitenleiste dieses. Vorgabe für die PDFs ist dann das Vereinslogo. **Entfernen:** „Gewähltes Logo entfernen“ löscht die eigene Datei (dann gilt ein Logo aus `logos`, falls vorhanden, sonst App-Symbol und Stadtverbandslogo); „Logo aus dem Datenordner nicht verwenden“ schaltet das Logo aus `logos` ab (Datei bleibt unverändert; „… wieder verwenden“ macht es rückgängig; beim Wechsel des Datenordners wird die Sperre aufgehoben). Beschädigte Bilder werden ignoriert. Das Verbandslogo unten links bleibt immer.
 ![Seitenleiste und Nutzungsbedingungen der Gartenbegehung](../assets/handbuch/bilder/gemeinsam_A5_nutzungsbedingungen.jpg)
+![Seitenleiste der Kleingartenverwaltung 8.5.0 mit Handbuch, Nutzungsbedingungen und Fußblock (in der Gartenbegehung gleich aufgebaut)](../assets/handbuch/bilder/gemeinsam_A7_seitenleiste.jpg)
 ![Schriftgröße: Auswahl 70 bis 140 Prozent (Beispiel aus der Kleingartenverwaltung)](../assets/handbuch/bilder/gemeinsam_A7_schriftgroesse.jpg)
 - **Farben:** blaue Akzentfarbe; Statusfarben (fertig grün, in Bearbeitung orange) bleiben.
 
-## A8. Demo: Musteranlage
-- Die Gartenbegehung hat keinen Demo-Modus. Zum Ausprobieren kann man Gartennummern von Hand anlegen (Beispiel: 1, 2, 3) und danach **„Alles zurücksetzen“** (Einstellungen) oder eine vorher erstellte Sicherung einspielesen. Mit verbundenem Datenordner der Musteranlage kommen Name und Gartennummern der Musteranlage.
+## A8. Entfällt
+- Das gemeinsame Kapitel „Demo: Musteranlage“ entfällt: Den Demo-Modus gibt es in keiner App mehr. (Zum Ausprobieren legt man in der Gartenbegehung Gartennummern von Hand an und setzt danach „Alles zurücksetzen“ ein.) Die Nummerierung bleibt bestehen, damit die Verweise stimmen.
 
 ## A9. Ausgefüllte Tabellenvorlagen einlesen
 - Die Gartenbegehung liest **keine Tabellen oder Vorlagen** ein; es gibt keinen Import. Aus dem Datenordner übernimmt sie nur Verein und Gartennummern (siehe A1).
@@ -181,10 +215,130 @@ Vereinsangaben · Logo (ab Build 48) · Speicherort und Datensicherung (Betriebs
 
 ---
 
+# Anhang – Wie die vier Apps zusammenarbeiten
+(Übernommen aus dem Dokument „Wie die vier Apps zusammenarbeiten“, Stand 25.11.2026, ohne den technischen Anhang; angepasst am 29.11.2026: Gerätezugang statt Verbindungsschlüssel, Verhalten der Gartenbegehung bei Protokollen.)
+
+Die vier Apps des Stadtverbandes arbeiten mit **einem gemeinsamen Datenordner**. Jede Angabe wird nur in einer App erfasst und von den anderen mitgenutzt. Ein neuer Pächter aus der Gartenvergabe steht so sofort in der Kleingartenverwaltung, und eine Zahlung im Kassenbuch senkt dort automatisch die offene Forderung.
+
+Dieses Kapitel gehört zum gemeinsamen Benutzerhandbuch. Es richtet sich an Vorstände, Schatzmeister und Fachberater der Vereine und erklärt, welche App was führt, wie die Daten von einer App zur anderen kommen und was ein Verein dabei beachten muss.
+
+## Überblick: wer führt was
+Die Kleingartenverwaltung ist der Mittelpunkt. Sie führt Verein, Parzellen, Mitglieder und Rechnungen; die drei anderen Apps lesen daraus und liefern ihr zu. Gartenvergabe und Gartenbegehung haben keine Verbindung zum Kassenbuch.
+
+| App | führt selbst | liest aus anderen Apps | liefert an andere Apps |
+|---|---|---|---|
+| Kleingartenverwaltung | Verein, Parzellen, Mitglieder, Zähler, Rechnungen, Ratenpläne, Sicherheitsleistungen | Zahlungen aus dem Kassenbuch | Forderungen an das Kassenbuch; Verein und Parzellen an Gartenvergabe und Gartenbegehung |
+| Gartenvergabe | Vergaben (Bewerber, Übernahme, Vertragsunterlagen) | Verein, Parzellen, Zähler, Vorpächter | neue Pächter und Mitpächter, Austritt des Vorpächters, Pachtvertrag als PDF |
+| Gartenbegehung | Begehungen und Protokolle | Verein und Parzellennummern | Begehungsprotokolle als PDF |
+| Kassenbuch | Kontoumsätze, Barzahlungen, Belege, Eingangsrechnungen, Kontenplan | offene Forderungen aus der Verwaltung | Zahlungen mit Zuordnung zur Rechnung |
+
+Der Grundsatz dahinter: Die Verwaltung führt alles, was **gefordert** wird; das Kassenbuch führt alles, was **tatsächlich fließt**. Was eine App liest, ändert sie nicht. Einzige Ausnahme ist die Übergabe aus der Gartenvergabe: Sie trägt den neuen Pächter auf Knopfdruck direkt in die Mitglieder der Verwaltung ein.
+
+(Das Schaubild „Verbindungen der vier Apps · ein Datenordner“ steht im Quelldokument und wird beim Zusammenführen des gemeinsamen Handbuchs übernommen.)
+
+## Die Verbindungen im Einzelnen
+
+### Gartenvergabe → Kleingartenverwaltung: der neue Pächter
+Die Gartenvergabe übernimmt Verein, Parzellen, Zähler und Vorpächter aus der Verwaltung, damit nichts doppelt eingegeben wird. Ist die Vergabe fertig, übergibt sie den Pächter mit **„An Kleingartenverwaltung übergeben“**:
+
+1. Der Pächter wird als Mitglied der Parzelle angelegt, mit Eintrittsdatum und als Rechnungsempfänger. Ein Mitpächter kommt dazu, aber ohne Rechnung.
+2. Beim bisherigen Pächter trägt sie den Austritt zum Übernahmedatum ein. Eine Parzelle im Leerstand gilt danach als verpachtet.
+3. Die Vertragsunterlagen liegen danach als PDF beim Pächter unter **Dokumente › Pachtvertrag › Parzelle …**.
+
+Voraussetzung: Die Parzelle ist in der Verwaltung angelegt, Gartennummer, Übernahmedatum und Name sind ausgefüllt. Eine zweite Übergabe aktualisiert dieselben Mitglieder, statt sie doppelt anzulegen. In der Verwaltung danach einmal **„Jetzt neu laden“**.
+
+### Gartenbegehung ↔ Kleingartenverwaltung: die Protokolle
+Die Gartenbegehung übernimmt Vereinsnamen und Parzellennummern aus der Verwaltung. Begangen wird oft ohne Netz: Die Tablets speichern alles auf dem Gerät. Zurück im Netz legt die App je Garten ein Protokoll unter **Dokumente › Begehung › Parzelle …** ab, und die Verwaltung zeigt es beim Pächter an. In einem Ordner (NAS, Cloud-Ordner) ersetzt eine zweite Ablage am selben Begehungstag das Protokoll; in der SVGCloud wird nie überschrieben, dort hängt die App „(2)“ an den Dateinamen.
+
+### Kleingartenverwaltung ↔ Kassenbuch: Forderungen und Zahlungen
+Die Rechnung schreibt die Verwaltung, die Zahlung bucht das Kassenbuch. Beide tauschen sich über zwei Dateien im Ordner `austausch` aus, jede wird nur von ihrer App geschrieben:
+
+- **Forderungen** (von der Verwaltung, nach jedem Speichern): die Rechnungsempfänger mit Mitgliedsnummer, Garten und Mandatsreferenz, alle Rechnungen des offenen Jahres mit ihren Positionen, dazu Überträge, Altbestand, Stornos und Ratenpläne. Anschriften stehen nicht darin.
+- **Zahlungen** (vom Kassenbuch, nach jedem Speichern): jede Einzahlung mit der Rechnung, auf die sie geht, auch Teil-, Über- und Rückzahlungen.
+
+So läuft eine Zahlung durch:
+
+1. Der Schatzmeister liest den Kontoauszug als Datei ins Kassenbuch ein (CAMT.053; Sammeleinzug mit den Einzelposten aus camt.054).
+2. Das Kassenbuch ordnet jede Zahlung zu: zuerst über die Rechnungsnummer im Verwendungszweck, dann über die Mandatsreferenz der Lastschrift. Übrig gebliebene schlägt es nach Garten oder Name vor; der Schatzmeister bestätigt unter **Journal › „Zahlungen zuordnen“**.
+3. Die Zahlung wird nach Kostenart auf die Konten verteilt. Bei einer Teilzahlung wird die **Pacht immer zuletzt** beglichen. Geht eine Zahlung auf mehrere Rechnungen, zuerst auf die mit der frühesten Fälligkeit.
+4. Die Verwaltung liest die Zahlungen und zeigt bei jeder Rechnung, was bezahlt und was offen ist. Ein Überschuss wird Guthaben des Pächters (im Kassenbuch auf Konto 35100) und mit der nächsten Rechnung verrechnet.
+
+Eine Rücklastschrift macht die Rechnung wieder offen. Eine Buchung, die im Kassenbuch gelöscht oder storniert wird, nimmt die Zahlung in der Verwaltung zurück.
+
+## Der gemeinsame Datenordner
+Alle Vereinsdaten liegen in einem Ordner, den jede App unter **„Ordner auswählen“** einmal eingestellt bekommt. Wo er liegt, entscheidet der Verein:
+
+- auf einer **NAS** (z. B. Synology) oder dem Speicher der **FRITZ!Box**,
+- in einem **Cloud-Ordner** wie OneDrive, iCloud Drive oder der Telekom-Cloud,
+- auf der **SVGCloud** des Stadtverbandes – für Vereine ohne eigene NAS. Der Verein registriert sich auf svgcloud.de; dort legt der Vereins-Admin unter „Cloud-Zugänge“ für jedes Gerät einen eigenen Zugang an. In jeder App wird einmal der Gerätezugang (Verbindungsadresse, Benutzername, Passwort) eingegeben und der Datenordner gewählt. Ohne Internet arbeitet die App mit dem zuletzt geladenen Stand weiter und speichert nach, sobald die Verbindung wieder da ist.
+
+Von unterwegs oder vom Tablet erreicht man eine NAS über das VPN der FRITZ!Box (WireGuard). Für NAS und Cloud-Ordner brauchen die Apps keinen eigenen Netzzugang, nur für die SVGCloud eine Internetverbindung.
+
+**Was im Ordner liegt**
+
+| Ordner | Inhalt | geschrieben von |
+|---|---|---|
+| `daten` | die Datenbestände der Apps, je App eine Datei | jede App ihre eigene (Gartenvergabe zusätzlich bei der Übergabe in die der Verwaltung) |
+| `austausch` | Forderungen und Zahlungen zwischen Verwaltung und Kassenbuch | Verwaltung bzw. Kassenbuch |
+| `dokumente` | je Art und Parzelle: Pachtvertrag, Begehung, Briefwechsel, Sonstiges | Gartenvergabe, Gartenbegehung, Verwaltung |
+| `rechnungen` | Rechnungen als PDF je Parzelle | Verwaltung |
+| `backups` | Sicherungen | alle Apps |
+| `locks` | Schreibsperre und angemeldete Sitzungen | alle Apps, automatisch |
+| `logos`, `protokoll` | Vereinslogo, Änderungsprotokoll | Verwaltung |
+
+Das Kassenbuch hat daneben noch eigene Ordner für Belege, Journal, Steuer und Jahresabschlüsse; sie werden später mit der Archivierung geordnet.
+
+**Mehrere Personen gleichzeitig.** Mehrere Rechner und Apps können gleichzeitig mit dem Ordner arbeiten. Beim Speichern setzt jede App für einen Augenblick eine **Schreibsperre**; wer gerade dran ist, steht darin. Kommt eine zweite App in diesem Moment, meldet sie „Gerade nicht möglich“ und man versucht es gleich noch einmal. Hat jemand anderes inzwischen gespeichert, lädt die App erst den neuen Stand, statt ihn zu überschreiben. (Die Gartenbegehung schreibt keine Datendateien in den Ordner und braucht die Schreibsperre nicht.)
+
+**Benutzer und Anmeldung.** Die Apps starten nach der einmaligen Aktivierung mit der Seriennummer ohne Anmeldung. Damit Sperrmeldungen und Änderungsverlauf zeigen, wer gearbeitet hat, trägt jeder in den Einstellungen einmal „Mein Name auf diesem Gerät“ ein. Vereine mit mehreren Nutzern können in Kassenbuch und Kleingartenverwaltung zusätzlich eine einfache Anmeldung mit Benutzername oder E-Mail und Passwort einschalten. Vorher muss ein Administrator registriert sein. Er vergibt die Rechte, auch für die Übertragungen zwischen den Apps. Eine Person hat ein Konto für beide Apps. Ein vergessenes Passwort setzt ein Administrator zurück, oder es wird über die E-Mail-Adresse zurückgesetzt. Gartenvergabe und Gartenbegehung bleiben vorerst ohne Anmeldung. Die Rechte schützen vor Versehen in den Apps. Wer an den Datenordner selbst herankommt, kann die Dateien dort weiterhin öffnen – die eigentliche Absicherung bleibt der Zugang zum Ordner (NAS-Konto, Cloud-Freigabe, SVGCloud).
+
+**Was auf jedem Gerät bleibt.** Wo der Ordner liegt, merkt sich jedes Gerät selbst, denn jeder Rechner erreicht ihn unter einem anderen Pfad. Auch Ansichtseinstellungen und heruntergeladene Kopien bleiben lokal. Vereinsdaten liegen dagegen nur im Datenordner (die Erfassung der Gartenbegehung bleibt auf dem Gerät und kommt in die Sicherung).
+
+## Nutzungsarten und Aufrüsten
+Jede App läuft auch allein voll. Ein Verein kann mit einer App beginnen und jederzeit weitere dazunehmen, ohne Daten neu einzugeben.
+
+| Der Verein nutzt … | so arbeitet er |
+|---|---|
+| eine App allein | Daten nur auf diesem Gerät oder schon im gemeinsamen Ordner. Das Kassenbuch allein ist ein digitaler Kassenhefter. |
+| Verwaltung + Gartenvergabe und/oder Gartenbegehung | Pächterwechsel und Begehungsprotokolle kommen ohne Abtippen in die Verwaltung. |
+| Verwaltung + Kassenbuch | Zahlungen werden nur einmal gebucht; die Verwaltung weiß ohne Handeingabe, was offen ist. Die beste Variante für den Schatzmeister. |
+| alle vier Apps | alles oben zusammen, in einem Ordner |
+
+**Eine weitere App dazunehmen:** In der neuen App unter „Ordner auswählen“ denselben Datenordner wählen, den die anderen schon benutzen. Die App findet Verein und Parzellen dort vor.
+
+**Den Ordner wechseln**, etwa von „nur auf diesem Gerät“ auf die NAS: In der App einfach den neuen Ordner wählen. Die App zählt, was im bisherigen Ordner liegt (z. B. „4 Datendateien, 78 Rechnungen, 18 Dokumente“), und nimmt auf Wunsch alles mit. Dabei wird nichts überschrieben, was im neuen Ordner schon liegt, und der alte Ordner bleibt als Sicherung erhalten. Von Hand kopieren geht auch, dann aber immer zusammenführen, nie ersetzen (Finder: ⌥ gedrückt halten → „Zusammenführen“; Windows: „Diese Dateien überspringen“).
+
+**Eine Programmsicherung ist kein Umzug:** Die Sicherungen der Apps enthalten die Daten, aber nicht die abgelegten PDFs (Rechnungen, Verträge, Protokolle).
+
+## Ablauf im Vereinsjahr
+Im Jahreslauf greifen die Apps an diesen Stellen ineinander:
+
+1. **Pächterwechsel (laufend):** Vergabe in der Gartenvergabe, Übergabe an die Verwaltung, Vertrag liegt beim Pächter. Zählerstände bei der Übergabe ablesen.
+2. **Gartenbegehung (meist Sommer):** Begehung auf dem Tablet, danach Protokolle im Datenordner ablegen; die Verwaltung zeigt sie beim Pächter.
+3. **Rechnungen (ein- oder zweimal im Jahr):** Die Verwaltung schreibt die Jahresrechnungen. Mit dem Speichern stehen sie als Forderungen für das Kassenbuch bereit. Nur der Rechnungsempfänger zahlt; Mit- und Zweitpächter erhalten eine Kopie ohne Forderung.
+4. **Zahlungen (laufend):** Kontoauszüge als Datei ins Kassenbuch einlesen, zuordnen, fertig. Bar- und Teilzahlungen, Lastschriften, Daueraufträge und Raten werden genauso gebucht.
+5. **Mahnen:** In der Verwaltung sieht man ohne Handeingabe, wer noch offen ist.
+6. **Jahresende, immer in dieser Reihenfolge:** (a) Das Kassenbuch bucht alle Einzahlungen des Jahres. (b) Die Verwaltung schließt das Rechnungsjahr; Guthaben und offene Beträge gehen ins neue Jahr. (c) Danach folgt der Kassenabschluss.
+
+Umgekehrt ließen sich späte Zahlungen im alten Jahr nicht mehr zuordnen. Eine Zahlung vom Februar auf die Rechnung des Vorjahres ordnet das Kassenbuch trotzdem richtig zu, solange die Rechnung noch offen ist.
+
+## Was bewusst nicht verbunden ist
+- **Gartenvergabe und Gartenbegehung ↔ Kassenbuch:** keine Verbindung. Geld läuft immer über die Rechnung der Verwaltung.
+- **Sicherheitsleistungen** führt nur die Verwaltung; sie stehen nicht in den Austauschdateien.
+- **Anschriften und Bankdaten der Mitglieder** gehen nicht ans Kassenbuch. Es bekommt nur Name, Garten, Mitgliedsnummer und Mandatsreferenz.
+- **Bank:** Die Apps sind nicht mit dem Bankkonto verbunden. Kontoauszüge kommen als Datei aus dem Online-Banking (CAMT.053), Lastschriften gehen als Datei hinaus.
+- **Eingangsrechnungen von Strom und Wasser** führt das Kassenbuch. Die Verwaltung rechnet die Verbräuche der Gärten selbst ab.
+- **Gleichzeitiges Bearbeiten derselben Daten** verhindert die Schreibsperre (in der SVGCloud die Versionsprüfung des Servers). Gleichzeitig am selben Datensatz zu arbeiten, ginge erst mit einer Datenbank – die ist zurückgestellt.
+- **Deinstallation:** Löscht man eine App, bleiben die Vereinsdaten im Datenordner unberührt. Windows zeigt danach nur einen Hinweis, wo sie liegen.
+
+**Noch im Aufbau** (Stand 25.11.2026): Lastschriftdatei der Verwaltung mit der Rechnungsnummer als Referenz, GiroCode auf der Rechnung, Archivierung und Jahresabschluss über beide Apps, Wahl der Betriebsart beim ersten Start.
+
+---
+
 ## Offen für die Zusammenführung
 - A1: Gartenbegehung hat keine eigene Datei im Ordner `daten/` (Erfassung lokal). Falls später ein gemeinsames Datenmodell kommt („Datensynchronisierung von 4 Apps“), müssen Gärten, Mängel, Zusatzfelder, Fotos und Unterschriften dorthin überführt werden; A3 und A6 dann neu schreiben.
 - Entschieden am 26.11.2026: Schreibweise „e. V.“ (mit Leerzeichen), Entwicklung „Andreas Klemmstein, Stephanie Schelenz und Siegmar Ebert" (auch in der PDF-Fußzeile). Der Vereinsregistereintrag schreibt „e.V.“.
 - Mit den anderen Apps abgleichen: Betriebsart-Kacheln, Fußblock der Seitenleiste, Handbuchseite mit eingebauter Datei.
 - Neu aufnehmen nach den Umbauten: Seite „Speicherort und Datensicherung“, Übersicht mit Wolkenzeichen, Sicherungs-Dialog; `gb_B11_backups.jpg` zeigt noch die alten Bezeichnungen „Backup“.
-- Bildschirmfotos (iPad, Musteranlage) sind eingebaut; neu aufnehmen nach den Umbauten von Build 48 (Seitenleiste mit Handbuch/Nutzungsbedingungen und Fußblock, Speicherort mit Betriebsart) – `gb_B9_datenordner.png` zeigt die alte Karte „Kleingartenverwaltung“ (Knöpfe „Anderen Datenordner“, „Trennen“) und ist deshalb nicht eingebaut; neu aufnehmen. Die Bilder `gemeinsam_A2_umzug`, `gemeinsam_A5_nutzungsbedingungen` (Gartenbegehung) und `gemeinsam_A7_schriftgroesse` (Verwaltung) sind auf 1600 px eingebaut; die übrigen `gemeinsam_*`-Bilder zeigen Verwaltungsfunktionen, die es hier nicht gibt (Anmeldung, Benutzerverwaltung, Konflikt) oder die alte Oberfläche (MagentaCloud, „Rechner“) und sind bewusst nicht eingebaut.
+- Bildschirmfotos (Stand 29.11.2026, aus „Bildschirmfotos für die Handbücher“): eingebaut sind alle abgehakten Bilder der Gartenbegehung (`gb_B2` … `gb_B9_protokoll_pdf`, `gb_B11_backups`), alle `gemeinsam_…`-Bilder (A2, A3, A4, A5, A6, A7; mehrere zeigen Kassenbuch oder Verwaltung und sind in der Bildunterschrift so gekennzeichnet) und `svgcloud_1` bis `svgcloud_9`; alle auf höchstens 1600 px Breite (JPEG 80). Nicht eingebaut: `gb_B9_datenordner` (alte Karte „Kleingartenverwaltung“ mit „Anderen Datenordner“ / „Trennen“; Datei nach `_to_delete` verschoben) und alle `kgv_…`-Bilder (gehören zum Handbuch der Verwaltung). Fehlende Bilder (bewusst ohne Platzhalter): Kassenbuch erster Start, Import-Vorschau, SVGCloud in der App (siehe MERKZETTEL).
 - Mit den anderen Apps abgleichen: Seitenleiste, Schriftgröße 70–140 %, Logo-Regeln (Vereinslogo-Datei `logos/vereinslogo.png` muss die Verwaltung ablegen), „Speichern“ in der PDF-Vorschau in allen Apps.
