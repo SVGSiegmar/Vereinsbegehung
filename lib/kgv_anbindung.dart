@@ -42,7 +42,7 @@ class KgvAnbindung {
   /// `daten/benutzer.json` eingesetzt werden.
   String benutzerName = '';
 
-  /// Zugriff auf die SVGCloud (Token im sicheren Speicher des Systems).
+  /// Zugriff auf die SVGCloud (Gerätezugang im sicheren Speicher des Systems).
   late final SvgCloudAnbindung cloud = SvgCloudAnbindung(app: app);
 
   /// true = Speicherort ist die SVGCloud.
@@ -56,7 +56,8 @@ class KgvAnbindung {
 
   /// Kennzeichnung des Speicherorts, z. B. um zu merken, wohin Protokolle
   /// abgelegt wurden: der Ordnerpfad oder „svgcloud“.
-  String get ablageKennung => istCloud ? 'svgcloud' : pfad;
+  String get ablageKennung =>
+      istCloud ? 'svgcloud:${cloud.ordnerName}' : pfad;
 
   /// Ohne Netz: Der gelesene Stand stammt aus dem Zwischenspeicher.
   bool get offline => istCloud && cloud.offline;

@@ -6,14 +6,15 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:svg_datenordner/svg_datenordner.dart';
 
-/// Geräte-Token der SVGCloud im sicheren Speicher des Systems:
+/// Gerätezugang der SVGCloud (Verbindungsadresse, Benutzername, Passwort,
+/// gewählter Ordner als JSON) im sicheren Speicher des Systems:
 /// Schlüsselbund (iPad, iPhone, Mac), Keystore (Android), Anmeldeinformationen
-/// (Windows). Der Token steht nie in den Einstellungen oder Vereinsdaten.
+/// (Windows). Das Passwort steht nie in den Einstellungen oder Vereinsdaten.
 class SicherheitsTokenSpeicher implements SvgCloudTokenSpeicher {
   SicherheitsTokenSpeicher({FlutterSecureStorage? speicher})
       : _speicher = speicher ?? const FlutterSecureStorage();
 
-  static const String _schluessel = 'svgcloud_geraete_token_gartenbegehung';
+  static const String _schluessel = 'svgcloud_geraetezugang_gartenbegehung';
   final FlutterSecureStorage _speicher;
 
   @override
@@ -56,7 +57,9 @@ String cloudFehlerText(Object e) {
   return e.toString().replaceFirst('Bad state: ', '');
 }
 
-/// Die SVGCloud als Speicherort der Gartenbegehung (svg_datenordner 0.8.0).
+/// Die SVGCloud als Speicherort der Gartenbegehung (svg_datenordner 0.10.1):
+/// das WebDAV-Laufwerk des Vereins mit einem Gerätezugang (svgcloud.de ›
+/// Cloud-Zugänge); ein Unterordner des Laufwerks dient als Datenordner.
 ///
 /// Dateien und Pfade sind dieselben wie im gemeinsamen Datenordner:
 /// `daten/app_daten.json` und `daten/verein.json` (nur lesen bzw. einmal
@@ -64,12 +67,19 @@ String cloudFehlerText(Object e) {
 /// `backups/gartenbegehung/…` (eigener Bereich dieser App).
 class SvgCloudAnbindung {
   SvgCloudAnbindung({required this.app, SvgCloudTokenSpeicher? tokenSpeicher})
-      : verbindung = SvgCloudVerbindung(
-          tokenSpeicher: tokenSpeicher ?? SicherheitsTokenSpeicher(),
+      : verbindung = SvgWebDavVerbindung(
+          zugangSpeicher: tokenSpeicher ?? SicherheitsTokenSpeicher(),
         );
 
   final String app;
-  final SvgCloudVerbindung verbindung;
+  final SvgWebDavVerbindung verbindung;
+
+  /// Standard-Verbindungsadresse im Dialog „Gerätezugang“.
+  static const String adressVorgabe = 'https://svgcloud.de/webdav/club-';
+
+  /// Name des gewählten Datenordners im Vereinslaufwerk (leer = noch keiner).
+  /// Wird von [gekoppelt], [anmelden] und [ordnerWaehlen] nachgeführt.
+  String ordnerName = '';
 
   static const String datenPfad = 'daten/app_daten.json';
   static const String vereinPfad = 'daten/verein.json';
@@ -85,12 +95,27 @@ class SvgCloudAnbindung {
   /// Zeitpunkt des Standes, der gerade angezeigt wird.
   DateTime? stand;
 
-  Future<bool> gekoppelt() => verbindung.istGekoppelt();
+  /// true, wenn ein Gerätezugang gespeichert und ein Datenordner gewählt ist.
+  Future<bool> gekoppelt() async {
+    final z = await verbindung.zugang();
+    ordnerName = z?.ordner ?? '';
+    return z != null && z.ordner.isNotEmpty;
+  }
 
-  /// Lokaler Zwischenspeicher nur für diese App: `<App-Datenbereich>/svgcloud`.
+  /// Lokaler Zwischenspeicher nur für diese App:
+  /// `<App-Datenbereich>/svgcloud/<Laufwerk>_<Ordner>`. Jeder Datenordner hat
+  /// seinen eigenen, damit nach einem Ordnerwechsel kein fremder Stand erscheint.
   Future<Directory> zwischenspeicher() async {
     final docs = await getApplicationDocumentsDirectory();
-    return Directory('${docs.path}${Platform.pathSeparator}svgcloud');
+    final z = await verbindung.zugang();
+    final kennung = z == null
+        ? 'ohne'
+        : Datenordner.dateinameSicher(
+            '${z.adresse.pathSegments.where((s) => s.isNotEmpty).join('_')}_${z.ordner}',
+          );
+    return Directory(
+      '${docs.path}${Platform.pathSeparator}svgcloud${Platform.pathSeparator}$kennung',
+    );
   }
 
   Future<CloudGemeinsameDaten> daten(String pfad) async => CloudGemeinsameDaten(
@@ -101,29 +126,59 @@ class SvgCloudAnbindung {
 
   // ------------------------------------------------------- Verbindung
 
-  /// Verbindungsschlüssel des Vereins: koppeln, Verbindung prüfen, Vereinsordner
-  /// einrichten. Bei einem Fehler bleibt kein Zugang auf dem Gerät zurück.
-  Future<void> koppelnUndPruefen(String schluessel) async {
-    await verbindung.koppeln(schluessel, app: app);
-    try {
-      await verbindung.pruefen();
-      await verbindung.ordnerEinrichten();
-    } catch (_) {
-      await verbindung.entkoppeln();
-      rethrow;
+  /// Meldet das Gerät mit dem Gerätezugang an (prüft ihn am Server und
+  /// speichert ihn bei Erfolg im sicheren Speicher). Falsche Angaben →
+  /// [SvgCloudFehler] mit verständlichem Satz; dann bleibt nichts gespeichert.
+  Future<void> anmelden({
+    required String adresse,
+    required String benutzer,
+    required String passwort,
+  }) async {
+    final text = adresse.trim();
+    final uri = Uri.tryParse(text);
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
+      throw SvgCloudFehler('Bitte die Verbindungsadresse vollständig eingeben, '
+          'z. B. ${adressVorgabe}38/.');
     }
+    await verbindung.anmelden(
+      SvgWebDavZugang(adresse: uri, benutzer: benutzer, passwort: passwort),
+    );
+    ordnerName = '';
   }
 
-  /// Trennt dieses Gerät: löscht den Token und den lokalen Zwischenspeicher.
-  /// In der SVGCloud wird nichts gelöscht.
+  /// Unterordner des Vereinslaufwerks zur Auswahl des Datenordners.
+  Future<List<WebDavOrdner>> ordnerListe() => verbindung.ordnerListe();
+
+  /// Legt einen neuen Datenordner im Vereinslaufwerk an.
+  Future<void> ordnerAnlegen(String name) => verbindung.ordnerAnlegen(name);
+
+  /// Wählt den Datenordner (merkt ihn im sicheren Speicher).
+  Future<void> ordnerWaehlen(String name) async {
+    await verbindung.ordnerWaehlen(name);
+    ordnerName = name.trim();
+  }
+
+  /// Meldet dieses Gerät ab: löscht den Zugang und den lokalen
+  /// Zwischenspeicher. In der SVGCloud wird nichts gelöscht.
   Future<void> entkoppeln() async {
-    await verbindung.entkoppeln();
-    offline = false;
-    stand = null;
     try {
-      final z = await zwischenspeicher();
+      final docs = await getApplicationDocumentsDirectory();
+      final z = Directory('${docs.path}${Platform.pathSeparator}svgcloud');
       if (await z.exists()) await z.delete(recursive: true);
     } catch (_) {}
+    await verbindung.abmelden();
+    ordnerName = '';
+    offline = false;
+    stand = null;
+  }
+
+  /// Inhalt einer Datei im Datenordner (z. B. ein abgelegtes Protokoll).
+  Future<List<int>> dateiBytes(String pfad) async {
+    final d = await verbindung.datei(pfad);
+    if (d == null) {
+      throw SvgCloudFehler('„$pfad“ gibt es in der SVGCloud nicht mehr.');
+    }
+    return verbindung.herunterladen(d);
   }
 
   // ------------------------------------------------------- Daten lesen
@@ -229,10 +284,10 @@ class SvgCloudAnbindung {
       angelegtVon: app,
     );
     try {
-      await verbindung.hochladen(
+      await verbindung.speichern(
         vereinPfad,
         utf8.encode(const JsonEncoder.withIndent('  ').convert(neu.toJson())),
-        erwarteteVersion: 0,
+        erwarteteFassung: '',
       );
     } on SvgCloudVersionKonflikt {
       // ein anderes Gerät war schneller: dessen Kennung gilt
@@ -424,8 +479,8 @@ class SvgCloudAnbindung {
         continue;
       }
       try {
-        await verbindung.hochladen(pfad, await datei.readAsBytes(),
-            erwarteteVersion: 0);
+        await verbindung.speichern(pfad, await datei.readAsBytes(),
+            erwarteteFassung: '');
         ergebnis.hochgeladen.add(pfad);
       } on SvgCloudVersionKonflikt {
         ergebnis.schonVorhanden.add(pfad);
