@@ -155,6 +155,7 @@ Die vier Apps des Stadtverbands (Kleingartenverwaltung, Gartenvergabe, Gartenbeg
 - Wo ist mein PDF? Seite Dokumente, entweder „Auf diesem Gerät gespeichert“ oder „Im Datenordner abgelegt“.
 - Welche Version läuft? Unten links in der Seitenleiste.
 - Das Foto-Symbol macht kein Bild: „Foto Upload“ nehmen.
+- Fotos älterer Begehungen werden nicht angezeigt: Die App sucht sie beim Start im Ordner „Begehungen und Fotos“ (Einstellungen › Speicherort und Datensicherung › Speicherorte auf diesem Gerät) und verknüpft sie wieder; eine Meldung nennt die Zahl. Fotos, die dort nicht mehr liegen, lassen sich nur aus einer Sicherung zurückholen.
 - Ich habe mich bei der Gartennummer vertan: „Gartennummer ändern“, solange der Garten nicht gespeichert ist.
 - Ich möchte einen gespeicherten Garten ändern: Das ist gewollt nicht möglich. Mängel nach einer Kontrolle ergänzen Sie mit einer Nachkontrolle.
 - Die Unterschrift ist misslungen: vor dem Speichern löschen und neu schreiben.

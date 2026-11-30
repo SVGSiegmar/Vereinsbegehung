@@ -779,7 +779,66 @@ class _BegehungPageState extends State<BegehungPage>
     } finally {
       _isLoadingData = false;
     }
+    await _fotoPfadeReparieren();
     _kopfTagespruefung();
+  }
+
+  /// Fotos werden mit vollem Pfad gespeichert („…/Documents/garden_photos/…“).
+  /// Ändert sich der Pfad des App-Ordners (zum Beispiel auf dem iPad nach einem
+  /// Update oder einer Neuinstallation, die den Datenbereich verschiebt), zeigen
+  /// die gespeicherten Pfade ins Leere, obwohl die Dateien im neuen App-Ordner
+  /// liegen. Hier werden sie über den Dateinamen im aktuellen App-Ordner
+  /// wiedergefunden und neu verknüpft. Es wird nichts kopiert oder gelöscht.
+  Future<void> _fotoPfadeReparieren() async {
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      final t = Platform.pathSeparator;
+      final suchordner = <String>[
+        '${docs.path}${t}garden_photos',
+        '${docs.path}${t}backup_restore_photos',
+        '${docs.path}${t}backup_merge_photos',
+      ];
+      var verknuepft = 0;
+      var fehlend = 0;
+      for (final review in _reviews.values) {
+        for (var i = 0; i < review.photos.length; i++) {
+          final pfad = review.photos[i];
+          if (_isDataImage(pfad)) continue;
+          if (await File(pfad).exists()) continue;
+          final name = pfad.split(RegExp(r'[\\/]')).last;
+          String? neu;
+          for (final ordner in suchordner) {
+            final kandidat = '$ordner$t$name';
+            if (await File(kandidat).exists()) {
+              neu = kandidat;
+              break;
+            }
+          }
+          if (neu != null) {
+            review.photos[i] = neu;
+            verknuepft++;
+          } else {
+            fehlend++;
+          }
+        }
+      }
+      if (verknuepft > 0) {
+        await _saveData();
+        if (mounted) setState(() {});
+      }
+      if (verknuepft > 0 || fehlend > 0) {
+        _showMessage(
+          [
+            if (verknuepft > 0) '$verknuepft Foto(s) wieder verknüpft.',
+            if (fehlend > 0)
+              '$fehlend Foto(s) wurden im App-Ordner nicht gefunden '
+                  '(${docs.path}${t}garden_photos).',
+          ].join(' '),
+        );
+      }
+    } catch (_) {
+      // Die Reparatur ist nur eine Hilfe; der Start darf nie daran scheitern.
+    }
   }
 
   // Standardfelder des Vereins: werden getrennt von den Begehungsdaten
