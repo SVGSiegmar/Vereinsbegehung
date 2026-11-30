@@ -173,16 +173,17 @@ Eigene Mängel/Kriterien, die der Verein zusätzlich prüfen möchte:
 
 **Speichern = unveränderbares Dokument.** Der Knopf **Garten als fertig markieren** speichert die Begehung. Danach lässt sich nichts mehr ändern: Mängel, Bemerkung, Fotos, Gartennummer, Datum, Verein, Prüfer und Unterschriften sind gesperrt, die Unterschriftenfelder deaktiviert; ein Hinweis „Gespeichert am … – unveränderbar“ erscheint. Vor dem Speichern ist die Gartennummer änderbar. Ein gespeicherter Garten lässt sich nicht wieder öffnen (nur Sicherung zurückspielen). Frühere, schon „fertige“ Gärten gelten als gespeichert.
 
-**Nachkontrolle (mehrere möglich).** Bei einem gespeicherten Garten mit Mängeln startet **Nachkontrolle durchführen** einen neuen Eintrag mit dem heutigen Datum und einem eigenen Prüfer. Jeder noch offene Mangel wird als **behoben** markiert oder bleibt offen. Der Eintrag bekommt **eigene Unterschriften** von Verein und Prüfer und wird mit **Nachkontrolle speichern** unveränderbar; **Verwerfen** bricht eine noch nicht gespeicherte Nachkontrolle ab. Die ursprüngliche Begehung bleibt unverändert. Beliebig viele Nachkontrollen nacheinander, jede mit Datum, Prüfer und Unterschriften. Im Einzelgarten-PDF erscheinen sie mit ihren Unterschriften, in der Übersicht „x von y Mängeln behoben“.
+**Nachkontrolle (mehrere möglich).** Bei einem gespeicherten Garten mit Mängeln startet **Nachkontrolle durchführen** einen neuen Eintrag mit dem heutigen Datum und einem eigenen Prüfer. Jeder noch offene Mangel wird als **behoben** markiert oder bleibt offen. Jede Nachkontrolle hat einen **eigenen Prüfer und eigene Unterschriften** von Verein und Prüfer; **Nachkontrolle speichern** macht sie zu einem **unveränderlichen Eintrag**, weitere sind später möglich; **Verwerfen** bricht eine noch nicht gespeicherte Nachkontrolle ab. Die ursprüngliche Begehung bleibt unverändert. Beliebig viele Nachkontrollen nacheinander, jede mit Datum, Prüfer und Unterschriften. Im Einzelgarten-PDF erscheinen sie mit ihren Unterschriften, in der Übersicht „x von y Mängeln behoben“.
 
 ![Nachkontrolle](../assets/handbuch/bilder/gb_B7_nachkontrolle.jpg)
+![Nachkontrolle mit eigenen Unterschriften und „Nachkontrolle speichern“](../assets/handbuch/bilder/gb_B7_nachkontrolle_speichern.jpg)
 
 ## B8. Seite „Übersicht“
 - **Gesamtübersicht der Anlage:** je Garten Status, Mängel („ohne Mängel geprüft“ oder Aufzählung), Nachkontrolle und Bemerkung; dazu die **Mängelstatistik** (wie oft jeder Mangel vorkommt, Zahl der Gärten ohne Mängel).
 - **Unterschriften** gibt es in der Übersicht nicht mehr; sie werden je Garten geleistet (B7).
 - Der Knopf **PDF erstellen** erzeugt das Gesamtprotokoll.
 
-![Gesamtübersicht und Unterschrift](../assets/handbuch/bilder/gb_B8_uebersicht.jpg)
+![Gesamtübersicht der Anlage mit Mängelstatistik](../assets/handbuch/bilder/gb_B8_uebersicht.jpg)
 
 ## B9. PDF erstellen, speichern, teilen
 - **Gesamtprotokoll** („Protokoll zur Gartenbegehung“): Kopf mit Logo und Datum, Grunddaten (Verein, Prüfer, Zahl der bewerteten Gärten, Gärten mit/ohne Mängel), Mängelstatistik mit Diagramm, je Parzelle Status, Mängel, Bemerkung, Fotos, **ohne Unterschriften** (diese stehen nur im Einzelgarten-PDF). Fußzeile mit Version und Seitenzahl.
@@ -345,7 +346,7 @@ Umgekehrt ließen sich späte Zahlungen im alten Jahr nicht mehr zuordnen. Eine 
 
 ## Offen für die Zusammenführung
 - A1: Gartenbegehung hat keine eigene Datei im Ordner `daten/` (Erfassung lokal). Falls später ein gemeinsames Datenmodell kommt („Datensynchronisierung von 4 Apps“), müssen Gärten, Mängel, Zusatzfelder, Fotos, Unterschriften und Nachkontrollen dorthin überführt werden; A3 und A6 dann neu schreiben.
-- Stand 30.11.2026: B2, B4, B7, B8, B9 und B12 beschreiben Speichern/Sperre/Unterschrift je Garten/Nachkontrolle (Code noch nicht kompiliert und nicht getestet). Die Bilder `gb_B2`, `gb_B4`, `gb_B7`, `gb_B8` zeigen noch den alten Stand und müssen neu aufgenommen werden.
+- Stand 30.11.2026: B2, B4, B7, B8, B9 und B12 beschreiben Speichern/Sperre/Unterschrift je Garten/Nachkontrolle (Code noch nicht kompiliert und nicht getestet). Die Bilder `gb_B2`, `gb_B4`, `gb_B7`, `gb_B8` wurden am 30.11.2026 erneuert; neu ist `gb_B7_nachkontrolle_speichern`.
 - Entschieden am 26.11.2026: Schreibweise „e. V.“ (mit Leerzeichen), Entwicklung „Andreas Klemmstein, Stephanie Schelenz und Siegmar Ebert" (auch in der PDF-Fußzeile). Der Vereinsregistereintrag schreibt „e.V.“.
 - Mit den anderen Apps abgleichen: Betriebsart-Kacheln, Fußblock der Seitenleiste, Handbuchseite mit eingebauter Datei.
 - Neu aufnehmen nach den Umbauten: Seite „Speicherort und Datensicherung“, Übersicht mit Wolkenzeichen, Sicherungs-Dialog; `gb_B11_backups.jpg` zeigt noch die alten Bezeichnungen „Backup“.

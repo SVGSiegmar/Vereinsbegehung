@@ -65,15 +65,16 @@ Die Gartenbegehung hält fest, welche Mängel bei einer Begehung auf den Parzell
 
 ## Nachkontrolle
 - Bei einem gespeicherten Garten mit Mängeln beginnt „Nachkontrolle durchführen“ eine neue Nachkontrolle. Sie trägt das heutige Datum; den Prüfer dieser Nachkontrolle tragen Sie ein. Jeden noch offenen Mangel markieren Sie als behoben oder lassen ihn offen.
-- Die Nachkontrolle bekommt eigene Unterschriften von Verein und Prüfer. „Nachkontrolle speichern“ macht sie unveränderbar. Die ursprüngliche Begehung bleibt dabei unverändert; es wird nur die Nachkontrolle ergänzt.
+- Jede Nachkontrolle hat einen eigenen Prüfer und eigene Unterschriften von Verein und Prüfer. „Nachkontrolle speichern“ macht sie zu einem unveränderlichen Eintrag; weitere Nachkontrollen sind später möglich. Die ursprüngliche Begehung bleibt dabei unverändert; es wird nur die Nachkontrolle ergänzt.
 - Es sind mehrere Nachkontrollen nacheinander möglich. Jede ist ein eigener, unveränderbarer Eintrag mit Datum, Prüfer und Unterschriften. Eine noch nicht gespeicherte Nachkontrolle lässt sich mit „Verwerfen“ abbrechen.
 - Das Einzelgarten-PDF zeigt die Nachkontrollen mit ihren Unterschriften, die Übersicht „x von y Mängeln behoben“.
 ![Nachkontrolle: Mängel als behoben oder offen markieren](bilder/gb_B7_nachkontrolle.jpg)
+![Nachkontrolle mit eigenen Unterschriften und „Nachkontrolle speichern“](bilder/gb_B7_nachkontrolle_speichern.jpg)
 
 ## Übersicht
 - Die Gesamtübersicht zeigt je Garten Status, Mängel, Nachkontrolle und Bemerkung, dazu die Mängelstatistik.
 - Unterschriften gibt es hier nicht mehr; sie werden je Garten geleistet (siehe „Garten speichern und Unterschriften“).
-![Gesamtübersicht und Unterschrift der Kenntnisnahme](bilder/gb_B8_uebersicht.jpg)
+![Gesamtübersicht der Anlage mit Mängelstatistik](bilder/gb_B8_uebersicht.jpg)
 
 ## PDF erstellen, speichern, teilen
 - „PDF erstellen“ erzeugt das Gesamtprotokoll mit Grunddaten, Mängelstatistik und allen Parzellen mit Fotos, ohne Unterschriften.
