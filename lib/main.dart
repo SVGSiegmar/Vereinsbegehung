@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -318,6 +319,18 @@ class _BegehungPageState extends State<BegehungPage>
   /// Gemeinsamer Ordner gerade nicht erreichbar (kein Fehler: grau).
   bool _ordnerNichtErreichbar = false;
 
+  /// Start: Die Suche nach dem Ordner läuft im Hintergrund (Marke grau mit
+  /// Drehsymbol, „wird verbunden …“, höchstens ca. 10 Sekunden).
+  bool _kgvVerbindet = true;
+  Future<void>? _statusLauf;
+
+  /// Technischer Text des letzten Fehlers (zweite Zeile im Hinweis der Marke).
+  String _kgvFehlerTechnik = '';
+
+  /// Zeitpunkt des letzten erfolgreichen Lesens des Ordners (diese Sitzung).
+  DateTime? _ordnerLetzterStand;
+  Timer? _verbindungsTimer;
+
   /// Verbindungsadresse der SVGCloud (ohne Zugangsdaten) für den Hinweistext
   /// der Marke in der Titelleiste.
   String _cloudAdresse = '';
@@ -505,6 +518,12 @@ class _BegehungPageState extends State<BegehungPage>
     });
     _gesamtGaertenController.addListener(_saveData);
     WidgetsBinding.instance.addObserver(this);
+    // Fehlt der Datenordner (z. B. VPN aus), schaut die App alle 30 Sekunden
+    // selbst nach – ohne dass der Ordner neu gewählt werden muss.
+    _verbindungsTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _verbindungNachsehen(),
+    );
     final datenGeladen = _meinNameLaden().then((_) => _loadSavedData());
     final kgvGeladen = _kgv.laden().then((_) async {
       await _zuletztGespeichertLaden();
@@ -528,6 +547,7 @@ class _BegehungPageState extends State<BegehungPage>
 
   @override
   void dispose() {
+    _verbindungsTimer?.cancel();
     _vereinController.dispose();
     _teilnehmerController.dispose();
     _gesamtGaertenController.dispose();
@@ -556,8 +576,7 @@ class _BegehungPageState extends State<BegehungPage>
 
   Future<void> _nachRueckkehr() async {
     if (_kgv.aktiv && !_kgvBusy) {
-      if (_kgv.istCloud) await _cloudNachholen();
-      await _kgvStatusAktualisieren();
+      await _verbindungWiederHerstellen();
     }
     if (mounted) _protokolleAutomatischAblegen();
   }
@@ -3889,32 +3908,81 @@ class _BegehungPageState extends State<BegehungPage>
   // 4.2.0: Gartennummern und Verein aus dem gemeinsamen Datenordner laden,
   // Begehungsprotokolle dort bei der Parzelle ablegen.
 
-  Future<void> _kgvStatusAktualisieren() async {
+  Future<void> _kgvStatusAktualisieren() {
+    // Läuft schon eine Prüfung, auf deren Ergebnis warten statt eine zweite
+    // zu starten.
+    return _statusLauf ??= _kgvStatusErmitteln().whenComplete(
+      () => _statusLauf = null,
+    );
+  }
+
+  static const Duration _ordnerWartezeit = Duration(seconds: 10);
+
+  /// Ermittelt den Zustand des Speicherorts bei jedem Start und jedem
+  /// Verbinden neu. Ein Fehlerzustand wird nie gespeichert.
+  /// Ordner: Freigabe (macOS-Lesezeichen) neu auflösen, Erreichbarkeit
+  /// prüfen, Verein lesen. Nicht erreichbar (auch ein Lesezeichen, das sich
+  /// nicht auflösen lässt) ist grau, ein echter Fehler rot.
+  Future<void> _kgvStatusErmitteln() async {
     var name = '';
     var fehler = '';
+    var technik = '';
     var offline = false;
     var ordnerWeg = false;
     var adresse = '';
     DateTime? stand;
+    DateTime? ordnerStand;
+    final istOrdner = !_kgv.istCloud && _kgv.ordner != null;
     if (_kgv.aktiv) {
+      var zugriff = 'ok';
       try {
-        if (!_kgv.istCloud &&
-            _kgv.ordner != null &&
-            !await _kgv.ordner!.erreichbar()) {
-          // kein Fehler: Der Ordner ist gerade nicht erreichbar (grau).
-          ordnerWeg = true;
-        } else {
-          final k = await _kgv.lesen();
+        if (istOrdner) {
+          zugriff = await macOrdnerZugriffHerstellen(_kgv.pfad).timeout(
+            _ordnerWartezeit,
+            onTimeout: () => 'nichtAufloesbar',
+          );
+          final da = await _kgv.ordner!.erreichbar().timeout(
+            _ordnerWartezeit,
+            onTimeout: () => false,
+          );
+          if (!da) ordnerWeg = true;
+        }
+        if (!ordnerWeg) {
+          final k = await _kgv.lesen().timeout(_ordnerWartezeit);
           name = k?.vereinsname ?? '';
           offline = _kgv.offline;
           stand = _kgv.cloudStand;
+          if (istOrdner) ordnerStand = DateTime.now();
+        }
+      } on TimeoutException {
+        if (_kgv.istCloud) {
+          offline = true;
+          stand = _kgv.cloudStand;
+        } else {
+          ordnerWeg = true;
         }
       } on SvgCloudOffline {
         // SVGCloud ohne Netz und noch nie geladen
         offline = true;
         stand = _kgv.cloudStand;
       } catch (e) {
-        fehler = cloudFehlerText(e);
+        var weg = false;
+        if (istOrdner) {
+          final da = await _kgv.ordner!.erreichbar().timeout(
+            _ordnerWartezeit,
+            onTimeout: () => false,
+          );
+          // Ordner weg, oder die Freigabe ließ sich nicht erneuern und der
+          // Zugriff wird verweigert: gilt als „nicht erreichbar“, nicht als
+          // Fehler.
+          weg = !da || (zugriff != 'ok' && _zugriffVerweigert(e));
+        }
+        if (weg) {
+          ordnerWeg = true;
+        } else {
+          technik = cloudFehlerText(e);
+          fehler = _fehlerKlartext(e);
+        }
       }
       if (_kgv.istCloud) {
         try {
@@ -3928,13 +3996,82 @@ class _BegehungPageState extends State<BegehungPage>
       setState(() {
         _kgvVereinsname = name;
         _kgvFehler = fehler;
+        _kgvFehlerTechnik = technik;
         _kgvOffline = offline;
         _ordnerNichtErreichbar = ordnerWeg;
         _cloudAdresse = adresse;
         _kgvStand = stand;
+        if (ordnerStand != null) _ordnerLetzterStand = ordnerStand;
+        _kgvVerbindet = false;
         _vereinslogo = logo;
         _ordnerPfadController.text = _kgv.ordner != null ? _kgv.pfad : '';
       });
+    }
+  }
+
+  static bool _zugriffVerweigert(Object e) =>
+      e is FileSystemException &&
+      (e.osError?.errorCode == 1 || e.osError?.errorCode == 13);
+
+  /// Grund eines echten Fehlers im Klartext (für den Hinweis der Marke).
+  String _fehlerKlartext(Object e) {
+    if (_kgv.istCloud) return cloudFehlerText(e);
+    final ordner = _ordnerKurzname();
+    if (e is FileSystemException) {
+      final code = e.osError?.errorCode;
+      if (code == 1 || code == 13) {
+        return Platform.isMacOS
+            ? 'Keine Zugriffsrechte auf den Datenordner „$ordner“: Die App '
+                  'hat die Freigabe dafür nicht (mehr).'
+            : 'Keine Zugriffsrechte auf den Datenordner „$ordner“. Bitte die '
+                  'Leserechte des Kontos auf dem Ordner prüfen.';
+      }
+      if (code == 30) {
+        return 'Der Datenordner „$ordner“ ist schreibgeschützt.';
+      }
+      return 'Der Datenordner „$ordner“ lässt sich nicht lesen: '
+          '${e.message}${e.path == null || e.path!.isEmpty ? '' : ' (${e.path})'}.';
+    }
+    if (e is FormatException) {
+      return 'Die gemeinsame Datendatei „daten/app_daten.json“ im Ordner '
+          '„$ordner“ ist leer oder beschädigt (${e.message}). Sie wird nicht '
+          'verändert.';
+    }
+    return 'Beim Lesen des Datenordners „$ordner“ ist ein unerwarteter Fehler '
+        'aufgetreten: ${cloudFehlerText(e)}';
+  }
+
+  /// true = der Speicherort ist eingestellt, aber gerade nicht in Ordnung
+  /// (nicht erreichbar oder Fehler).
+  bool get _verbindungGestoert =>
+      _kgv.aktiv &&
+      (_ordnerNichtErreichbar || _kgvOffline || _kgvFehler.isNotEmpty);
+
+  /// Alle 30 Sekunden: Ist der Ordner (oder die SVGCloud) gestört, neu
+  /// verbinden – ohne neue Ordnerwahl.
+  Future<void> _verbindungNachsehen() async {
+    if (!mounted || _kgvBusy || _statusLauf != null) return;
+    if (!_verbindungGestoert) return;
+    await _verbindungWiederHerstellen();
+  }
+
+  /// Freigabe neu auflösen, Zustand und Verein neu einlesen. War der Speicherort
+  /// gestört und ist wieder da: kurze Meldung, Protokolle nachholen.
+  Future<void> _verbindungWiederHerstellen({bool manuell = false}) async {
+    if (_statusLauf != null) return;
+    final war = _verbindungGestoert;
+    if (_kgv.istCloud) await _cloudNachholen();
+    await _kgvStatusAktualisieren();
+    if (!mounted) return;
+    if (war && !_verbindungGestoert) {
+      _showMessage('Wieder verbunden mit ${_speicherortName()}');
+      _protokolleAutomatischAblegen();
+    } else if (manuell && _verbindungGestoert) {
+      _showMessage(
+        _kgvFehler.isNotEmpty
+            ? _kgvFehler
+            : '${_speicherortName()} ist weiterhin nicht erreichbar.',
+      );
     }
   }
 
@@ -5685,6 +5822,63 @@ class _BegehungPageState extends State<BegehungPage>
     });
   }
 
+  /// Gelbes Band, solange der Datenordner (oder die SVGCloud) fehlt. Die
+  /// Begehung selbst liegt auf dem Gerät und läuft weiter; nur Ablage und
+  /// Abgleich mit dem Ordner warten.
+  Widget _buildVerbindungsBand() {
+    final cloud = _kgv.istCloud;
+    final letzter = cloud ? _kgvStand : _ordnerLetzterStand;
+    final text = StringBuffer(
+      cloud
+          ? 'SVGCloud nicht erreichbar (kein Internet).'
+          : 'Datenordner nicht erreichbar (z. B. VPN aus).',
+    );
+    if (letzter != null) {
+      text.write(
+        ' Stand vom ${DateFormat('dd.MM.yyyy HH:mm').format(letzter)}.',
+      );
+    }
+    text.write(
+      ' Die Begehung läuft auf diesem Gerät weiter; Protokolle werden '
+      'abgelegt, sobald die Verbindung wieder da ist.',
+    );
+    const text0 = Color(0xFF5C4400);
+    return Material(
+      color: const Color(0xFFFFF4CE),
+      child: Container(
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: Color(0xFFE6CF8A))),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 2,
+          children: [
+            const Icon(Icons.warning_amber_rounded, size: 20, color: text0),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Text(
+                text.toString(),
+                style: const TextStyle(fontSize: 12.5, color: text0),
+              ),
+            ),
+            TextButton(
+              onPressed: _kgvBusy
+                  ? null
+                  : () => _verbindungWiederHerstellen(manuell: true),
+              child: const Text('Erneut verbinden'),
+            ),
+            TextButton(
+              onPressed: _zuSpeicherortEinstellungen,
+              child: const Text('Einstellungen'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// Kleine Marke rechts neben dem Titel: zeigt immer, wo die Daten liegen.
   /// Blau = verbunden, grau = nicht erreichbar, rot = echter Fehler.
   /// Auf schmalen Bildschirmen nur das Symbol (der Name steht im Hinweis).
@@ -5696,10 +5890,17 @@ class _BegehungPageState extends State<BegehungPage>
         final problem = _speicherortProblemAktuell;
         final IconData icon;
         final Color farbe;
+        var dreht = false;
         var text = name;
         final hinweis = <String>[];
 
-        if (!_kgv.aktiv) {
+        if (_kgv.aktiv && _kgvVerbindet) {
+          dreht = true;
+          icon = Icons.folder_outlined;
+          farbe = Colors.black54;
+          text = '$name – wird verbunden …';
+          hinweis.add(_kgv.istCloud ? _cloudAdresse : _kgv.pfad);
+        } else if (!_kgv.aktiv) {
           icon = Icons.laptop;
           farbe = _akzentBlau;
           hinweis.add('Die Daten liegen nur auf diesem Gerät.');
@@ -5708,16 +5909,20 @@ class _BegehungPageState extends State<BegehungPage>
           farbe = Colors.red.shade700;
           text = '$name – ${problem.isNotEmpty ? problem : 'Fehler'}';
           hinweis.add(_kgvFehler.isNotEmpty ? _kgvFehler : problem);
+          if (_kgvFehlerTechnik.isNotEmpty && _kgvFehlerTechnik != _kgvFehler) {
+            hinweis.add('Technisch: $_kgvFehlerTechnik');
+          }
           hinweis.add(_kgv.istCloud ? _cloudAdresse : _kgv.pfad);
         } else if (_ordnerNichtErreichbar || (_kgv.istCloud && _kgvOffline)) {
           icon = _kgv.istCloud ? Icons.cloud_off_outlined : Icons.folder_outlined;
           farbe = Colors.black54;
           text = '$name – nicht erreichbar';
           hinweis.add(_kgv.istCloud ? _cloudAdresse : _kgv.pfad);
-          if (_kgv.istCloud && _kgvStand != null) {
+          final letzter = _kgv.istCloud ? _kgvStand : _ordnerLetzterStand;
+          if (letzter != null) {
             hinweis.add(
-              'Es gilt der letzte Stand von '
-              '${DateFormat('dd.MM.yyyy HH:mm').format(_kgvStand!)}.',
+              'Letzter Stand von '
+              '${DateFormat('dd.MM.yyyy HH:mm').format(letzter)}.',
             );
           }
         } else {
@@ -5754,7 +5959,16 @@ class _BegehungPageState extends State<BegehungPage>
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(icon, size: 18, color: farbe),
+                    dreht
+                        ? SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: farbe,
+                            ),
+                          )
+                        : Icon(icon, size: 18, color: farbe),
                     if (!kompakt) ...[
                       const SizedBox(width: 6),
                       Flexible(
@@ -5811,6 +6025,13 @@ class _BegehungPageState extends State<BegehungPage>
         'Kein gemeinsamer Datenordner eingerichtet. Die Begehung '
         'funktioniert auch ohne.',
         fett: false,
+      );
+    }
+    if (_kgvVerbindet) {
+      return zeile(
+        Icons.sync,
+        Colors.black54,
+        '${_speicherortName()} – wird verbunden …',
       );
     }
     if (_kgvFehler.isNotEmpty) {
@@ -6354,11 +6575,22 @@ class _BegehungPageState extends State<BegehungPage>
           const SizedBox(width: 8),
         ],
       ),
-      body: Row(
+      body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildSeitenleiste(kompakt: kompakt),
-          Expanded(child: _buildSeiteninhalt(selectedReview)),
+          if (_kgv.aktiv &&
+              !_kgvVerbindet &&
+              (_ordnerNichtErreichbar || _kgvOffline))
+            _buildVerbindungsBand(),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildSeitenleiste(kompakt: kompakt),
+                Expanded(child: _buildSeiteninhalt(selectedReview)),
+              ],
+            ),
+          ),
         ],
       ),
       floatingActionButton:

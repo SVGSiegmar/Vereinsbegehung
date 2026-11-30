@@ -20,6 +20,27 @@ Future<void> ordnerFreigabeMerken(String pfad) async {
   }
 }
 
+/// Löst auf dem Mac die gespeicherte Ordnerfreigabe (Bookmark) für [pfad] neu
+/// auf und startet den Zugriff erneut, ohne dass der Ordner neu gewählt werden
+/// muss und ohne dass macOS eine Meldung zeigt („withoutUI“, „withoutMounting“).
+///
+/// Ergebnis: 'ok' (Zugriff läuft), 'keinLesezeichen' (für diesen Pfad wurde nie
+/// eine Freigabe gemerkt) oder 'nichtAufloesbar' (z. B. NAS gerade nicht
+/// verbunden; das Lesezeichen bleibt gespeichert). Auf anderen Systemen immer
+/// 'ok'.
+Future<String> macOrdnerZugriffHerstellen(String pfad) async {
+  if (!Platform.isMacOS || pfad.trim().isEmpty) return 'ok';
+  try {
+    final r = await _macOrdnerKanal.invokeMethod<String>('verbinden', {
+      'pfad': pfad,
+    });
+    return r ?? 'ok';
+  } catch (_) {
+    // ältere native Seite ohne diese Funktion: wie bisher weitermachen
+    return 'ok';
+  }
+}
+
 /// Verbindung zum gemeinsamen Datenordner der Kleingartenverwaltung.
 ///
 /// Die Einstellung gilt nur für dieses Gerät (SharedPreferences) und steht
