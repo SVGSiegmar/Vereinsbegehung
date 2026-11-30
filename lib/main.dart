@@ -314,6 +314,19 @@ class _BegehungPageState extends State<BegehungPage>
   /// mit dem die App weiterarbeitet.
   bool _kgvOffline = false;
   DateTime? _kgvStand;
+
+  /// Gemeinsamer Ordner gerade nicht erreichbar (kein Fehler: grau).
+  bool _ordnerNichtErreichbar = false;
+
+  /// Verbindungsadresse der SVGCloud (ohne Zugangsdaten) für den Hinweistext
+  /// der Marke in der Titelleiste.
+  String _cloudAdresse = '';
+
+  /// Echtes Problem mit dem Speicherort (z. B. „Anderer Verein“), zusammen mit
+  /// der Kennung des Speicherorts, für den es festgestellt wurde.
+  String _speicherortProblem = '';
+  String _speicherortProblemKennung = '';
+  final GlobalKey _speicherortAbschnittKey = GlobalKey();
   final TextEditingController _ordnerPfadController = TextEditingController();
 
   /// „Mein Name auf diesem Gerät“: nur hier gespeichert (keine Anmeldung).
@@ -542,8 +555,8 @@ class _BegehungPageState extends State<BegehungPage>
   }
 
   Future<void> _nachRueckkehr() async {
-    if (_kgv.istCloud && !_kgvBusy) {
-      await _cloudNachholen();
+    if (_kgv.aktiv && !_kgvBusy) {
+      if (_kgv.istCloud) await _cloudNachholen();
       await _kgvStatusAktualisieren();
     }
     if (mounted) _protokolleAutomatischAblegen();
@@ -3880,19 +3893,34 @@ class _BegehungPageState extends State<BegehungPage>
     var name = '';
     var fehler = '';
     var offline = false;
+    var ordnerWeg = false;
+    var adresse = '';
     DateTime? stand;
     if (_kgv.aktiv) {
       try {
-        final k = await _kgv.lesen();
-        name = k?.vereinsname ?? '';
-        offline = _kgv.offline;
-        stand = _kgv.cloudStand;
+        if (!_kgv.istCloud &&
+            _kgv.ordner != null &&
+            !await _kgv.ordner!.erreichbar()) {
+          // kein Fehler: Der Ordner ist gerade nicht erreichbar (grau).
+          ordnerWeg = true;
+        } else {
+          final k = await _kgv.lesen();
+          name = k?.vereinsname ?? '';
+          offline = _kgv.offline;
+          stand = _kgv.cloudStand;
+        }
       } on SvgCloudOffline {
         // SVGCloud ohne Netz und noch nie geladen
         offline = true;
         stand = _kgv.cloudStand;
       } catch (e) {
         fehler = cloudFehlerText(e);
+      }
+      if (_kgv.istCloud) {
+        try {
+          final z = await _kgv.cloud.verbindung.zugang();
+          adresse = z == null ? '' : z.adresse.toString();
+        } catch (_) {}
       }
     }
     final logo = await _vereinslogoLaden();
@@ -3901,6 +3929,8 @@ class _BegehungPageState extends State<BegehungPage>
         _kgvVereinsname = name;
         _kgvFehler = fehler;
         _kgvOffline = offline;
+        _ordnerNichtErreichbar = ordnerWeg;
+        _cloudAdresse = adresse;
         _kgvStand = stand;
         _vereinslogo = logo;
         _ordnerPfadController.text = _kgv.ordner != null ? _kgv.pfad : '';
@@ -3992,6 +4022,8 @@ class _BegehungPageState extends State<BegehungPage>
       _showMessage(
         _kgvFehler.isNotEmpty
             ? _kgvFehler
+            : _ordnerNichtErreichbar
+            ? 'Der Datenordner ist gerade nicht erreichbar.'
             : _kgvOffline
             ? 'Die SVGCloud ist nicht erreichbar. Es gilt der zuletzt '
                   'geladene Stand.'
@@ -4002,7 +4034,10 @@ class _BegehungPageState extends State<BegehungPage>
     } finally {
       if (mounted) setState(() => _kgvBusy = false);
     }
-    if (mounted && _kgvFehler.isEmpty && !_kgvOffline) {
+    if (mounted &&
+        _kgvFehler.isEmpty &&
+        !_kgvOffline &&
+        !_ordnerNichtErreichbar) {
       _protokolleAutomatischAblegen();
     }
   }
@@ -4279,6 +4314,7 @@ class _BegehungPageState extends State<BegehungPage>
   /// je Gerät gemerkt.
   Future<bool> _vereinPruefen(Datenordner ordner) => _vereinPruefenMit(
     ort: 'Datenordner',
+    istAktiv: _kgv.ordner != null && ordner.wurzel == _kgv.pfad,
     pruefen: (name, kennung) => VereinsPruefung.pruefen(
       ordner,
       eigenerVereinsname: name,
@@ -4295,6 +4331,7 @@ class _BegehungPageState extends State<BegehungPage>
   /// lesen, Vereinsname und Kennung vergleichen, bei Bedarf anlegen.
   Future<bool> _vereinPruefenCloud() => _vereinPruefenMit(
     ort: 'SVGCloud',
+    istAktiv: _kgv.istCloud,
     pruefen: (name, kennung) => _kgv.cloud.vereinPruefen(
       eigenerVereinsname: name,
       eigeneKennung: kennung,
@@ -4305,6 +4342,7 @@ class _BegehungPageState extends State<BegehungPage>
 
   Future<bool> _vereinPruefenMit({
     required String ort,
+    required bool istAktiv,
     required Future<VereinsErgebnis> Function(String name, String kennung)
     pruefen,
     required Future<String> Function(String name) anlegen,
@@ -4325,6 +4363,14 @@ class _BegehungPageState extends State<BegehungPage>
     }
     if (!mounted) return false;
     if (ergebnis.status == VereinsStatus.andererVerein) {
+      if (istAktiv) {
+        // Der gerade benutzte Speicherort gehört einem anderen Verein: rote
+        // Marke in der Titelleiste, bis eine Prüfung wieder gelingt.
+        setState(() {
+          _speicherortProblem = 'Anderer Verein';
+          _speicherortProblemKennung = _kgv.ablageKennung;
+        });
+      }
       final text = ort == 'SVGCloud'
           ? 'Dieser Ordner der SVGCloud gehört zu einem anderen Verein'
                 '${ergebnis.nameImOrdner.isEmpty ? '' : ' („${ergebnis.nameImOrdner}“)'}. '
@@ -4370,6 +4416,12 @@ class _BegehungPageState extends State<BegehungPage>
         ),
       );
       if (weiter != true) return false;
+    }
+    if (istAktiv && _speicherortProblem.isNotEmpty) {
+      setState(() {
+        _speicherortProblem = '';
+        _speicherortProblemKennung = '';
+      });
     }
     final name = eigenerName.isNotEmpty ? eigenerName : ergebnis.nameImOrdner;
     if (name.isNotEmpty || ergebnis.imOrdner != null) {
@@ -5589,6 +5641,145 @@ class _BegehungPageState extends State<BegehungPage>
     );
   }
 
+  // ------------------------------------------- Speicherort in der Titelleiste
+
+  /// Letzter Teil des Ordnerpfads („Cloud 113“, „Musteranlage“).
+  String _ordnerKurzname() {
+    final p = _kgv.pfad.trim();
+    final teile = p
+        .split(RegExp(r'[\\/]'))
+        .where((t) => t.trim().isNotEmpty)
+        .toList();
+    return teile.isEmpty ? p : teile.last;
+  }
+
+  /// Name des Speicherorts, einheitlich für die Marke in der Titelleiste und
+  /// die Statuszeile: Ordnername, „SVGCloud · <Ordner>“ oder
+  /// „Nur auf diesem Gerät“.
+  String _speicherortName() {
+    if (!_kgv.aktiv) return 'Nur auf diesem Gerät';
+    if (_kgv.istCloud) {
+      final o = _kgv.cloud.ordnerName;
+      return o.isEmpty ? 'SVGCloud' : 'SVGCloud · $o';
+    }
+    return _ordnerKurzname();
+  }
+
+  /// Das festgestellte Problem, aber nur für den aktuell eingestellten
+  /// Speicherort (nach einem Wechsel verschwindet es).
+  String get _speicherortProblemAktuell =>
+      _speicherortProblemKennung == _kgv.ablageKennung
+      ? _speicherortProblem
+      : '';
+
+  void _zuSpeicherortEinstellungen() {
+    _seiteWaehlen(_Seite.einstellungen);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _speicherortAbschnittKey.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 300),
+        );
+      }
+    });
+  }
+
+  /// Kleine Marke rechts neben dem Titel: zeigt immer, wo die Daten liegen.
+  /// Blau = verbunden, grau = nicht erreichbar, rot = echter Fehler.
+  /// Auf schmalen Bildschirmen nur das Symbol (der Name steht im Hinweis).
+  Widget _buildSpeicherortMarke({required bool kompakt}) {
+    return ValueListenableBuilder<DateTime?>(
+      valueListenable: _zuletztGespeichert,
+      builder: (context, zeit, _) {
+        final name = _speicherortName();
+        final problem = _speicherortProblemAktuell;
+        final IconData icon;
+        final Color farbe;
+        var text = name;
+        final hinweis = <String>[];
+
+        if (!_kgv.aktiv) {
+          icon = Icons.laptop;
+          farbe = _akzentBlau;
+          hinweis.add('Die Daten liegen nur auf diesem Gerät.');
+        } else if (_kgvFehler.isNotEmpty || problem.isNotEmpty) {
+          icon = Icons.error_outline;
+          farbe = Colors.red.shade700;
+          text = '$name – ${problem.isNotEmpty ? problem : 'Fehler'}';
+          hinweis.add(_kgvFehler.isNotEmpty ? _kgvFehler : problem);
+          hinweis.add(_kgv.istCloud ? _cloudAdresse : _kgv.pfad);
+        } else if (_ordnerNichtErreichbar || (_kgv.istCloud && _kgvOffline)) {
+          icon = _kgv.istCloud ? Icons.cloud_off_outlined : Icons.folder_outlined;
+          farbe = Colors.black54;
+          text = '$name – nicht erreichbar';
+          hinweis.add(_kgv.istCloud ? _cloudAdresse : _kgv.pfad);
+          if (_kgv.istCloud && _kgvStand != null) {
+            hinweis.add(
+              'Es gilt der letzte Stand von '
+              '${DateFormat('dd.MM.yyyy HH:mm').format(_kgvStand!)}.',
+            );
+          }
+        } else {
+          icon = _kgv.istCloud ? Icons.cloud_outlined : Icons.folder_outlined;
+          farbe = _akzentBlau;
+          hinweis.add(_kgv.istCloud ? _cloudAdresse : _kgv.pfad);
+        }
+        hinweis.removeWhere((h) => h.trim().isEmpty);
+        if (zeit != null) {
+          hinweis.add(
+            'zuletzt gespeichert ${DateFormat('dd.MM.yyyy HH:mm').format(zeit)}',
+          );
+        }
+        hinweis.add('Antippen: Einstellungen › Speicherort und Datensicherung');
+        final tooltip = kompakt
+            ? '$text\n${hinweis.join('\n')}'
+            : hinweis.join('\n');
+
+        return Tooltip(
+          message: tooltip,
+          child: Material(
+            color: farbe.withValues(alpha: 0.10),
+            shape: StadiumBorder(
+              side: BorderSide(color: farbe.withValues(alpha: 0.45)),
+            ),
+            child: InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: _zuSpeicherortEinstellungen,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: kompakt ? 8 : 12,
+                  vertical: 6,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 18, color: farbe),
+                    if (!kompakt) ...[
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          text,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: farbe,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   /// Eine Statuszeile, in allen vier Apps gleich aufgebaut:
   /// „Verbunden: <Vereinsname> · zuletzt gespeichert <Datum Uhrzeit>“.
   /// Rot nur bei einem echten Fehler (Ordner nicht erreichbar).
@@ -5625,14 +5816,29 @@ class _BegehungPageState extends State<BegehungPage>
     if (_kgvFehler.isNotEmpty) {
       return zeile(Icons.error_outline, Colors.red.shade700, _kgvFehler);
     }
+    if (_speicherortProblemAktuell.isNotEmpty) {
+      return zeile(
+        Icons.error_outline,
+        Colors.red.shade700,
+        '${_speicherortName()} – $_speicherortProblemAktuell',
+      );
+    }
+    if (_ordnerNichtErreichbar) {
+      // kein Fehler: grau, die Marke in der Titelleiste ist ebenfalls grau.
+      return zeile(
+        Icons.cloud_off_outlined,
+        Colors.black54,
+        '${_speicherortName()} – nicht erreichbar',
+      );
+    }
     if (_kgv.istCloud && _kgvOffline) {
       // kein Fehler: Die App arbeitet mit dem zuletzt geladenen Stand weiter.
       return zeile(
         Icons.cloud_off_outlined,
         Colors.black54,
         _kgvStand == null
-            ? 'SVGCloud nicht erreichbar'
-            : 'SVGCloud nicht erreichbar – letzter Stand von '
+            ? '${_speicherortName()} – nicht erreichbar'
+            : '${_speicherortName()} – nicht erreichbar · letzter Stand von '
                   '${DateFormat('dd.MM.yyyy HH:mm').format(_kgvStand!)}',
       );
     }
@@ -5642,11 +5848,9 @@ class _BegehungPageState extends State<BegehungPage>
         final name = _kgvVereinsname.isNotEmpty
             ? _kgvVereinsname
             : _vereinController.text.trim();
-        final cloudOrdner = _kgv.cloud.ordnerName;
         final teile = <String>[
           _kgv.istCloud
-              ? 'SVGCloud${cloudOrdner.isEmpty ? '' : ' – $cloudOrdner'}'
-                    '${name.isEmpty ? '' : ' ($name)'}'
+              ? '${_speicherortName()}${name.isEmpty ? '' : ' ($name)'}'
               : (name.isEmpty ? 'Verbunden' : 'Verbunden: $name'),
           if (zeit != null)
             'zuletzt gespeichert ${DateFormat('dd.MM.yyyy HH:mm').format(zeit)}',
@@ -6087,9 +6291,22 @@ class _BegehungPageState extends State<BegehungPage>
         automaticallyImplyLeading: false,
         backgroundColor: Colors.white,
         foregroundColor: const Color(0xFF172B4D),
-        title: Text(
-          kompakt ? 'Gartenbegehung' : GartenbegehungApp.appTitle,
-          overflow: TextOverflow.ellipsis,
+        title: Row(
+          children: [
+            Flexible(
+              child: Text(
+                kompakt ? 'Gartenbegehung' : GartenbegehungApp.appTitle,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 380),
+                child: _buildSpeicherortMarke(kompakt: kompakt),
+              ),
+            ),
+          ],
         ),
         actions: [
           ValueListenableBuilder<double>(
@@ -6566,7 +6783,10 @@ class _BegehungPageState extends State<BegehungPage>
         _buildMeinNameKarte(),
         _abschnittTitel('Logo'),
         _buildLogoKarte(),
-        _abschnittTitel('Speicherort und Datensicherung'),
+        KeyedSubtree(
+          key: _speicherortAbschnittKey,
+          child: _abschnittTitel('Speicherort und Datensicherung'),
+        ),
         _buildKgvKarte(),
         const Padding(
           padding: EdgeInsets.fromLTRB(4, 14, 4, 6),
