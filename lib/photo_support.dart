@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:image/image.dart' as img;
 import 'package:pdf/widgets.dart' as pw;
 
 bool isDataImage(String value) => value.startsWith('data:image/');
@@ -49,10 +51,66 @@ Uint8List? loadPhotoBytes(String source) {
   try {
     final file = File(source);
     if (!file.existsSync()) return null;
+    final klein = _pdfFotoCache['$source|${file.lengthSync()}'];
+    if (klein != null) return klein;
     return file.readAsBytesSync();
   } catch (_) {
     return null;
   }
+}
+
+/// Verkleinerte Fotos für die PDFs (Quelle + Dateigröße → JPEG). In den PDFs
+/// stehen die Fotos nur als kleine Vorschau; Originale mit mehreren
+/// Megabyte (Panoramen, 12-Megapixel-Aufnahmen) machten die PDFs riesig.
+final Map<String, Uint8List> _pdfFotoCache = {};
+
+/// Längste Seite eines Fotos im PDF (Pixel) und Dateigröße, ab der verkleinert wird.
+const int pdfFotoMaxSeite = 1200;
+const int _pdfFotoAbBytes = 300 * 1024;
+
+/// Verkleinert große Fotos vor dem Erzeugen eines PDFs (im Hintergrund, die
+/// Oberfläche bleibt bedienbar). Originale bleiben unverändert; ist ein Foto
+/// nicht lesbar oder wird nicht kleiner, bleibt es, wie es ist.
+Future<void> pdfFotosVorbereiten(Iterable<String> quellen) async {
+  for (final quelle in quellen.toSet()) {
+    if (isDataImage(quelle)) continue;
+    try {
+      final datei = File(quelle);
+      if (!await datei.exists()) continue;
+      final laenge = await datei.length();
+      final schluessel = '$quelle|$laenge';
+      if (laenge < _pdfFotoAbBytes || _pdfFotoCache.containsKey(schluessel)) {
+        continue;
+      }
+      final bytes = await datei.readAsBytes();
+      final klein = await Isolate.run(() => _fotoVerkleinern(bytes));
+      if (klein != null && klein.length < bytes.length) {
+        _pdfFotoCache[schluessel] = klein;
+      }
+    } catch (_) {
+      // Foto bleibt unverändert
+    }
+  }
+}
+
+Uint8List? _fotoVerkleinern(Uint8List bytes) {
+  final bild = img.decodeImage(bytes);
+  if (bild == null) return null;
+  var b = img.bakeOrientation(bild);
+  if (b.width > pdfFotoMaxSeite || b.height > pdfFotoMaxSeite) {
+    b = b.width >= b.height
+        ? img.copyResize(
+            b,
+            width: pdfFotoMaxSeite,
+            interpolation: img.Interpolation.average,
+          )
+        : img.copyResize(
+            b,
+            height: pdfFotoMaxSeite,
+            interpolation: img.Interpolation.average,
+          );
+  }
+  return Uint8List.fromList(img.encodeJpg(b, quality: 80));
 }
 
 pw.Widget? buildPdfPhotoWidget(

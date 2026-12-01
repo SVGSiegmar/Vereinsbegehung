@@ -3442,6 +3442,9 @@ class _BegehungPageState extends State<BegehungPage>
     final teilnehmerText = _teilnehmerTextFuer(reviews);
 
     final pw.MemoryImage? logoImage = await _loadPdfLogoImage();
+    await pdfFotosVorbereiten(
+      _reviews.values.expand((r) => r.photos),
+    );
 
     pdf.addPage(
       pw.MultiPage(
@@ -5585,6 +5588,9 @@ class _BegehungPageState extends State<BegehungPage>
       // ohne Daten der Verwaltung: Gartennummer wie in der Begehung
     }
     final logoImage = await _loadPdfLogoImage();
+    await pdfFotosVorbereiten(
+      _reviews.values.expand((r) => r.photos),
+    );
     if (_protokollAbgelegtOrdner != _kgv.ablageKennung) {
       _protokollAbgelegt.clear();
       _protokollAbgelegtOrdner = _kgv.ablageKennung;
@@ -6424,6 +6430,9 @@ class _BegehungPageState extends State<BegehungPage>
   Future<void> _createGardenPdf(GardenReview review) async {
     final dateText = _datumText(_datumVon(review));
     final logoImage = await _loadPdfLogoImage();
+    await pdfFotosVorbereiten(
+      _reviews.values.expand((r) => r.photos),
+    );
     final pdf = _buildGardenPdfDocument(
       review,
       logoImage: logoImage,
@@ -6469,6 +6478,9 @@ class _BegehungPageState extends State<BegehungPage>
           : '$chosenName.zip';
 
       final logoImage = await _loadPdfLogoImage();
+    await pdfFotosVorbereiten(
+      _reviews.values.expand((r) => r.photos),
+    );
 
       final archive = Archive();
       for (final review in reviews) {

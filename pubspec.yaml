@@ -39,6 +39,7 @@ dependencies:
   archive: ^4.0.9
   share_plus: ^13.3.0
   printing: ^5.15.1
+  image: ^4.5.0
   # Gemeinsamer Datenordner mit Kleingartenverwaltung und Gartenvergabe.
   # Lokal wird über pubspec_overrides.yaml der Ordner ../../Pakete/svg_datenordner benutzt.
   svg_datenordner:
