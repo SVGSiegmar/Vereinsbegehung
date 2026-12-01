@@ -327,6 +327,10 @@ class _BegehungPageState extends State<BegehungPage>
   /// Technischer Text des letzten Fehlers (zweite Zeile im Hinweis der Marke).
   String _kgvFehlerTechnik = '';
 
+  /// Grund, warum die macOS-Freigabe des Ordners nicht eingelöst werden konnte
+  /// (leer = in Ordnung). Nur im Speicher, wird bei jedem Verbinden neu ermittelt.
+  String _macZugriffInfo = '';
+
   /// Zeitpunkt des letzten erfolgreichen Lesens des Ordners (diese Sitzung).
   DateTime? _ordnerLetzterStand;
   Timer? _verbindungsTimer;
@@ -3989,21 +3993,58 @@ class _BegehungPageState extends State<BegehungPage>
     var offline = false;
     var ordnerWeg = false;
     var adresse = '';
+    var macInfo = '';
     DateTime? stand;
     DateTime? ordnerStand;
     final istOrdner = !_kgv.istCloud && _kgv.ordner != null;
     if (_kgv.aktiv) {
-      var zugriff = 'ok';
+      var zugriff = const MacZugriff('ok');
       try {
         if (istOrdner) {
-          zugriff = await macOrdnerZugriffHerstellen(_kgv.pfad).timeout(
-            _ordnerWartezeit,
-            onTimeout: () => 'nichtAufloesbar',
+          // Wie in der Kleingartenverwaltung: zuerst die Freigabe ohne
+          // Einhängen einlösen, ist der Ordner dann nicht da, ein zweites Mal
+          // mit stillem Einhängen (ohne Meldung von macOS).
+          String ohneSchraeg(String p) => p.replaceAll(RegExp(r'/+$'), '');
+          Future<bool> pruefen() async {
+            if (zugriff.ok && zugriff.pfad.isNotEmpty) {
+              // Hat sich der Einhängepunkt geändert (z. B. „Cloud 113-1“), gilt
+              // der aufgelöste Pfad des Lesezeichens – derselbe Ordner.
+              final neu = ohneSchraeg(zugriff.pfad);
+              if (neu.isNotEmpty &&
+                  neu != ohneSchraeg(_kgv.pfad) &&
+                  await Directory(neu).exists()) {
+                await _kgv.setzen(neu);
+              }
+            }
+            return _kgv.ordner!.erreichbar().timeout(
+              _ordnerWartezeit,
+              onTimeout: () => false,
+            );
+          }
+
+          zugriff = await macOrdnerZugriffHerstellen(
+            _kgv.pfad,
+            zeit: _ordnerWartezeit,
           );
-          final da = await _kgv.ordner!.erreichbar().timeout(
-            _ordnerWartezeit,
-            onTimeout: () => false,
-          );
+          var da = await pruefen();
+          if (!da && zugriff.status != 'keinLesezeichen') {
+            zugriff = await macOrdnerZugriffHerstellen(
+              _kgv.pfad,
+              einhaengen: true,
+              zeit: Duration(seconds: _kgvVerbindet ? 8 : 45),
+            );
+            da = await pruefen();
+          }
+          if (!zugriff.ok) {
+            macInfo = zugriff.status == 'keinLesezeichen'
+                ? 'Für diesen Ordner ist keine macOS-Freigabe gespeichert.'
+                : 'Die gespeicherte macOS-Freigabe lässt sich nicht einlösen'
+                      '${zugriff.fehler.isEmpty ? '' : ' (${zugriff.fehler})'}.';
+          } else if (!da) {
+            macInfo =
+                'Die macOS-Freigabe ist gültig, der Ordner antwortet aber '
+                'nicht (NAS/VPN prüfen).';
+          }
           if (!da) ordnerWeg = true;
         }
         if (!ordnerWeg) {
@@ -4034,7 +4075,7 @@ class _BegehungPageState extends State<BegehungPage>
           // Ordner weg, oder die Freigabe ließ sich nicht erneuern und der
           // Zugriff wird verweigert: gilt als „nicht erreichbar“, nicht als
           // Fehler.
-          weg = !da || (zugriff != 'ok' && _zugriffVerweigert(e));
+          weg = !da || (!zugriff.ok && _zugriffVerweigert(e));
         }
         if (weg) {
           ordnerWeg = true;
@@ -4058,6 +4099,7 @@ class _BegehungPageState extends State<BegehungPage>
         _kgvFehlerTechnik = technik;
         _kgvOffline = offline;
         _ordnerNichtErreichbar = ordnerWeg;
+        _macZugriffInfo = ordnerWeg || fehler.isNotEmpty ? macInfo : '';
         _cloudAdresse = adresse;
         _kgvStand = stand;
         if (ordnerStand != null) _ordnerLetzterStand = ordnerStand;
@@ -5901,6 +5943,7 @@ class _BegehungPageState extends State<BegehungPage>
       ' Die Begehung läuft auf diesem Gerät weiter; Protokolle werden '
       'abgelegt, sobald die Verbindung wieder da ist.',
     );
+    if (_macZugriffInfo.isNotEmpty) text.write(' $_macZugriffInfo');
     const text0 = Color(0xFF5C4400);
     return Material(
       color: const Color(0xFFFFF4CE),
@@ -5928,6 +5971,11 @@ class _BegehungPageState extends State<BegehungPage>
                   : () => _verbindungWiederHerstellen(manuell: true),
               child: const Text('Erneut verbinden'),
             ),
+            if (_macZugriffInfo.isNotEmpty && !cloud)
+              TextButton(
+                onPressed: _kgvBusy ? null : _ordnerNeuFreigeben,
+                child: const Text('Ordner neu freigeben'),
+              ),
             TextButton(
               onPressed: _zuSpeicherortEinstellungen,
               child: const Text('Einstellungen'),
@@ -5936,6 +5984,18 @@ class _BegehungPageState extends State<BegehungPage>
         ),
       ),
     );
+  }
+
+  /// Wenn macOS die gespeicherte Freigabe nicht mehr einlöst: die Ordnerwahl
+  /// öffnet sich schon im bisherigen Ordner; ein Klick auf „Öffnen“ legt die
+  /// Freigabe neu an (Vereinsprüfung, Einstellung und Daten bleiben).
+  Future<void> _ordnerNeuFreigeben() async {
+    final pfad = await FilePicker.getDirectoryPath(
+      dialogTitle: 'Datenordner „${_ordnerKurzname()}“ neu freigeben',
+      initialDirectory: _kgv.pfad,
+    );
+    if (pfad == null || !mounted) return;
+    await _datenordnerUebernehmen(pfad);
   }
 
   /// Kleine Marke rechts neben dem Titel: zeigt immer, wo die Daten liegen.
@@ -5971,12 +6031,14 @@ class _BegehungPageState extends State<BegehungPage>
           if (_kgvFehlerTechnik.isNotEmpty && _kgvFehlerTechnik != _kgvFehler) {
             hinweis.add('Technisch: $_kgvFehlerTechnik');
           }
+          if (_macZugriffInfo.isNotEmpty) hinweis.add(_macZugriffInfo);
           hinweis.add(_kgv.istCloud ? _cloudAdresse : _kgv.pfad);
         } else if (_ordnerNichtErreichbar || (_kgv.istCloud && _kgvOffline)) {
           icon = _kgv.istCloud ? Icons.cloud_off_outlined : Icons.folder_outlined;
           farbe = Colors.black54;
           text = '$name – nicht erreichbar';
           hinweis.add(_kgv.istCloud ? _cloudAdresse : _kgv.pfad);
+          if (_macZugriffInfo.isNotEmpty) hinweis.add(_macZugriffInfo);
           final letzter = _kgv.istCloud ? _kgvStand : _ordnerLetzterStand;
           if (letzter != null) {
             hinweis.add(

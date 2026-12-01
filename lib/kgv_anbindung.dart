@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -20,24 +21,55 @@ Future<void> ordnerFreigabeMerken(String pfad) async {
   }
 }
 
+/// Ergebnis von [macOrdnerZugriffHerstellen].
+class MacZugriff {
+  const MacZugriff(this.status, {this.pfad = '', this.fehler = ''});
+
+  /// 'ok' (Freigabe aufgelöst), 'keinLesezeichen' (für diesen Pfad wurde nie
+  /// eine Freigabe gemerkt) oder 'nichtAufloesbar' (z. B. NAS nicht verbunden;
+  /// das Lesezeichen bleibt gespeichert).
+  final String status;
+
+  /// Aufgelöster Pfad des Ordners; kann vom gespeicherten Pfad abweichen
+  /// (zum Beispiel „Cloud 113-1“, wenn der Einhängepunkt gewechselt hat).
+  final String pfad;
+
+  /// Fehlertext von macOS, wenn die Freigabe nicht aufgelöst werden konnte.
+  final String fehler;
+
+  bool get ok => status == 'ok';
+}
+
 /// Löst auf dem Mac die gespeicherte Ordnerfreigabe (Bookmark) für [pfad] neu
 /// auf und startet den Zugriff erneut, ohne dass der Ordner neu gewählt werden
-/// muss und ohne dass macOS eine Meldung zeigt („withoutUI“, „withoutMounting“).
-///
-/// Ergebnis: 'ok' (Zugriff läuft), 'keinLesezeichen' (für diesen Pfad wurde nie
-/// eine Freigabe gemerkt) oder 'nichtAufloesbar' (z. B. NAS gerade nicht
-/// verbunden; das Lesezeichen bleibt gespeichert). Auf anderen Systemen immer
-/// 'ok'.
-Future<String> macOrdnerZugriffHerstellen(String pfad) async {
-  if (!Platform.isMacOS || pfad.trim().isEmpty) return 'ok';
+/// muss und ohne Meldung von macOS („withoutUI“). [einhaengen] = false: ein
+/// nicht verbundenes Netzlaufwerk wird nicht eingehängt („withoutMounting“);
+/// true: es wird still eingehängt (wie in der Kleingartenverwaltung). Auf
+/// anderen Systemen immer 'ok'.
+Future<MacZugriff> macOrdnerZugriffHerstellen(
+  String pfad, {
+  bool einhaengen = false,
+  Duration zeit = const Duration(seconds: 10),
+}) async {
+  if (!Platform.isMacOS || pfad.trim().isEmpty) return const MacZugriff('ok');
   try {
-    final r = await _macOrdnerKanal.invokeMethod<String>('verbinden', {
-      'pfad': pfad,
-    });
-    return r ?? 'ok';
+    final r = await _macOrdnerKanal
+        .invokeMapMethod<String, dynamic>('verbinden', {
+          'pfad': pfad,
+          'einhaengen': einhaengen,
+        })
+        .timeout(zeit);
+    if (r == null) return const MacZugriff('ok');
+    return MacZugriff(
+      (r['status'] ?? 'ok').toString(),
+      pfad: (r['pfad'] ?? '').toString(),
+      fehler: (r['fehler'] ?? '').toString(),
+    );
+  } on TimeoutException {
+    return const MacZugriff('nichtAufloesbar', fehler: 'Zeitüberschreitung');
   } catch (_) {
     // ältere native Seite ohne diese Funktion: wie bisher weitermachen
-    return 'ok';
+    return const MacZugriff('ok');
   }
 }
 

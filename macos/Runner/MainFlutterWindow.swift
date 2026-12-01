@@ -44,11 +44,13 @@ class MainFlutterWindow: NSWindow {
       case "merke":
         result(OrdnerZugriff.merke(pfad: pfad))
       case "verbinden":
-        // Lesezeichen neu auflösen und Zugriff erneut starten (im
-        // Hintergrund, die Oberfläche wartet nie auf ein NAS).
-        OrdnerZugriff.warteschlange.async {
-          let status = OrdnerZugriff.verbinde(pfad: pfad)
-          DispatchQueue.main.async { result(status) }
+        // Lesezeichen im Hintergrund einlösen (ohne Meldung von macOS) und den
+        // Zugriff neu starten. „einhaengen“ = false: ein nicht verbundenes
+        // Netzlaufwerk wird nicht eingehängt; true: es wird still eingehängt.
+        let einhaengen = argumente?["einhaengen"] as? Bool ?? false
+        DispatchQueue.global(qos: .userInitiated).async {
+          let antwort = OrdnerZugriff.verbinde(pfad: pfad, einhaengen: einhaengen)
+          DispatchQueue.main.async { result(antwort) }
         }
       default:
         result(FlutterMethodNotImplemented)
@@ -62,37 +64,38 @@ class MainFlutterWindow: NSWindow {
 
 /// Merkt sich vom Nutzer gewählte Ordner als Security-Scoped Bookmarks,
 /// damit die App-Sandbox den Zugriff nach einem Neustart wieder erlaubt.
-/// Übernommen aus der Kleingartenverwaltung (5.0.9).
+/// Übernommen aus der Kleingartenverwaltung (5.0.9); seit 4.3.1 mit der
+/// Neuverbindung wie in der Verwaltung (erst ohne, dann mit stillem Einhängen).
 enum OrdnerZugriff {
   private static let schluessel = "svg_ordner_lesezeichen"
+  private static let sperre = NSLock()
+  private static var einhaengenLaeuft = false
 
-  /// Alle Zugriffe laufen nacheinander auf einer eigenen Warteschlange, damit
-  /// ein langsames oder hängendes NAS die Oberfläche nie blockiert.
-  static let warteschlange = DispatchQueue(label: "svg.ordnerzugriff")
-
-  /// Pfad des gemerkten Ordners -> URL mit laufendem Zugriff.
+  /// Pfad des gemerkten Ordners -> URL mit laufendem Zugriff (geschützt durch
+  /// [sperre]).
   private static var aktiv: [String: URL] = [:]
 
-  /// Beim Start: alle gemerkten Ordner im Hintergrund wieder freigeben.
+  /// Beim Start: alle gemerkten Ordner im Hintergrund ohne Einhängen
+  /// freigeben (ein nicht erreichbares NAS hält den Start nie auf).
   static func stelleAlleWiederHer() {
-    warteschlange.async {
+    DispatchQueue.global(qos: .userInitiated).async {
       let gespeichert =
         UserDefaults.standard.dictionary(forKey: OrdnerZugriff.schluessel)
         as? [String: Data] ?? [:]
       for pfad in gespeichert.keys {
-        _ = OrdnerZugriff.verbinde(pfad: pfad)
+        _ = OrdnerZugriff.verbinde(pfad: pfad, einhaengen: false)
       }
     }
   }
 
   /// Löst das Lesezeichen für [pfad] (oder für einen übergeordneten Ordner)
-  /// mit „withoutUI“ und „withoutMounting“ auf, damit macOS keine Meldung
-  /// „Beim Verbinden mit dem Server … ist ein Fehler aufgetreten“ zeigt, und
-  /// startet den Zugriff erneut. Ein Lesezeichen, das sich nicht auflösen
-  /// lässt (NAS gerade nicht verbunden), wird nie gelöscht.
-  /// Ergebnis: "ok", "keinLesezeichen" oder "nichtAufloesbar".
-  /// Nur auf [warteschlange] aufrufen.
-  static func verbinde(pfad: String) -> String {
+  /// ohne Meldung von macOS („withoutUI“) auf und startet den Zugriff neu.
+  /// [einhaengen] = false: „withoutMounting“, ein nicht verbundenes
+  /// Netzlaufwerk wird nicht eingehängt. true: es wird still eingehängt.
+  /// Ein Lesezeichen, das sich nicht auflösen lässt, wird nie gelöscht.
+  /// Antwort: status ("ok" = aufgelöst, "keinLesezeichen", "nichtAufloesbar"),
+  /// pfad (aufgelöster Pfad, kann vom gespeicherten abweichen), zugriff, fehler.
+  static func verbinde(pfad: String, einhaengen: Bool) -> [String: Any] {
     var gespeichert =
       UserDefaults.standard.dictionary(forKey: schluessel) as? [String: Data] ?? [:]
     let treffer: String?
@@ -103,23 +106,47 @@ enum OrdnerZugriff {
         .filter { pfad.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
         .max(by: { $0.count < $1.count })
     }
-    guard let key = treffer, let daten = gespeichert[key] else { return "keinLesezeichen" }
-
-    // Einen früheren Zugriff beenden: War der Server inzwischen weg und kam
-    // wieder, ist er nicht mehr gültig.
-    if let alt = aktiv[key] {
-      alt.stopAccessingSecurityScopedResource()
-      aktiv[key] = nil
+    guard let key = treffer, let daten = gespeichert[key] else {
+      return ["status": "keinLesezeichen"]
     }
+
+    if einhaengen {
+      sperre.lock()
+      if einhaengenLaeuft {
+        sperre.unlock()
+        return ["status": "nichtAufloesbar", "fehler": "Das Einhängen läuft bereits."]
+      }
+      einhaengenLaeuft = true
+      sperre.unlock()
+    }
+    defer {
+      if einhaengen {
+        sperre.lock()
+        einhaengenLaeuft = false
+        sperre.unlock()
+      }
+    }
+
+    var optionen: URL.BookmarkResolutionOptions = [.withSecurityScope, .withoutUI]
+    if !einhaengen { optionen.insert(.withoutMounting) }
     var veraltet = false
-    guard let url = try? URL(
-      resolvingBookmarkData: daten,
-      options: [.withSecurityScope, .withoutUI, .withoutMounting],
-      relativeTo: nil,
-      bookmarkDataIsStale: &veraltet)
-    else { return "nichtAufloesbar" }
-    guard url.startAccessingSecurityScopedResource() else { return "nichtAufloesbar" }
-    aktiv[key] = url
+    let url: URL
+    do {
+      url = try URL(
+        resolvingBookmarkData: daten, options: optionen, relativeTo: nil,
+        bookmarkDataIsStale: &veraltet)
+    } catch {
+      return ["status": "nichtAufloesbar", "fehler": error.localizedDescription]
+    }
+    let zugriff = url.startAccessingSecurityScopedResource()
+    sperre.lock()
+    if zugriff {
+      if let alt = aktiv[key] { alt.stopAccessingSecurityScopedResource() }
+      aktiv[key] = url
+    }
+    sperre.unlock()
+    var antwort: [String: Any] = ["status": "ok", "pfad": url.path, "zugriff": zugriff]
+    if !zugriff { antwort["fehler"] = "Der Zugriff ließ sich nicht starten." }
     if veraltet,
       let neu = try? url.bookmarkData(
         options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
@@ -127,7 +154,7 @@ enum OrdnerZugriff {
       gespeichert[key] = neu
       UserDefaults.standard.set(gespeichert, forKey: schluessel)
     }
-    return "ok"
+    return antwort
   }
 
   static func merke(pfad: String) -> Bool {
@@ -137,13 +164,9 @@ enum OrdnerZugriff {
       let daten = try? url.bookmarkData(
         options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
     else { return false }
-    warteschlange.async {
-      var gespeichert =
-        UserDefaults.standard.dictionary(forKey: OrdnerZugriff.schluessel)
-        as? [String: Data] ?? [:]
-      gespeichert[pfad] = daten
-      UserDefaults.standard.set(gespeichert, forKey: OrdnerZugriff.schluessel)
-    }
+    var gespeichert = UserDefaults.standard.dictionary(forKey: schluessel) as? [String: Data] ?? [:]
+    gespeichert[pfad] = daten
+    UserDefaults.standard.set(gespeichert, forKey: schluessel)
     return true
   }
 }
