@@ -387,6 +387,21 @@ class SvgCloudAnbindung {
     return liste;
   }
 
+  /// Alle Sicherungen unter `backups/gartenbegehung/`, neueste zuerst (für
+  /// „Aus dem Datenordner wählen“).
+  Future<List<CloudDatei>> sicherungen() async {
+    final liste = (await verbindung.dateiliste())
+        .where((d) => d.pfad.toLowerCase().startsWith('$sicherungsPfad/'))
+        .toList();
+    liste.sort((a, b) =>
+        (b.geaendert ?? DateTime(2000)).compareTo(a.geaendert ?? DateTime(2000)));
+    return liste;
+  }
+
+  /// Inhalt einer Datei aus dem Datenordner.
+  Future<Uint8List> dateiLaden(CloudDatei datei) async =>
+      Uint8List.fromList(await verbindung.herunterladen(datei));
+
   /// Sicherung als Kopie unter `backups/gartenbegehung/`. Der Server nimmt
   /// keine Endung „.svgsicherung“ an, deshalb heißt die Kopie
   /// „<Name>.svgsicherung.zip“ (verschlüsselt, mit dem Passwort der Sicherung).

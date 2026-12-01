@@ -21,6 +21,7 @@ import 'package:svg_datenordner/svg_datenordner.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_config.dart';
+import 'dialog_ordner.dart';
 import 'kgv_anbindung.dart';
 import 'svgcloud_anbindung.dart';
 import 'handbuch_seite.dart';
@@ -1473,9 +1474,11 @@ class _BegehungPageState extends State<BegehungPage>
         fileName: name,
         type: FileType.any,
         bytes: bytes,
+        initialDirectory: await dialogStartOrdner('backup'),
       );
 
       if (selectedPath == null) return;
+      await dialogOrdnerMerkenUri('backup', selectedPath);
 
       if (!Platform.isAndroid && !Platform.isIOS) {
         await File.fromUri(selectedPath).writeAsBytes(bytes, flush: true);
@@ -1577,6 +1580,68 @@ class _BegehungPageState extends State<BegehungPage>
     }
   }
 
+  /// Wählt eine Sicherung zum Einspielen oder Zusammenführen. SVGCloud: erst
+  /// die Liste „Aus dem Datenordner wählen“ (backups/gartenbegehung), darunter
+  /// „Andere Datei vom Gerät …“. Sonst der Systemdialog, der im zuletzt
+  /// benutzten Ordner startet (ohne gemerkten Ordner: <Datenordner>/backups/
+  /// gartenbegehung, sonst Downloads).
+  Future<({Uint8List bytes, String name})?> _sicherungWaehlen(
+    String titel,
+  ) async {
+    if (_kgv.istCloud) {
+      var liste = <CloudDatei>[];
+      try {
+        liste = await _kgv.cloud.sicherungen().timeout(
+          const Duration(seconds: 15),
+        );
+      } catch (_) {}
+      if (!mounted) return null;
+      if (liste.isNotEmpty) {
+        final df = DateFormat('dd.MM.yyyy HH:mm');
+        final wahl = await showDialog<Object>(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+            title: const Text('Aus dem Datenordner wählen'),
+            children: [
+              for (final d in liste)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx, d),
+                  child: Text(
+                    '${d.pfad.split('/').last}'
+                    '${d.geaendert == null ? '' : '\n${df.format(d.geaendert!.toLocal())}'}',
+                  ),
+                ),
+              const Divider(),
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx, 'geraet'),
+                child: const Text('Andere Datei vom Gerät …'),
+              ),
+            ],
+          ),
+        );
+        if (wahl == null) return null;
+        if (wahl is CloudDatei) {
+          try {
+            final b = await _kgv.cloud.dateiLaden(wahl);
+            return (bytes: b, name: wahl.pfad.split('/').last);
+          } catch (e) {
+            _showMessage('Die Sicherung konnte nicht geladen werden ($e).');
+            return null;
+          }
+        }
+      }
+    }
+    final picked = await FilePicker.pickFiles(
+      type: FileType.any,
+      dialogTitle: titel,
+      initialDirectory: await dialogStartOrdner('backup'),
+    );
+    if (picked.isEmpty) return null;
+    final datei = picked.single;
+    await dialogOrdnerMerken('backup', datei.path);
+    return (bytes: await datei.readAsBytes(), name: datei.name);
+  }
+
   /// [bytes] gesetzt: Sicherung aus der Liste „Sicherungen auf diesem Gerät“,
   /// sonst Dateiauswahl.
   Future<void> _importBackupZip({Uint8List? bytes}) async {
@@ -1585,14 +1650,9 @@ class _BegehungPageState extends State<BegehungPage>
       if (bytes != null) {
         fileBytes = bytes;
       } else {
-        final picked = await FilePicker.pickFiles(
-          type: FileType.any,
-          dialogTitle: 'Sicherung auswählen',
-        );
-        if (picked.isEmpty) return;
-
-        final pickedFile = picked.single;
-        fileBytes = await pickedFile.readAsBytes();
+        final wahl = await _sicherungWaehlen('Sicherung auswählen');
+        if (wahl == null) return;
+        fileBytes = wahl.bytes;
       }
 
       final confirm = await showDialog<bool>(
@@ -1715,21 +1775,18 @@ class _BegehungPageState extends State<BegehungPage>
 
   Future<void> _mergeBackupZip() async {
     try {
-      final picked = await FilePicker.pickFiles(
-        type: FileType.any,
-        dialogTitle: 'Sicherung zum Zusammenführen auswählen',
+      final wahl = await _sicherungWaehlen(
+        'Sicherung zum Zusammenführen auswählen',
       );
-      if (picked.isEmpty) return;
-
-      final pickedFile = picked.single;
-      final fileBytes = await pickedFile.readAsBytes();
+      if (wahl == null) return;
+      final fileBytes = wahl.bytes;
 
       final overwriteDuplicates = await _doppelteFragen();
       if (overwriteDuplicates == null) return;
 
       final zipBytes = await _sicherungOeffnen(
         fileBytes,
-        name: pickedFile.name,
+        name: wahl.name,
       );
       if (zipBytes == null) return;
       final r = await _mergeBackupDaten(zipBytes, overwriteDuplicates);
@@ -3162,8 +3219,10 @@ class _BegehungPageState extends State<BegehungPage>
 
     final picked = await FilePicker.pickFiles(
       type: FileType.image,
+      initialDirectory: await dialogStartOrdner('foto'),
     );
     if (picked.isEmpty) return;
+    await dialogOrdnerMerken('foto', picked.first.path);
 
     final review = _ensureReview(_selectedGarden);
     if (review.gesperrt) {
@@ -4104,6 +4163,9 @@ class _BegehungPageState extends State<BegehungPage>
         _kgvStand = stand;
         if (ordnerStand != null) _ordnerLetzterStand = ordnerStand;
         _kgvVerbindet = false;
+        dialogDatenordner = (!_kgv.istCloud && _kgv.ordner != null)
+            ? _kgv.pfad
+            : null;
         _vereinslogo = logo;
         _ordnerPfadController.text = _kgv.ordner != null ? _kgv.pfad : '';
       });
@@ -4402,8 +4464,10 @@ class _BegehungPageState extends State<BegehungPage>
         type: FileType.custom,
         allowedExtensions: const ['png', 'jpg', 'jpeg'],
         dialogTitle: 'Vereinslogo auswählen',
+        initialDirectory: await dialogStartOrdner('logo'),
       );
       if (picked.isEmpty) return;
+      await dialogOrdnerMerken('logo', picked.first.path);
       final datei = picked.single;
       final bytes = await datei.readAsBytes();
       final name = datei.name.toLowerCase();
@@ -4781,10 +4845,25 @@ class _BegehungPageState extends State<BegehungPage>
   }
 
   Future<void> _datenordnerWaehlen() async {
+    // Start im bisherigen Datenordner, sonst im zuletzt gewählten; nicht
+    // erreichbar (VPN aus): still der Standardstart des Systems.
+    final aktuell = _kgv.ordner != null ? _kgv.pfad : '';
+    String? start;
+    if (aktuell.isNotEmpty &&
+        await Directory(aktuell).exists().timeout(
+          const Duration(seconds: 3),
+          onTimeout: () => false,
+        )) {
+      start = aktuell;
+    } else {
+      start = await dialogStartOrdner('datenordner');
+    }
     final path = await FilePicker.getDirectoryPath(
       dialogTitle: 'Datenordner der Kleingartenverwaltung wählen',
+      initialDirectory: start,
     );
     if (path == null || !mounted) return;
+    await dialogOrdnerMerken('datenordner', path, istOrdner: true);
     await _datenordnerUebernehmen(path);
   }
 
@@ -6399,9 +6478,11 @@ class _BegehungPageState extends State<BegehungPage>
         type: FileType.custom,
         allowedExtensions: const ['zip'],
         bytes: zippedBytes,
+        initialDirectory: await dialogStartOrdner('garten_zip'),
       );
 
       if (selectedPath == null) return;
+      await dialogOrdnerMerkenUri('garten_zip', selectedPath);
 
       if (!Platform.isAndroid && !Platform.isIOS) {
         await File.fromUri(selectedPath).writeAsBytes(zippedBytes, flush: true);
@@ -8908,8 +8989,10 @@ class _PdfPreviewPageState extends State<PdfPreviewPage> {
         type: FileType.custom,
         allowedExtensions: const ['pdf'],
         bytes: bytes,
+        initialDirectory: await dialogStartOrdner('pdf'),
       );
       if (selectedPath == null) return;
+      await dialogOrdnerMerkenUri('pdf', selectedPath);
       if (!Platform.isAndroid && !Platform.isIOS) {
         await File.fromUri(selectedPath).writeAsBytes(bytes, flush: true);
       }
