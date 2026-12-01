@@ -57,7 +57,7 @@ String cloudFehlerText(Object e) {
   return e.toString().replaceFirst('Bad state: ', '');
 }
 
-/// Die SVGCloud als Speicherort der Gartenbegehung (svg_datenordner 0.10.1):
+/// Die SVGCloud als Speicherort der Gartenbegehung (svg_datenordner 0.10.4):
 /// das WebDAV-Laufwerk des Vereins mit einem Gerätezugang (svgcloud.de ›
 /// Cloud-Zugänge); ein Unterordner des Laufwerks dient als Datenordner.
 ///
@@ -404,7 +404,7 @@ class SvgCloudAnbindung {
 
   /// Sicherung als Kopie unter `backups/gartenbegehung/` mit dem Namen der
   /// Sicherung, Endung unverändert (`.svgsicherung`, verschlüsselt mit dem
-  /// Passwort der Sicherung; seit 1.12.2026 nimmt die SVGCloud sie bis 25 MB
+  /// Passwort der Sicherung; seit 1.12.2026 nimmt die SVGCloud sie bis 100 MB
   /// an). Alte Kopien „….svgsicherung.zip“ bleiben einspielbar.
   Future<CloudDatei> sicherungAblegen(List<int> bytes, String name) =>
       cloudDokumentAblegen(
