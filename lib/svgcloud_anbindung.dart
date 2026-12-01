@@ -402,13 +402,14 @@ class SvgCloudAnbindung {
   Future<Uint8List> dateiLaden(CloudDatei datei) async =>
       Uint8List.fromList(await verbindung.herunterladen(datei));
 
-  /// Sicherung als Kopie unter `backups/gartenbegehung/`. Der Server nimmt
-  /// keine Endung „.svgsicherung“ an, deshalb heißt die Kopie
-  /// „<Name>.svgsicherung.zip“ (verschlüsselt, mit dem Passwort der Sicherung).
+  /// Sicherung als Kopie unter `backups/gartenbegehung/` mit dem Namen der
+  /// Sicherung, Endung unverändert (`.svgsicherung`, verschlüsselt mit dem
+  /// Passwort der Sicherung; seit 1.12.2026 nimmt die SVGCloud sie bis 25 MB
+  /// an). Alte Kopien „….svgsicherung.zip“ bleiben einspielbar.
   Future<CloudDatei> sicherungAblegen(List<int> bytes, String name) =>
       cloudDokumentAblegen(
         verbindung,
-        '$sicherungsPfad/${Datenordner.dateinameSicher(name)}.zip',
+        '$sicherungsPfad/${Datenordner.dateinameSicher(name)}',
         bytes,
       );
 

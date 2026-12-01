@@ -1244,25 +1244,38 @@ class _BegehungPageState extends State<BegehungPage>
   }
 
   /// Ist ein Datenordner oder die SVGCloud verbunden, liegt die Sicherung
-  /// zusätzlich unter backups/gartenbegehung/. Still, ohne Rückfrage: nur wenn
-  /// der Ordner erreichbar ist bzw. die SVGCloud antwortet und der Verein
-  /// stimmt. Rückgabe: wo die Kopie liegt („Datenordner“ oder „SVGCloud“),
-  /// sonst null.
-  Future<String?> _sicherungInDatenordner(Uint8List bytes, String name) async {
-    if (!_kgv.aktiv) return null;
+  /// zusätzlich unter backups/gartenbegehung/, mit demselben Namen und
+  /// derselben Endung. Still, ohne Rückfrage: nur wenn der Ordner erreichbar
+  /// ist bzw. die SVGCloud antwortet und der Verein stimmt. Rückgabe: [ort]
+  /// („Datenordner“ oder „SVGCloud“), wo die Kopie liegt; [grund], warum sie
+  /// nicht abgelegt werden konnte (Ablehnung, zu groß, nicht erreichbar).
+  /// Ohne verbundenen Speicherort sind beide null.
+  Future<({String? ort, String? grund})> _sicherungInDatenordner(
+    Uint8List bytes,
+    String name,
+  ) async {
+    if (!_kgv.aktiv) return (ort: null, grund: null);
+    final cloud = _kgv.istCloud;
     try {
-      if (!await _ablageBereit()) return null;
-      if (_kgv.istCloud) {
+      if (!await _ablageBereit()) {
+        return (
+          ort: null,
+          grund: cloud
+              ? 'Die SVGCloud ist gerade nicht erreichbar oder gehört zu einem anderen Verein.'
+              : 'Der Datenordner ist gerade nicht erreichbar oder gehört zu einem anderen Verein.',
+        );
+      }
+      if (cloud) {
         await _kgv.cloud.sicherungAblegen(bytes, name);
-        return 'SVGCloud';
+        return (ort: 'SVGCloud', grund: null);
       }
       final ordner = _kgv.ordner!;
       final ziel = Directory(ordner.pfad(['backups', 'gartenbegehung']));
       await ziel.create(recursive: true);
       await _dateiOhneUeberschreiben(ziel, name, bytes);
-      return 'Datenordner';
-    } catch (_) {
-      return null;
+      return (ort: 'Datenordner', grund: null);
+    } catch (e) {
+      return (ort: null, grund: cloud ? cloudFehlerText(e) : _fehlerKlartext(e));
     }
   }
 
@@ -1495,7 +1508,7 @@ class _BegehungPageState extends State<BegehungPage>
       final passwort = await _sicherungPasswortNeu();
       if (passwort == null || !mounted) return;
       final defaultName =
-          '${AppConfig.current.backupFilePrefix}_sicherung_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.svgsicherung';
+          '${AppConfig.current.backupFilePrefix}_Sicherung_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.svgsicherung';
       final chosenName = await _askFileName(
         initialName: defaultName,
         title: 'Dateiname der Sicherung wählen',
@@ -1549,7 +1562,7 @@ class _BegehungPageState extends State<BegehungPage>
           content: Text(
             '„${_dateiName(ablage)}“ (${_groesseText(bytes.length)}) steht jetzt '
             'unter „Einstellungen“ in der Liste „Sicherungen auf diesem Gerät“.'
-            '${imDatenordner == null ? '' : '\n\nEine Kopie liegt auch in der Ablage „$imDatenordner“ (backups › gartenbegehung).'}'
+            '${imDatenordner.ort != null ? '\n\nEine Kopie liegt auch in der Ablage „${imDatenordner.ort}“ (backups › gartenbegehung).' : (imDatenordner.grund != null ? '\n\nSicherung auf diesem Gerät gespeichert, aber nicht ${_kgv.istCloud ? 'in der SVGCloud' : 'im Datenordner'} abgelegt: ${imDatenordner.grund}' : '')}'
             '\n\nMöchtest du sie an ein anderes Gerät senden oder an einem Ort deiner '
             'Wahl speichern?',
           ),
