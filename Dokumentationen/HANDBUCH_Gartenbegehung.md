@@ -124,6 +124,18 @@ Aufbau wie das Handbuch der Kleingartenverwaltung: **Teil A** nennt, wo die Gart
 - **Übersicht:** Am fertigen Garten zeigt ein kleines Wolkenzeichen „im Datenordner“ (grün) oder „nur auf dem Tablet“ (durchgestrichene Wolke; orange bei verbundenem Datenordner, grau ohne). Darüber steht eine Legende.
 - Ersetzt den früheren Vorschlag „Fotos abgeschlossener Begehungen löschen“.
 
+## A12. Begehungen im Datenordner (ab 4.3.1; Ablageort mit dem Chat „Datensync“ noch abzustimmen)
+- **Ablage:** Ist ein Datenordner oder die SVGCloud verbunden, legt die App jede Begehung samt Fotos, Unterschriften und Nachkontrollen dort ab: `daten/gartenbegehung/begehungen/<Kennung>.json` (eine Datei je Begehung), `daten/gartenbegehung/fotos/<Kennung>/<Foto>.jpg`. Gearbeitet wird weiter zuerst auf dem Gerät; ohne Verbindung (VPN aus, Stick fehlt) geht alles wie bisher, die Ablage wird beim nächsten Zugriff nachgeholt.
+- **Automatisch:** Wenige Sekunden nach jedem Speichern, beim App-Start, bei Rückkehr in die App und nach dem Wiederverbinden schreibt die App neue und geänderte Begehungen selbst in den Ordner (still, nur Neues oder Geändertes; Fotos nur einmal). Der Knopf „Begehungen jetzt abgleichen“ stößt es von Hand an.
+- **Anzeige:** Im Kasten „Speicherort“ steht „n Begehungen noch nicht im Datenordner“ (orange) bzw. „Alle n Begehungen liegen im Datenordner“ (grün); bei der SVGCloud „… in der SVGCloud“. Dieselbe Zahl steht im Hinweis des Speicherort-Zeichens in der Seitenleiste. Meldet der Abgleich einen Fehler, steht der Grund dahinter.
+- **Eigene Kennung:** Jede Begehung bekommt beim Anlegen eine Kennung `<Geräte-Kennung>-<Zeit UTC>-<Zufall>`. Die Datei einer Begehung schreibt nur das Gerät, das sie angelegt hat; ein anderes Gerät legt sie nur an, wenn es sie noch nicht gibt. Zwei Tablets überschreiben sich deshalb nie. Ältere Begehungen erhalten die Kennung beim ersten Start dieser Version.
+- **Geräte-Datei:** `daten/gartenbegehung/geraete/<Geräte-Kennung>.json` mit Gerätename (Standard: Name des Geräts), Plattform, App-Version, Zeitpunkt des letzten Abgleichs, Zahl der Begehungen, davon im Ordner, Zahl der Fotos. Sie wird nach jedem Abgleich und mindestens alle 10 Minuten erneuert; die Gesamtsicherung kann daran sehen, welches Gerät länger nicht verbunden war.
+- **Standardfelder:** `daten/gartenbegehung/einstellungen.json` ({standardfelder: [{id, label}], geaendertVon, geaendertAm}). Beim ersten Kontakt mit einem Ordner übernimmt die App fehlende Standardfelder von dort, danach schreibt sie bei jeder Änderung.
+- **Vereinslogo:** Das eigene Logo wird nach `logos/vereinslogo.png|jpg` gelegt, aber nur, wenn dort noch keines liegt (ein von der Kleingartenverwaltung abgelegtes wird nie überschrieben).
+- **Aus dem Ordner holen:** „Begehungen aus dem Datenordner übernehmen“ (neues Gerät, Neuinstallation) lädt Begehungen samt Fotos, die hier noch nicht vorkommen und deren Gartennummer hier noch leer ist. Vorhandenes wird nie überschrieben; die Meldung nennt übernommene, schon vorhandene und übersprungene Begehungen.
+- **Eigene ZIP-Sicherungen** (`.svgsicherung`) bleiben möglich; für die Gesamtsicherung sind sie nicht mehr nötig.
+- **Bewusst nur auf dem Gerät:** Mein Name, Schriftgröße, Betriebsart und Zugangsdaten, Kopfdaten der laufenden Begehung (Datum, Teilnehmer, Gesamtzahl), lokale PDF-Kopien.
+
 # Teil B – Gartenbegehung
 
 ## B1. Überblick und Ablauf einer Begehung
@@ -358,7 +370,7 @@ Umgekehrt ließen sich späte Zahlungen im alten Jahr nicht mehr zuordnen. Eine 
 ---
 
 ## Offen für die Zusammenführung
-- A1: Gartenbegehung hat keine eigene Datei im Ordner `daten/` (Erfassung lokal). Falls später ein gemeinsames Datenmodell kommt („Datensynchronisierung von 4 Apps“), müssen Gärten, Mängel, Zusatzfelder, Fotos, Unterschriften und Nachkontrollen dorthin überführt werden; A3 und A6 dann neu schreiben.
+- A1/A12: Seit 4.3.1 legt die Gartenbegehung ihre Begehungen unter `daten/gartenbegehung/` im Datenordner ab (Vorschlag, mit dem Chat „Datensync“ abzustimmen; siehe Projektdokument „Begehungen im Datenordner“). A3 und A6 nach der Abstimmung und dem Test neu schreiben. Menüpunkt „Gesamtsicherung“ folgt, sobald der Baustein ihn bietet.
 - Stand 30.11.2026: B2, B4, B7, B8, B9 und B12 beschreiben Speichern/Sperre/Unterschrift je Garten/Nachkontrolle (Code noch nicht kompiliert und nicht getestet). Die Bilder `gb_B2`, `gb_B4`, `gb_B7`, `gb_B8` wurden am 30.11.2026 erneuert; neu ist `gb_B7_nachkontrolle_speichern`.
 - Entschieden am 26.11.2026: Schreibweise „e. V.“ (mit Leerzeichen), Entwicklung „Andreas Klemmstein, Stephanie Schelenz und Siegmar Ebert" (auch in der PDF-Fußzeile). Der Vereinsregistereintrag schreibt „e.V.“.
 - Mit den anderen Apps abgleichen: Betriebsart-Kacheln, Fußblock der Seitenleiste, Handbuchseite mit eingebauter Datei.

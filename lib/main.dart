@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show Random;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -21,6 +22,7 @@ import 'package:svg_datenordner/svg_datenordner.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_config.dart';
+import 'begehung_ablage.dart';
 import 'dialog_ordner.dart';
 import 'kgv_anbindung.dart';
 import 'svgcloud_anbindung.dart';
@@ -400,6 +402,542 @@ class _BegehungPageState extends State<BegehungPage>
   /// (gilt nur für den Ordner [_protokollAbgelegtOrdner]).
   final Map<String, String> _protokollAbgelegt = {};
   String _protokollAbgelegtOrdner = '';
+
+  // ------------------------------------------------------------------
+  // Begehungen im Datenordner (ab 4.3.1)
+  // ------------------------------------------------------------------
+  static const String _begehungAbgelegtSchluessel = 'begehung_abgelegt_v1';
+  static const String _geraeteIdSchluessel = 'geraete_id_v1';
+  static const String _geraeteNameSchluessel = 'geraete_name_v1';
+  static const String _einstellungenAbgelegtSchluessel =
+      'einstellungen_abgelegt_v1';
+
+  /// Kennung dieser App-Installation (einmal vergeben, bleibt). Steckt in der
+  /// Kennung jeder hier angelegten Begehung.
+  String _geraeteId = '';
+  String _geraeteName = '';
+
+  /// Begehungs-Kennung → Fingerabdruck der zuletzt abgelegten Fassung (gilt nur
+  /// für den Ordner [_begehungAbgelegtOrdner]); dazu die abgelegten Fotos.
+  final Map<String, String> _begehungAbgelegt = {};
+  final Set<String> _fotosAbgelegt = {};
+  String _begehungAbgelegtOrdner = '';
+  int _begehungenOffen = 0;
+  String _begehungAblageFehler = '';
+  bool _begehungAbgleichLaeuft = false;
+  DateTime? _geraetAbgleichZeit;
+  String _logoAbgelegtMarke = '';
+  Timer? _begehungZaehlTimer;
+  Timer? _begehungAblageTimer;
+
+  Future<void> _geraeteKennungLaden() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      var id = prefs.getString(_geraeteIdSchluessel) ?? '';
+      if (id.isEmpty) {
+        id = _zufallsKennung();
+        await prefs.setString(_geraeteIdSchluessel, id);
+      }
+      _geraeteId = id;
+      var name = (prefs.getString(_geraeteNameSchluessel) ?? '').trim();
+      if (name.isEmpty) {
+        try {
+          name = Platform.localHostname.trim();
+        } catch (_) {}
+        if (name.isEmpty || name.toLowerCase() == 'localhost') {
+          name = '$_geraetWort ${id.substring(id.length - 4)}';
+        }
+        await prefs.setString(_geraeteNameSchluessel, name);
+      }
+      _geraeteName = name;
+    } catch (_) {
+      if (_geraeteId.isEmpty) _geraeteId = _zufallsKennung();
+      if (_geraeteName.isEmpty) _geraeteName = _geraetWort;
+    }
+  }
+
+  static String _zufallsKennung() {
+    final r = Random.secure();
+    final t = DateTime.now().millisecondsSinceEpoch.toRadixString(36);
+    final z = r.nextInt(1 << 30).toRadixString(36).padLeft(5, '0');
+    return '$t$z';
+  }
+
+  /// Neue Kennung einer Begehung: <Geräte-Kennung>-<Zeit UTC>-<Zufall>.
+  String _neueBegehungsId() {
+    final z = DateFormat('yyyyMMddHHmmss').format(DateTime.now().toUtc());
+    final r = Random.secure().nextInt(1 << 20).toRadixString(36);
+    return '$_geraeteId-$z-$r';
+  }
+
+  /// true, wenn diese Begehung auf diesem Gerät angelegt wurde. Nur dann
+  /// schreibt dieses Gerät ihre Datei im Datenordner neu.
+  bool _begehungIstMeine(GardenReview r) => r.id.startsWith('$_geraeteId-');
+
+  /// Vergibt Kennungen an Begehungen aus früheren Fassungen.
+  Future<void> _begehungsIdsSicherstellen() async {
+    if (_geraeteId.isEmpty) return;
+    var geaendert = false;
+    for (final r in _reviews.values) {
+      if (r.id.isEmpty) {
+        r.id = _neueBegehungsId();
+        geaendert = true;
+      }
+    }
+    if (geaendert) await _saveData();
+  }
+
+  List<GardenReview> get _begehungenMitInhalt =>
+      _reviews.values.where((r) => r.hasContent && r.id.isNotEmpty).toList()
+        ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
+
+  /// Was im Datenordner steht: die Begehung mit Fotos als Dateinamen (nicht
+  /// als Pfade des Geräts).
+  Map<String, dynamic> _begehungDokument(GardenReview r) {
+    final json = r.toJson();
+    json['photos'] = r.photos
+        .map((p) => _isDataImage(p) ? p : p.split(RegExp(r'[\\/]')).last)
+        .toList();
+    return {
+      'schema': BegehungAblage.schema,
+      'id': r.id,
+      'geraetId': r.id.contains('-') ? r.id.split('-').first : _geraeteId,
+      'begehung': json,
+    };
+  }
+
+  String _begehungFingerabdruck(GardenReview r) {
+    final text = jsonEncode(_begehungDokument(r));
+    return '${_fnv(text, 0x811c9dc5)}${_fnv(text, 0x01234567)}${text.length}';
+  }
+
+  bool _begehungImOrdner(GardenReview r) =>
+      _kgv.aktiv &&
+      _begehungAbgelegtOrdner == _kgv.ablageKennung &&
+      _begehungAbgelegt[r.id] == _begehungFingerabdruck(r);
+
+  BegehungAblage? _begehungAblage() {
+    if (_kgv.istCloud) return BegehungAblage.cloud(_kgv.cloud);
+    final o = _kgv.ordner;
+    return o == null ? null : BegehungAblage.ordner(o);
+  }
+
+  /// Zählt, wie viele Begehungen noch nicht im Datenordner liegen.
+  void _begehungenZaehlen() {
+    if (!mounted) return;
+    final n = !_kgv.aktiv
+        ? 0
+        : _begehungenMitInhalt.where((r) => !_begehungImOrdner(r)).length;
+    if (n != _begehungenOffen) setState(() => _begehungenOffen = n);
+  }
+
+  /// Nach jedem Speichern: kurz danach zählen, etwas später ablegen (wenn der
+  /// Datenordner da ist). Offline wird einfach weiter lokal gearbeitet.
+  void _begehungenVerzoegert() {
+    _begehungZaehlTimer?.cancel();
+    _begehungZaehlTimer = Timer(const Duration(seconds: 1), _begehungenZaehlen);
+    _begehungAblageTimer?.cancel();
+    _begehungAblageTimer = Timer(const Duration(seconds: 20), () {
+      if (mounted && _kgv.aktiv && !_verbindungGestoert) {
+        _protokolleAutomatischAblegen();
+      }
+    });
+  }
+
+  Future<void> _begehungAbgelegtLaden() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final text = prefs.getString(_begehungAbgelegtSchluessel);
+      if (text == null || text.isEmpty) return;
+      final m = jsonDecode(text) as Map<String, dynamic>;
+      _begehungAbgelegtOrdner = (m['ordner'] ?? '').toString();
+      _begehungAbgelegt.clear();
+      for (final e in (m['begehungen'] as Map? ?? {}).entries) {
+        _begehungAbgelegt[e.key.toString()] = e.value.toString();
+      }
+      _fotosAbgelegt
+        ..clear()
+        ..addAll((m['fotos'] as List? ?? []).map((e) => e.toString()));
+    } catch (_) {}
+  }
+
+  Future<void> _begehungAbgelegtSpeichern() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _begehungAbgelegtSchluessel,
+        jsonEncode({
+          'ordner': _begehungAbgelegtOrdner,
+          'begehungen': _begehungAbgelegt,
+          'fotos': _fotosAbgelegt.toList(),
+        }),
+      );
+    } catch (_) {}
+  }
+
+  /// Ein Durchgang: neue und geänderte Begehungen samt Fotos in den
+  /// Datenordner schreiben, dazu Gerätedatei, Standardfelder und Vereinslogo.
+  /// Rückgabe: Anzahl abgelegter Begehungen. Ohne erreichbaren Datenordner
+  /// passiert nichts (die Begehungen bleiben auf dem Gerät und werden beim
+  /// nächsten Zugriff nachgeholt).
+  Future<int> _begehungenEinmalAbgleichen() async {
+    if (_begehungAbgleichLaeuft) return 0;
+    if (!_kgv.aktiv || _isLoadingData || !mounted || _geraeteId.isEmpty) {
+      _begehungenZaehlen();
+      return 0;
+    }
+    _begehungAbgleichLaeuft = true;
+    var anzahl = 0;
+    String? fehler;
+    try {
+      await _begehungsIdsSicherstellen();
+      if (_begehungAbgelegtOrdner != _kgv.ablageKennung) {
+        _begehungAbgelegt.clear();
+        _fotosAbgelegt.clear();
+        _begehungAbgelegtOrdner = _kgv.ablageKennung;
+        _logoAbgelegtMarke = '';
+      }
+      final alle = _begehungenMitInhalt;
+      final offen = alle
+          .where((r) => _begehungAbgelegt[r.id] != _begehungFingerabdruck(r))
+          .toList();
+      final geraetFaellig =
+          _geraetAbgleichZeit == null ||
+          DateTime.now().difference(_geraetAbgleichZeit!) >
+              const Duration(minutes: 10);
+      if (!await _ablageBereit()) {
+        _begehungAblageFehler = '';
+        return 0;
+      }
+      final ablage = _begehungAblage();
+      if (ablage == null) return 0;
+
+      for (final r in offen) {
+        try {
+          final pfad = '${BegehungAblage.begehungen}/${r.id}.json';
+          final dok = _begehungDokument(r);
+          final text = jsonEncode(dok);
+          final fp =
+              '${_fnv(text, 0x811c9dc5)}${_fnv(text, 0x01234567)}${text.length}';
+          // Von einem anderen Gerät angelegt und schon im Ordner: nicht
+          // überschreiben.
+          if (!_begehungIstMeine(r) && await ablage.gibtEs(pfad)) {
+            _begehungAbgelegt[r.id] = fp;
+            continue;
+          }
+          for (final p in r.photos) {
+            if (_isDataImage(p)) continue;
+            final name = p.split(RegExp(r'[\\/]')).last;
+            final schluessel = '${r.id}/$name';
+            if (_fotosAbgelegt.contains(schluessel)) continue;
+            final ziel = '${BegehungAblage.fotos}/${r.id}/$name';
+            if (!await ablage.gibtEs(ziel)) {
+              final datei = File(p);
+              if (!await datei.exists()) continue; // Foto fehlt auf dem Gerät
+              await ablage.schreiben(ziel, await datei.readAsBytes());
+            }
+            _fotosAbgelegt.add(schluessel);
+          }
+          dok['abgelegtAm'] = DateTime.now().toIso8601String();
+          dok['geraet'] = {'id': _geraeteId, 'name': _geraeteName};
+          await ablage.schreiben(pfad, utf8.encode(jsonEncode(dok)));
+          _begehungAbgelegt[r.id] = fp;
+          anzahl++;
+        } catch (e) {
+          fehler = _kgv.istCloud ? cloudFehlerText(e) : _fehlerKlartext(e);
+        }
+      }
+
+      try {
+        await _einstellungenAbgleichen(ablage);
+      } catch (e) {
+        fehler ??= _kgv.istCloud ? cloudFehlerText(e) : _fehlerKlartext(e);
+      }
+      try {
+        await _logoAbgleichen(ablage);
+      } catch (_) {}
+
+      if (geraetFaellig || anzahl > 0) {
+        try {
+          final jetzt = DateTime.now();
+          await ablage.schreiben(
+            '${BegehungAblage.geraete}/$_geraeteId.json',
+            utf8.encode(
+              jsonEncode({
+                'schema': BegehungAblage.schema,
+                'app': 'Gartenbegehung',
+                'appVersion': GartenbegehungApp.appVersion,
+                'geraetId': _geraeteId,
+                'geraetName': _geraeteName,
+                'plattform': Platform.operatingSystem,
+                'letzterAbgleich': jetzt.toIso8601String(),
+                'begehungen': alle.length,
+                'imDatenordner': alle
+                    .where((r) => _begehungAbgelegt[r.id] == _begehungFingerabdruck(r))
+                    .length,
+                'fotos': alle.fold<int>(0, (s, r) => s + r.photos.length),
+              }),
+            ),
+          );
+          _geraetAbgleichZeit = jetzt;
+        } catch (e) {
+          fehler ??= _kgv.istCloud ? cloudFehlerText(e) : _fehlerKlartext(e);
+        }
+      }
+    } catch (e) {
+      fehler = _kgv.istCloud ? cloudFehlerText(e) : _fehlerKlartext(e);
+    } finally {
+      _begehungAbgleichLaeuft = false;
+      _begehungAblageFehler = fehler ?? '';
+      await _begehungAbgelegtSpeichern();
+      _begehungenZaehlen();
+      if (mounted) setState(() {});
+    }
+    return anzahl;
+  }
+
+  /// Standardfelder des Vereins: beim ersten Kontakt mit einem Ordner werden
+  /// fehlende Felder von dort übernommen; danach wird bei jeder Änderung
+  /// geschrieben.
+  Future<void> _einstellungenAbgleichen(BegehungAblage ablage) async {
+    final prefs = await SharedPreferences.getInstance();
+    List<Map<String, String>> lokal() => _customFields
+        .where((f) => f.isDefault && f.label.isNotEmpty)
+        .map((f) => {'id': f.id, 'label': f.label})
+        .toList();
+    final gemerkt = prefs.getString(_einstellungenAbgelegtSchluessel);
+    final kennung = _kgv.ablageKennung;
+    final ersterKontakt = gemerkt == null || !gemerkt.startsWith('$kennung|');
+    if (ersterKontakt) {
+      final bytes = await ablage.lesen(BegehungAblage.einstellungen);
+      if (bytes != null) {
+        final m = jsonDecode(utf8.decode(bytes));
+        var neu = 0;
+        for (final e in (m is Map ? (m['standardfelder'] as List? ?? []) : [])) {
+          if (e is! Map) continue;
+          final label = (e['label'] ?? '').toString().trim();
+          if (label.isEmpty || _customFields.any((f) => f.label == label)) {
+            continue;
+          }
+          _customFields.add(
+            CustomField(
+              id: (e['id'] ?? label).toString(),
+              label: label,
+              isDefault: true,
+            ),
+          );
+          neu++;
+        }
+        if (neu > 0) {
+          if (mounted) setState(() {});
+          await _saveCustomFieldDefaults();
+          await _saveData();
+        }
+      }
+    }
+    final marke = '$kennung|${jsonEncode(lokal())}';
+    if (gemerkt == marke) return;
+    if (lokal().isNotEmpty || !ersterKontakt) {
+      await ablage.schreiben(
+        BegehungAblage.einstellungen,
+        utf8.encode(
+          jsonEncode({
+            'schema': BegehungAblage.schema,
+            'standardfelder': lokal(),
+            'geaendertVon': _geraeteName,
+            'geaendertAm': DateTime.now().toIso8601String(),
+          }),
+        ),
+      );
+    }
+    await prefs.setString(_einstellungenAbgelegtSchluessel, marke);
+  }
+
+  /// Eigenes Vereinslogo nach logos/vereinslogo.png|jpg – nur anlegen, ein
+  /// dort schon liegendes Logo (z. B. von der Kleingartenverwaltung) wird nie
+  /// überschrieben.
+  Future<void> _logoAbgleichen(BegehungAblage ablage) async {
+    for (final e in _logoEndungen) {
+      final datei = await _eigenesLogoDatei(e);
+      if (!await datei.exists()) continue;
+      final marke = '${_kgv.ablageKennung}|${await datei.length()}';
+      if (_logoAbgelegtMarke == marke) return;
+      if (!await ablage.vereinslogoVorhanden()) {
+        await ablage.schreiben(
+          '${BegehungAblage.logoOrdner}/vereinslogo${e == '.jpeg' ? '.jpg' : e}',
+          await datei.readAsBytes(),
+        );
+      }
+      _logoAbgelegtMarke = marke;
+      return;
+    }
+  }
+
+  /// Von Hand: jetzt abgleichen.
+  Future<void> _begehungenJetztAbgleichen() async {
+    if (!_kgv.aktiv) return;
+    setState(() => _kgvBusy = true);
+    try {
+      if (!await _ablageBereit()) {
+        _showMessage(
+          '${_speicherortName()} ist gerade nicht erreichbar. Die Begehungen '
+          'bleiben auf diesem Gerät und werden nachgeholt.',
+        );
+        return;
+      }
+      final n = await _begehungenEinmalAbgleichen();
+      _showMessage(
+        _begehungAblageFehler.isNotEmpty
+            ? 'Abgleich unvollständig: $_begehungAblageFehler'
+            : n == 0
+            ? 'Alle Begehungen liegen schon $_ablageWort.'
+            : n == 1
+            ? '1 Begehung $_ablageWort abgelegt.'
+            : '$n Begehungen $_ablageWort abgelegt.',
+      );
+    } finally {
+      if (mounted) setState(() => _kgvBusy = false);
+    }
+  }
+
+  /// Begehungen aus dem Datenordner auf dieses Gerät holen (neues Gerät,
+  /// Neuinstallation): übernommen werden nur Begehungen, die hier noch nicht
+  /// vorkommen und deren Gartennummer hier noch leer ist. Vorhandenes wird nie
+  /// überschrieben.
+  Future<void> _begehungenAusOrdnerUebernehmen() async {
+    if (!_kgv.aktiv) return;
+    setState(() => _kgvBusy = true);
+    try {
+      if (!await _ablageBereit()) {
+        _showMessage('${_speicherortName()} ist gerade nicht erreichbar.');
+        return;
+      }
+      final ablage = _begehungAblage();
+      if (ablage == null) return;
+      final dateien = (await ablage.liste(BegehungAblage.begehungen))
+          .where((p) => p.toLowerCase().endsWith('.json'))
+          .toList();
+      final docs = await getApplicationDocumentsDirectory();
+      final t = Platform.pathSeparator;
+      final fotoOrdner = Directory('${docs.path}${t}garden_photos');
+      if (!await fotoOrdner.exists()) await fotoOrdner.create(recursive: true);
+      if (_begehungAbgelegtOrdner != _kgv.ablageKennung) {
+        _begehungAbgelegt.clear();
+        _fotosAbgelegt.clear();
+        _begehungAbgelegtOrdner = _kgv.ablageKennung;
+      }
+      var neu = 0, schonDa = 0, belegt = 0, fehlerhaft = 0;
+      for (final pfad in dateien) {
+        try {
+          final bytes = await ablage.lesen(pfad);
+          if (bytes == null) continue;
+          final m = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+          final id = (m['id'] ?? '').toString();
+          final b = Map<String, dynamic>.from(m['begehung'] as Map);
+          if (id.isEmpty) continue;
+          if (_reviews.values.any((r) => r.id == id)) {
+            schonDa++;
+            continue;
+          }
+          final nummer = _normalizeGardenNumber((b['number'] ?? '').toString());
+          if (nummer.isEmpty) continue;
+          final lokal = _reviews[nummer];
+          if (lokal != null && lokal.hasContent) {
+            belegt++;
+            continue;
+          }
+          final lokalePfade = <String>[];
+          for (final n in ((b['photos'] as List?) ?? []).map((e) => e.toString())) {
+            if (_isDataImage(n)) {
+              lokalePfade.add(n);
+              continue;
+            }
+            final ziel = File('${fotoOrdner.path}$t$n');
+            if (!await ziel.exists()) {
+              final fb = await ablage.lesen('${BegehungAblage.fotos}/$id/$n');
+              if (fb == null) continue;
+              await ziel.writeAsBytes(fb, flush: true);
+            }
+            lokalePfade.add(ziel.path);
+            _fotosAbgelegt.add('$id/$n');
+          }
+          b['photos'] = lokalePfade;
+          final review = GardenReview.fromJson(b)..id = id;
+          if (lokal != null) lokal.remarkController.dispose();
+          _reviews[review.number] = review;
+          _ensureReview(review.number);
+          _begehungAbgelegt[id] = _begehungFingerabdruck(review);
+          neu++;
+        } catch (_) {
+          fehlerhaft++;
+        }
+      }
+      if (neu > 0) {
+        await _saveData();
+        await _begehungAbgelegtSpeichern();
+      }
+      _begehungenZaehlen();
+      if (mounted) setState(() {});
+      _showMessage(
+        [
+          neu == 1 ? '1 Begehung übernommen' : '$neu Begehungen übernommen',
+          if (schonDa > 0) '$schonDa schon vorhanden',
+          if (belegt > 0)
+            '$belegt übersprungen (Garten hier schon erfasst)',
+          if (fehlerhaft > 0) '$fehlerhaft nicht lesbar',
+        ].join(', ') + '.',
+      );
+    } catch (e) {
+      _showMessage(
+        _kgv.istCloud
+            ? 'Übernahme fehlgeschlagen: ${cloudFehlerText(e)}'
+            : 'Übernahme fehlgeschlagen: $e',
+      );
+    } finally {
+      if (mounted) setState(() => _kgvBusy = false);
+    }
+  }
+
+  /// Zeile unter der Statuszeile: „n Begehungen noch nicht im Datenordner“.
+  Widget _buildBegehungenZeile() {
+    if (!_kgv.aktiv) return const SizedBox.shrink();
+    final gesamt = _begehungenMitInhalt.length;
+    if (gesamt == 0) return const SizedBox.shrink();
+    final offen = _begehungenOffen;
+    final text = offen > 0
+        ? (offen == 1
+              ? '1 Begehung noch nicht $_ablageWort'
+              : '$offen Begehungen noch nicht $_ablageWort')
+        : (gesamt == 1
+              ? 'Die Begehung liegt $_ablageWort'
+              : 'Alle $gesamt Begehungen liegen $_ablageWort');
+    final farbe = offen > 0 ? Colors.orange.shade800 : const Color(0xFF2E7D32);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: [
+          Icon(
+            offen > 0 ? Icons.cloud_upload_outlined : Icons.cloud_done_outlined,
+            size: 20,
+            color: farbe,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _begehungAblageFehler.isEmpty
+                  ? text
+                  : '$text – $_begehungAblageFehler',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: farbe,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
   bool _protokollAblageLaeuft = false;
   bool _protokollNochmal = false;
 
@@ -529,10 +1067,13 @@ class _BegehungPageState extends State<BegehungPage>
       const Duration(seconds: 30),
       (_) => _verbindungNachsehen(),
     );
-    final datenGeladen = _meinNameLaden().then((_) => _loadSavedData());
+    final datenGeladen = _meinNameLaden()
+        .then((_) => _geraeteKennungLaden())
+        .then((_) => _loadSavedData());
     final kgvGeladen = _kgv.laden().then((_) async {
       await _zuletztGespeichertLaden();
       await _protokollAbgelegtLaden();
+      await _begehungAbgelegtLaden();
       await _cloudNachholen();
       await _kgvStatusAktualisieren();
       await _betriebsartPruefen();
@@ -553,6 +1094,8 @@ class _BegehungPageState extends State<BegehungPage>
   @override
   void dispose() {
     _verbindungsTimer?.cancel();
+    _begehungZaehlTimer?.cancel();
+    _begehungAblageTimer?.cancel();
     _vereinController.dispose();
     _teilnehmerController.dispose();
     _gesamtGaertenController.dispose();
@@ -590,7 +1133,8 @@ class _BegehungPageState extends State<BegehungPage>
     final cleaned = _normalizeGardenNumber(number);
     final review = _reviews.putIfAbsent(
       cleaned,
-      () => GardenReview(number: cleaned),
+      () => GardenReview(number: cleaned)
+        ..id = _geraeteId.isEmpty ? '' : _neueBegehungsId(),
     );
     review.remarkController.removeListener(_saveData);
     review.remarkController.addListener(_saveData);
@@ -785,6 +1329,7 @@ class _BegehungPageState extends State<BegehungPage>
       _isLoadingData = false;
     }
     await _fotoPfadeReparieren();
+    await _begehungsIdsSicherstellen();
     _kopfTagespruefung();
   }
 
@@ -890,7 +1435,10 @@ class _BegehungPageState extends State<BegehungPage>
       _zuletztGespeichertSchluessel,
       jetzt.millisecondsSinceEpoch,
     );
-    if (mounted) _zuletztGespeichert.value = jetzt;
+    if (mounted) {
+      _zuletztGespeichert.value = jetzt;
+      _begehungenVerzoegert();
+    }
   }
 
   Map<String, dynamic> _buildBackupData({
@@ -2764,6 +3312,10 @@ class _BegehungPageState extends State<BegehungPage>
     await prefs.remove(GartenbegehungApp.storageKey);
     _protokollAbgelegt.clear();
     await prefs.remove(_protokollAbgelegtSchluessel);
+    _begehungAbgelegt.clear();
+    _fotosAbgelegt.clear();
+    await prefs.remove(_begehungAbgelegtSchluessel);
+    _begehungenOffen = 0;
 
     for (final review in _reviews.values) {
       review.remarkController.dispose();
@@ -5694,6 +6246,7 @@ class _BegehungPageState extends State<BegehungPage>
     try {
       do {
         _protokollNochmal = false;
+        await _begehungenEinmalAbgleichen();
         await _protokolleEinmalAblegen();
       } while (_protokollNochmal && mounted);
     } finally {
@@ -6149,6 +6702,13 @@ class _BegehungPageState extends State<BegehungPage>
           farbe = _akzentBlau;
           hinweis.add(_kgv.istCloud ? _cloudAdresse : _kgv.pfad);
         }
+        if (_kgv.aktiv && _begehungenOffen > 0) {
+          hinweis.add(
+            _begehungenOffen == 1
+                ? '1 Begehung noch nicht $_ablageWort'
+                : '$_begehungenOffen Begehungen noch nicht $_ablageWort',
+          );
+        }
         hinweis.removeWhere((h) => h.trim().isEmpty);
         if (zeit != null) {
           hinweis.add(
@@ -6393,6 +6953,20 @@ class _BegehungPageState extends State<BegehungPage>
                     icon: const Icon(Icons.download_outlined),
                     label: const Text('Verein und Gärten laden'),
                   ),
+                  FilledButton.tonalIcon(
+                    onPressed: _kgvBusy ? null : _begehungenJetztAbgleichen,
+                    icon: const Icon(Icons.cloud_sync_outlined),
+                    label: const Text('Begehungen jetzt abgleichen'),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: _kgvBusy ? null : _begehungenAusOrdnerUebernehmen,
+                    icon: const Icon(Icons.cloud_download_outlined),
+                    label: Text(
+                      _kgv.istCloud
+                          ? 'Begehungen aus der SVGCloud übernehmen'
+                          : 'Begehungen aus dem Datenordner übernehmen',
+                    ),
+                  ),
                   FilledButton.icon(
                     onPressed: _kgvBusy ? null : _pdfsImDatenordnerAblegen,
                     icon: const Icon(Icons.picture_as_pdf_outlined),
@@ -6409,6 +6983,7 @@ class _BegehungPageState extends State<BegehungPage>
             _buildSpeicherorteBlock(),
             const SizedBox(height: 10),
             _buildStatusZeile(),
+            _buildBegehungenZeile(),
             const SizedBox(height: 6),
             Text(
               cloud
@@ -9275,6 +9850,7 @@ class GardenReview {
     for (final entry in defectsJson.entries) {
       review.defects[entry.key] = entry.value == true;
     }
+    review.id = (json['id'] ?? '').toString();
     review.remarkController.text = (json['remark'] as String?) ?? '';
     review.photos.addAll(
       ((json['photos'] as List<dynamic>?) ?? []).map((e) => e.toString()),
@@ -9317,6 +9893,10 @@ class GardenReview {
   }
 
   String number;
+
+  /// Kennung dieser Begehung (<Geräte-Kennung>-<Zeit>-<Zufall>); gleich auf
+  /// allen Geräten und im Datenordner. Leer = noch nicht vergeben.
+  String id = '';
 
   /// Datum und Teilnehmer/Prüfer dieser Begehung. Werden festgehalten, sobald
   /// der Garten Inhalt bekommt, und ändern sich nicht mehr, wenn oben auf der
@@ -9371,6 +9951,7 @@ class GardenReview {
 
   Map<String, dynamic> toJson() {
     return {
+      'id': id,
       'number': number,
       'defects': defects,
       'checkedWithoutDefects': checkedWithoutDefects,
