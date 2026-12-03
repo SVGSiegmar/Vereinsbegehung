@@ -379,10 +379,6 @@ class _BegehungPageState extends State<BegehungPage>
   bool _kgvBusy = false;
   String _betriebsart = '';
 
-  /// Feste Speicherorte dieses Geräts (Name, Pfad); einmal ermittelt.
-  late final Future<List<(String, String)>> _speicherorteGeraet =
-      _speicherorteGeraetErmitteln();
-
   DateTime _datum = DateTime.now();
   String _selectedGarden = '';
   Uint8List? _vereinSignatureBytes;
@@ -454,6 +450,10 @@ class _BegehungPageState extends State<BegehungPage>
       }
       _geraeteName = name;
       _geraeteNameController.text = name;
+      final docs = await getApplicationDocumentsDirectory();
+      final d = Directory('${docs.path}${Platform.pathSeparator}Datenordner');
+      if (!await d.exists()) await d.create(recursive: true);
+      _lokalDatenordner = Datenordner(d.path);
     } catch (_) {
       if (_geraeteId.isEmpty) _geraeteId = _zufallsKennung();
       if (_geraeteName.isEmpty) _geraeteName = _geraetWort;
@@ -484,7 +484,7 @@ class _BegehungPageState extends State<BegehungPage>
       await prefs.setString(_geraeteNameSchluessel, name);
     } catch (_) {}
     if (mounted) setState(() {});
-    if (_kgv.aktiv && !_verbindungGestoert) _protokolleAutomatischAblegen();
+    if (_begehungOrtDa && !_verbindungGestoert) _protokolleAutomatischAblegen();
   }
 
   static String _zufallsKennung() {
@@ -543,11 +543,38 @@ class _BegehungPageState extends State<BegehungPage>
   }
 
   bool _begehungImOrdner(GardenReview r) =>
-      _kgv.aktiv &&
-      _begehungAbgelegtOrdner == _kgv.ablageKennung &&
+      _begehungOrtDa &&
+      _begehungAbgelegtOrdner == _begehungOrtKennung &&
       _begehungAbgelegt[r.id] == _begehungFingerabdruck(r);
 
+  /// Lokaler Datenordner der App für die Betriebsart „Nur auf diesem Gerät“
+  /// (gleicher Aufbau wie der gemeinsame Datenordner: begehungen/, logos/ …).
+  Datenordner? _lokalDatenordner;
+
+  /// true, wenn die Begehungen irgendwo im Datenordner abgelegt werden
+  /// können: gemeinsamer Ordner, SVGCloud oder lokaler Datenordner.
+  bool get _begehungOrtDa => _kgv.aktiv || _lokalDatenordner != null;
+
+  String get _begehungOrtKennung => _kgv.aktiv
+      ? _kgv.ablageKennung
+      : 'lokal:${_lokalDatenordner?.wurzel ?? ''}';
+
+  Future<bool> _begehungOrtBereit() async {
+    if (_kgv.aktiv) return _ablageBereit();
+    final o = _lokalDatenordner;
+    return o != null && await o.erreichbar();
+  }
+
+  /// Ordner für die Gesamtsicherung (null bei SVGCloud: der Baustein braucht
+  /// einen Ordner im Dateisystem).
+  Datenordner? get _gesamtsicherungOrdner =>
+      _kgv.aktiv ? (_kgv.istCloud ? null : _kgv.ordner) : _lokalDatenordner;
+
   BegehungAblage? _begehungAblage() {
+    if (!_kgv.aktiv) {
+      final l = _lokalDatenordner;
+      return l == null ? null : BegehungAblage.ordner(l);
+    }
     if (_kgv.istCloud) return BegehungAblage.cloud(_kgv.cloud);
     final o = _kgv.ordner;
     return o == null ? null : BegehungAblage.ordner(o);
@@ -556,7 +583,7 @@ class _BegehungPageState extends State<BegehungPage>
   /// Zählt, wie viele Begehungen noch nicht im Datenordner liegen.
   void _begehungenZaehlen() {
     if (!mounted) return;
-    final n = !_kgv.aktiv
+    final n = !_begehungOrtDa
         ? 0
         : _begehungenMitInhalt.where((r) => !_begehungImOrdner(r)).length;
     if (n != _begehungenOffen) setState(() => _begehungenOffen = n);
@@ -569,7 +596,7 @@ class _BegehungPageState extends State<BegehungPage>
     _begehungZaehlTimer = Timer(const Duration(seconds: 1), _begehungenZaehlen);
     _begehungAblageTimer?.cancel();
     _begehungAblageTimer = Timer(const Duration(seconds: 20), () {
-      if (mounted && _kgv.aktiv && !_verbindungGestoert) {
+      if (mounted && _begehungOrtDa && !_verbindungGestoert) {
         _protokolleAutomatischAblegen();
       }
     });
@@ -637,7 +664,7 @@ class _BegehungPageState extends State<BegehungPage>
   /// an die abgestimmten Orte verschieben, ohne etwas zu überschreiben.
   Future<void> _begehungenAltesVerschieben(BegehungAblage ablage) async {
     final prefs = await SharedPreferences.getInstance();
-    final kennung = _kgv.ablageKennung;
+    final kennung = _begehungOrtKennung;
     if (prefs.getString(_begehungOrtSchluessel) == kennung) return;
     for (final p in await ablage.liste(BegehungAblage.altBegehungen)) {
       final name = p.split('/').last;
@@ -676,7 +703,7 @@ class _BegehungPageState extends State<BegehungPage>
   /// Geräts bleibt unberührt.
   Future<int> _begehungenEinmalAbgleichen() async {
     if (_begehungAbgleichLaeuft) return 0;
-    if (!_kgv.aktiv || _isLoadingData || !mounted || _geraeteId.isEmpty) {
+    if (!_begehungOrtDa || _isLoadingData || !mounted || _geraeteId.isEmpty) {
       _begehungenZaehlen();
       return 0;
     }
@@ -685,10 +712,10 @@ class _BegehungPageState extends State<BegehungPage>
     String? fehler;
     try {
       await _begehungsIdsSicherstellen();
-      if (_begehungAbgelegtOrdner != _kgv.ablageKennung) {
+      if (_begehungAbgelegtOrdner != _begehungOrtKennung) {
         _begehungAbgelegt.clear();
         _fotosAbgelegt.clear();
-        _begehungAbgelegtOrdner = _kgv.ablageKennung;
+        _begehungAbgelegtOrdner = _begehungOrtKennung;
         _logoAbgelegtMarke = '';
       }
       final alle = _begehungenMitInhalt;
@@ -699,7 +726,7 @@ class _BegehungPageState extends State<BegehungPage>
           _geraetAbgleichZeit == null ||
           DateTime.now().difference(_geraetAbgleichZeit!) >
               const Duration(minutes: 10);
-      if (!await _ablageBereit()) {
+      if (!await _begehungOrtBereit()) {
         _begehungAblageFehler = '';
         return 0;
       }
@@ -774,9 +801,9 @@ class _BegehungPageState extends State<BegehungPage>
               .where((r) => _begehungAbgelegt[r.id] == _begehungFingerabdruck(r))
               .length;
           final prefs = await SharedPreferences.getInstance();
-          final merke = '${_kgv.ablageKennung}|$_geraeteName';
+          final merke = '${_begehungOrtKennung}|$_geraeteName';
           final alt = prefs.getString(_geraeteNameAbgelegtSchluessel) ?? '';
-          final kennungVorsatz = '${_kgv.ablageKennung}|';
+          final kennungVorsatz = '${_begehungOrtKennung}|';
           if (alt.startsWith(kennungVorsatz) && alt != merke) {
             await ablage.loeschen(
               BegehungAblage.geraeteDatei(alt.substring(kennungVorsatz.length)),
@@ -816,7 +843,7 @@ class _BegehungPageState extends State<BegehungPage>
         .map((f) => {'id': f.id, 'label': f.label})
         .toList();
     final gemerkt = prefs.getString(_einstellungenAbgelegtSchluessel);
-    final kennung = _kgv.ablageKennung;
+    final kennung = _begehungOrtKennung;
     final ersterKontakt = gemerkt == null || !gemerkt.startsWith('$kennung|');
     if (ersterKontakt) {
       final bytes = await ablage.lesen(BegehungAblage.einstellungen);
@@ -870,7 +897,7 @@ class _BegehungPageState extends State<BegehungPage>
     for (final e in _logoEndungen) {
       final datei = await _eigenesLogoDatei(e);
       if (!await datei.exists()) continue;
-      final marke = '${_kgv.ablageKennung}|${await datei.length()}';
+      final marke = '${_begehungOrtKennung}|${await datei.length()}';
       if (_logoAbgelegtMarke == marke) return;
       if (!await ablage.vereinslogoVorhanden()) {
         await ablage.schreiben(
@@ -885,10 +912,10 @@ class _BegehungPageState extends State<BegehungPage>
 
   /// Von Hand: jetzt abgleichen.
   Future<void> _begehungenJetztAbgleichen() async {
-    if (!_kgv.aktiv) return;
+    if (!_begehungOrtDa) return;
     setState(() => _kgvBusy = true);
     try {
-      if (!await _ablageBereit()) {
+      if (!await _begehungOrtBereit()) {
         _showMessage(
           '${_speicherortName()} ist gerade nicht erreichbar. Die Begehungen '
           'bleiben auf diesem Gerät und werden nachgeholt.',
@@ -917,11 +944,11 @@ class _BegehungPageState extends State<BegehungPage>
   /// Geräte), gilt die zuletzt abgelegte. Vorhandenes wird nie überschrieben.
   /// Rückgabe: der Meldungstext (bei [still] ohne Anzeige).
   Future<String> _begehungenAusOrdnerUebernehmen({bool still = false}) async {
-    if (!_kgv.aktiv) return '';
+    if (!_begehungOrtDa) return '';
     setState(() => _kgvBusy = true);
     String text = '';
     try {
-      if (!await _ablageBereit()) {
+      if (!await _begehungOrtBereit()) {
         text = '${_speicherortName()} ist gerade nicht erreichbar.';
         if (!still) _showMessage(text);
         return text;
@@ -939,10 +966,10 @@ class _BegehungPageState extends State<BegehungPage>
       final t = Platform.pathSeparator;
       final fotoOrdner = Directory('${docs.path}${t}garden_photos');
       if (!await fotoOrdner.exists()) await fotoOrdner.create(recursive: true);
-      if (_begehungAbgelegtOrdner != _kgv.ablageKennung) {
+      if (_begehungAbgelegtOrdner != _begehungOrtKennung) {
         _begehungAbgelegt.clear();
         _fotosAbgelegt.clear();
-        _begehungAbgelegtOrdner = _kgv.ablageKennung;
+        _begehungAbgelegtOrdner = _begehungOrtKennung;
       }
       var neu = 0, schonDa = 0, belegt = 0, fehlerhaft = 0;
       for (final eintrag in fassungen.entries) {
@@ -1035,7 +1062,7 @@ class _BegehungPageState extends State<BegehungPage>
   // ------------------------------------------------------------------
 
   Gesamtsicherung _gesamtsicherung() => Gesamtsicherung(
-    _kgv.ordner!,
+    _gesamtsicherungOrdner!,
     app: 'Gartenbegehung',
     appVersion: GartenbegehungApp.appVersion,
     benutzer: _meinName,
@@ -1047,18 +1074,37 @@ class _BegehungPageState extends State<BegehungPage>
     required String titel,
     required String text,
     required String ja,
+    bool hervorheben = false,
+    bool rot = false,
+    bool nurOk = false,
   }) async {
     final antwort = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(titel),
-        content: SingleChildScrollView(child: Text(text)),
+        content: SingleChildScrollView(
+          child: hervorheben
+              ? Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.shade50,
+                    border: Border.all(color: Colors.orange.shade700),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(text),
+                )
+              : Text(text),
+        ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text(GesamtsicherungTexte.abbrechen),
-          ),
+          if (!nurOk)
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text(GesamtsicherungTexte.abbrechen),
+            ),
           FilledButton(
+            style: rot
+                ? FilledButton.styleFrom(backgroundColor: Colors.red.shade700)
+                : null,
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(ja),
           ),
@@ -1068,48 +1114,71 @@ class _BegehungPageState extends State<BegehungPage>
     return antwort == true;
   }
 
-  /// Zeigt einen Wartedialog mit Fortschritt, solange [arbeit] läuft.
+  /// Wartedialog mit „n von m“ und Abbrechen, solange [arbeit] läuft.
   Future<T> _gesamtsicherungMitFortschritt<T>(
     String text,
-    Future<T> Function(void Function(int erledigt, int gesamt) fortschritt)
+    Future<T> Function(
+      void Function(int erledigt, int gesamt) fortschritt,
+      bool Function() abgebrochen,
+    )
     arbeit,
   ) async {
-    final stand = ValueNotifier<double?>(null);
+    final stand = ValueNotifier<(int, int)>((0, 0));
+    final abbrechenWunsch = ValueNotifier<bool>(false);
     showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => PopScope(
         canPop: false,
         child: AlertDialog(
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(text),
-              const SizedBox(height: 14),
-              ValueListenableBuilder<double?>(
-                valueListenable: stand,
-                builder: (context, v, child) => LinearProgressIndicator(value: v),
-              ),
-            ],
+          content: ValueListenableBuilder<(int, int)>(
+            valueListenable: stand,
+            builder: (context, v, child) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(text),
+                const SizedBox(height: 14),
+                LinearProgressIndicator(
+                  value: v.$2 <= 0 ? null : v.$1 / v.$2,
+                ),
+                if (v.$2 > 0) ...[
+                  const SizedBox(height: 6),
+                  Text('${v.$1} von ${v.$2}'),
+                ],
+              ],
+            ),
           ),
+          actions: [
+            ValueListenableBuilder<bool>(
+              valueListenable: abbrechenWunsch,
+              builder: (context, wunsch, child) => TextButton(
+                onPressed: wunsch ? null : () => abbrechenWunsch.value = true,
+                child: Text(
+                  wunsch ? 'Wird abgebrochen …' : GesamtsicherungTexte.abbrechen,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
     try {
-      return await arbeit((erledigt, gesamt) {
-        stand.value = gesamt <= 0 ? null : erledigt / gesamt;
-      });
+      return await arbeit(
+        (erledigt, gesamt) => stand.value = (erledigt, gesamt),
+        () => abbrechenWunsch.value,
+      );
     } finally {
       if (mounted) Navigator.of(context, rootNavigator: true).pop();
       stand.dispose();
+      abbrechenWunsch.dispose();
     }
   }
 
   /// „Gesamtsicherung erstellen …“: Bericht (mit dem letzten Abgleich je
   /// Gerät), Ziel wählen, packen, Prüfsummen vergleichen.
   Future<void> _gesamtsicherungErstellen() async {
-    if (!_kgv.aktiv || _kgv.istCloud || _kgv.ordner == null) return;
+    if (_gesamtsicherungOrdner == null) return;
     setState(() => _kgvBusy = true);
     try {
       // Vorher die eigenen Begehungen ablegen, damit nichts fehlt.
@@ -1126,6 +1195,7 @@ class _BegehungPageState extends State<BegehungPage>
                 'noch nicht im Datenordner und ${offen == 1 ? 'fehlt' : 'fehlen'} in der Sicherung.',
         ].join('\n\n'),
         ja: 'Weiter',
+        hervorheben: bericht.hatHinweise || offen > 0,
       )) {
         return;
       }
@@ -1152,7 +1222,7 @@ class _BegehungPageState extends State<BegehungPage>
         if (!await _gesamtsicherungFrage(
           titel: GesamtsicherungTexte.erstellen,
           text: GesamtsicherungTexte.zielImDatenordner,
-          ja: 'Trotzdem dort speichern',
+          ja: 'Ja, dort speichern',
         )) {
           return;
         }
@@ -1160,31 +1230,27 @@ class _BegehungPageState extends State<BegehungPage>
       }
       final ergebnis = await _gesamtsicherungMitFortschritt(
         GesamtsicherungTexte.sicherungLaeuft,
-        (f) => g.erstellen(
+        (fortschritt, abgebrochen) => g.erstellen(
           ziel,
           imDatenordnerBestaetigt: imDatenordner,
-          fortschritt: f,
+          fortschritt: fortschritt,
+          abbrechen: abgebrochen,
         ),
       );
       if (mobil) {
         await _dateiTeilen(ergebnis.datei, mime: 'application/zip');
       }
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text(GesamtsicherungTexte.fertig),
-          content: Text(ergebnis.text),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
+      await _gesamtsicherungFrage(
+        titel: GesamtsicherungTexte.fertig,
+        text: ergebnis.text,
+        ja: 'OK',
+        nurOk: true,
       );
     } on GesamtsicherungFehler catch (e) {
       _showMessage(e.text);
+    } on SchreibsperreBelegt catch (e) {
+      _showMessage('${e.beschreibung} Bitte gleich noch einmal versuchen.');
     } catch (e) {
       _showMessage('Gesamtsicherung fehlgeschlagen: ${_fehlerKlartext(e)}');
     } finally {
@@ -1195,7 +1261,7 @@ class _BegehungPageState extends State<BegehungPage>
   /// „Gesamtsicherung zurückspielen …“: Datei prüfen, Bericht zeigen, nach
   /// Bestätigung zurückspielen, dann neu laden.
   Future<void> _gesamtsicherungZurueckspielen() async {
-    if (!_kgv.aktiv || _kgv.istCloud || _kgv.ordner == null) return;
+    if (_gesamtsicherungOrdner == null) return;
     setState(() => _kgvBusy = true);
     var geschafft = false;
     try {
@@ -1214,17 +1280,18 @@ class _BegehungPageState extends State<BegehungPage>
       final datei = File(pfad);
       final bericht = await _gesamtsicherungMitFortschritt(
         'Gesamtsicherung wird geprüft …',
-        (f) => g.zurueckspielenPruefen(
+        (fortschritt, abgebrochen) => g.zurueckspielenPruefen(
           datei,
           eigeneKennung: kennung,
-          fortschritt: f,
+          fortschritt: fortschritt,
         ),
       );
-      if (!bericht.darfWeiter) {
+      if (!bericht.darfWeiter && !bericht.brauchtRueckfrage) {
         await _gesamtsicherungFrage(
           titel: GesamtsicherungTexte.zurueckspielen,
           text: bericht.text,
           ja: 'OK',
+          nurOk: true,
         );
         return;
       }
@@ -1232,17 +1299,31 @@ class _BegehungPageState extends State<BegehungPage>
         titel: GesamtsicherungTexte.zurueckspielen,
         text: '${bericht.text}\n\n${GesamtsicherungTexte.zurueckspielenWarnung}',
         ja: GesamtsicherungTexte.zurueckspielenKnopf,
+        rot: true,
       )) {
         return;
       }
+      var zweiteBestaetigung = false;
+      if (bericht.brauchtRueckfrage) {
+        if (!await _gesamtsicherungFrage(
+          titel: GesamtsicherungTexte.zurueckspielen,
+          text: Gesamtsicherung.rueckfrageText(bericht.verein),
+          ja: GesamtsicherungTexte.zurueckspielenKnopf,
+          rot: true,
+        )) {
+          return;
+        }
+        zweiteBestaetigung = true;
+      }
       final ergebnis = await _gesamtsicherungMitFortschritt(
         GesamtsicherungTexte.zurueckspielenLaeuft,
-        (f) => g.zurueckspielen(
+        (fortschritt, abgebrochen) => g.zurueckspielen(
           datei,
           bestaetigt: true,
-          rueckfrageBestaetigt: bericht.brauchtRueckfrage,
+          rueckfrageBestaetigt: zweiteBestaetigung,
           eigeneKennung: kennung,
-          fortschritt: f,
+          fortschritt: fortschritt,
+          abbrechen: abgebrochen,
         ),
       );
       geschafft = true;
@@ -1256,29 +1337,22 @@ class _BegehungPageState extends State<BegehungPage>
       _fotosAbgelegt.clear();
       await _begehungAbgelegtSpeichern();
       if (mounted) setState(() => _kgvBusy = false);
-      await _jetztNeuLaden();
+      if (_kgv.aktiv) await _jetztNeuLaden();
       final uebernommen = await _begehungenAusOrdnerUebernehmen(still: true);
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Gesamtsicherung zurückgespielt'),
-          content: Text(
-            [
-              ergebnis.text,
-              if (uebernommen.isNotEmpty) 'Begehungen: $uebernommen',
-            ].join('\n\n'),
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
+      await _gesamtsicherungFrage(
+        titel: 'Gesamtsicherung zurückgespielt',
+        text: [
+          ergebnis.text,
+          if (uebernommen.isNotEmpty) 'Begehungen: $uebernommen',
+        ].join('\n\n'),
+        ja: 'OK',
+        nurOk: true,
       );
     } on GesamtsicherungFehler catch (e) {
       _showMessage(e.text);
+    } on SchreibsperreBelegt catch (e) {
+      _showMessage('${e.beschreibung} Bitte gleich noch einmal versuchen.');
     } catch (e) {
       _showMessage('Zurückspielen fehlgeschlagen: ${_fehlerKlartext(e)}');
     } finally {
@@ -1288,7 +1362,7 @@ class _BegehungPageState extends State<BegehungPage>
 
   /// Zeile unter der Statuszeile: „n Begehungen noch nicht im Datenordner“.
   Widget _buildBegehungenZeile() {
-    if (!_kgv.aktiv) return const SizedBox.shrink();
+    if (!_begehungOrtDa) return const SizedBox.shrink();
     final gesamt = _begehungenMitInhalt.length;
     if (gesamt == 0) return const SizedBox.shrink();
     final offen = _begehungenOffen;
@@ -1719,6 +1793,7 @@ class _BegehungPageState extends State<BegehungPage>
     }
     await _fotoPfadeReparieren();
     await _begehungsIdsSicherstellen();
+    _begehungenVerzoegert();
     _kopfTagespruefung();
   }
 
@@ -6823,12 +6898,26 @@ class _BegehungPageState extends State<BegehungPage>
   Future<List<(String, String)>> _speicherorteGeraetErmitteln() async {
     final docs = await getApplicationDocumentsDirectory();
     final t = Platform.pathSeparator;
+    // Mit Datenordner liegen Begehungen und Logo dort; der Datenbereich der
+    // App ist nur der Zwischenspeicher für die Arbeit ohne Verbindung.
+    final Datenordner? ordner = _kgv.aktiv
+        ? (_kgv.istCloud ? null : _kgv.ordner)
+        : _lokalDatenordner;
+    final imOrdner = _kgv.aktiv || _lokalDatenordner != null;
+    String ort(String unter, String lokal) {
+      if (!imOrdner) return lokal;
+      if (ordner != null) return ordner.pfad([unter]);
+      return 'svgcloud.de › $unter/';
+    }
     return [
-      ('Datenbereich der App', docs.path),
-      ('Begehungen und Fotos', '${docs.path}${t}garden_photos'),
+      (
+        imOrdner ? 'Zwischenspeicher der App' : 'Datenbereich der App',
+        docs.path,
+      ),
+      ('Begehungen und Fotos', ort('begehungen', '${docs.path}${t}garden_photos')),
       ('PDFs auf diesem Gerät', '${docs.path}${t}PDFs'),
       ('Sicherungen auf diesem Gerät', '${docs.path}${t}Backups'),
-      ('Eigenes Vereinslogo', '${docs.path}${t}Vereinslogo'),
+      ('Eigenes Vereinslogo', ort('logos', '${docs.path}${t}Vereinslogo')),
     ];
   }
 
@@ -6895,7 +6984,7 @@ class _BegehungPageState extends State<BegehungPage>
           ),
           const SizedBox(height: 6),
           FutureBuilder<List<(String, String)>>(
-            future: _speicherorteGeraet,
+            future: _speicherorteGeraetErmitteln(),
             builder: (context, snap) {
               final zeilen = snap.data ?? const <(String, String)>[];
               return Column(
@@ -7331,6 +7420,45 @@ class _BegehungPageState extends State<BegehungPage>
                   ),
               ],
             ),
+            const SizedBox(height: 10),
+            const Text(
+              GesamtsicherungTexte.menue,
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              GesamtsicherungTexte.erklaerung,
+              style: TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: (_kgvBusy || _gesamtsicherungOrdner == null)
+                      ? null
+                      : _gesamtsicherungErstellen,
+                  icon: const Icon(Icons.inventory_2_outlined),
+                  label: const Text(GesamtsicherungTexte.erstellen),
+                ),
+                OutlinedButton.icon(
+                  onPressed: (_kgvBusy || _gesamtsicherungOrdner == null)
+                      ? null
+                      : _gesamtsicherungZurueckspielen,
+                  icon: const Icon(Icons.settings_backup_restore),
+                  label: const Text(GesamtsicherungTexte.zurueckspielen),
+                ),
+              ],
+            ),
+            if (_gesamtsicherungOrdner == null) ...[
+              const SizedBox(height: 4),
+              const Text(
+                'Gesamtsicherung am Mac oder PC mit verbundenem '
+                'Vereinslaufwerk erstellen.',
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ],
             if (verbunden) ...[
               const SizedBox(height: 8),
               Wrap(
@@ -7367,43 +7495,6 @@ class _BegehungPageState extends State<BegehungPage>
                   ),
                 ],
               ),
-              if (!cloud) ...[
-                const SizedBox(height: 8),
-                Text(
-                  GesamtsicherungTexte.menue,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  GesamtsicherungTexte.erklaerung,
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: _kgvBusy ? null : _gesamtsicherungErstellen,
-                      icon: const Icon(Icons.inventory_2_outlined),
-                      label: const Text(GesamtsicherungTexte.erstellen),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _kgvBusy ? null : _gesamtsicherungZurueckspielen,
-                      icon: const Icon(Icons.settings_backup_restore),
-                      label: const Text(GesamtsicherungTexte.zurueckspielen),
-                    ),
-                  ],
-                ),
-              ] else ...[
-                const SizedBox(height: 8),
-                const Text(
-                  'Die Gesamtsicherung gibt es bisher nur für einen '
-                  'gemeinsamen Ordner (NAS, Cloud-Ordner), nicht für die '
-                  'SVGCloud.',
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
-                ),
-              ],
             ],
             const SizedBox(height: 12),
             _buildSpeicherorteBlock(),
