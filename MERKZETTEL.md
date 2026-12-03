@@ -2,7 +2,9 @@
 
 Ergänzung zu „ipad-portierung-analyse.md" (Phase 1, iPad-Portierung). Hier steht alles ab Phase 2 (ab 16.11.2026). Aktiver Arbeitsordner (Mac): `/Users/siegmarebert/X-Code-Projekte/Gartenbegehung/Flutter_Halle_Vereine_ohne_Bewertung/` (Repo: github.com/SVGSiegmar/Gartenbegehung, Branch `main`). Die alten Ordner `~/Gartenbegehung-App` und `~/Downloads/Gartenbegehung_Halle_Vereine_ohne_Bewertung_Quellcode` gibt es nicht mehr.
 
-## Wo stehen wir? (21.11.2026)
+## Wo stehen wir? (21.11.2026; Nachtrag 3.12.2026)
+
+**3.12.2026 (Meldung von Siegmar): Version 4.3.1 ist getestet und hat die Kontrollen (Apple) bestanden.** Die Vermerke „NICHT kompiliert, NICHT getestet“ in den Einträgen 6p–6v und im Text darunter stammen aus der Zeit vor diesem Test und gelten für 4.3.1 nicht mehr. Offen ist nur, welche Commits in diesem Build stecken (die lokalen Commits 6f9541a und 3541035 – Begehungen an den Orten von „Datensync“, Gesamtsicherung – waren am 3.12. noch nicht gepusht) und ob der Verweis auf `svg_datenordner` 0.11.1 nachzuziehen ist (steht in `pubspec.yaml` auf 0.11.0).
 
 **Version 4.2.2 (47) ist von Apple freigegeben** (Meldung von Siegmar am 21.11.2026). Sie enthält die zusätzlichen Felder als Abhak-Zeilen am Ende der Mängelliste (siehe unten; am 20.11.2026 von Siegmar getestet: Werte gesetzt, gedruckt, App neu gestartet – alles in Ordnung). **Sie enthält noch nicht das neue Blau:** Build 47 wurde am 19.11.2026 committet, die blaue Akzentfarbe erst am 21.11.2026 (Commit „Akzentfarbe Blau …"). Auf dem Bildschirmfoto vom 21.11. sind die Reiter und der PDF-Knopf noch grün. (Eine frühere Fassung dieses Zettels hatte irrtümlich behauptet, 47 sei schon blau.)
 
