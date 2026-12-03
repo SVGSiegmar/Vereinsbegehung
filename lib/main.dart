@@ -5743,24 +5743,81 @@ class _BegehungPageState extends State<BegehungPage>
                 'Ordner des eigenen Vereins wählen oder den Gerätezugang des '
                 'eigenen Vereins eingeben.'
           : ergebnis.text;
-      await showDialog<void>(
+      final kannBeitreten = ergebnis.imOrdner != null;
+      final nameDort = ergebnis.nameImOrdner.isNotEmpty
+          ? ergebnis.nameImOrdner
+          : (ergebnis.imOrdner?.name ?? '');
+      final beitreten = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Anderer Verein'),
           content: Text(
-            '$text\n\nWird dieses Gerät künftig für einen anderen Verein '
+            '$text\n\n'
+            '${kannBeitreten ? 'Gehört dieses Gerät zu diesem Verein, kann es ihm beitreten. '
+                    'Die App übernimmt dann Namen und Kennung des Vereins aus dem Ordner. '
+                    'Nichts im Ordner wird dabei verändert.\n\n' : ''}'
+            'Wird dieses Gerät künftig für einen anderen Verein '
             'genutzt, zuerst unter „Einstellungen“ › „Speicherort und '
             'Datensicherung“ mit „Ordner trennen“ die Verbindung lösen.',
           ),
           actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('OK'),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(kannBeitreten ? 'Abbrechen' : 'OK'),
             ),
+            if (kannBeitreten)
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(
+                  nameDort.isEmpty
+                      ? 'Diesem Verein beitreten'
+                      : 'Verein beitreten',
+                ),
+              ),
           ],
         ),
       );
-      return false;
+      if (beitreten != true || !kannBeitreten || !mounted) return false;
+      // Zweite Frage nur, wenn auf dem Gerät schon Begehungen oder ein
+      // anderer Vereinsname stehen: sie würden künftig diesem Verein gehören.
+      final hatBegehungen = _reviews.values.any((r) => r.hasContent);
+      final alterName = _vereinController.text.trim();
+      final aendertName = alterName.isNotEmpty &&
+          nameDort.isNotEmpty &&
+          alterName != nameDort;
+      if (hatBegehungen || aendertName) {
+        final sicher = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(
+              nameDort.isEmpty
+                  ? 'Dem Verein beitreten?'
+                  : 'Dem Verein „$nameDort“ beitreten?',
+            ),
+            content: Text(
+              '${aendertName ? 'Der Vereinsname auf diesem Gerät („$alterName“) wird durch „$nameDort“ ersetzt. ' : ''}'
+              '${hatBegehungen ? 'Die Begehungen, die schon auf diesem Gerät liegen, gehören danach zu diesem Verein und werden in dessen Ordner abgelegt. ' : ''}'
+              'Das lässt sich später unter „Ordner trennen“ wieder ändern.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Abbrechen'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Ja, beitreten'),
+              ),
+            ],
+          ),
+        );
+        if (sicher != true || !mounted) return false;
+      }
+      if (nameDort.isNotEmpty) {
+        _vereinController.text = nameDort;
+        await _saveData();
+      }
+      await prefs.setString(_vereinKennungSchluessel, ergebnis.imOrdner!.kennung);
     }
     if (ergebnis.status == VereinsStatus.unklar) {
       final weiter = await showDialog<bool>(
