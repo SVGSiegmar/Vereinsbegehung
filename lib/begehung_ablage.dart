@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -6,19 +7,22 @@ import 'package:svg_datenordner/svg_datenordner.dart';
 import 'svgcloud_anbindung.dart';
 
 /// Bereich der Gartenbegehung im gemeinsamen Datenordner bzw. in der
-/// SVGCloud (gleiche Pfade in beiden):
+/// SVGCloud (gleiche Pfade in beiden). Ablageorte laut Chat „Datensync“
+/// (svg_datenordner 0.11.0):
 ///
 /// ```
-/// daten/gartenbegehung/begehungen/<Kennung>.json   eine Datei je Begehung
-/// daten/gartenbegehung/fotos/<Kennung>/<Datei>.jpg Fotos der Begehung
-/// daten/gartenbegehung/geraete/<Geräte-Kennung>.json  letzter Abgleich je Gerät
-/// daten/gartenbegehung/einstellungen.json          Standardfelder des Vereins
-/// logos/vereinslogo.png|jpg                         Vereinslogo (nur anlegen)
+/// begehungen/<Jahr>/<Kennung>/begehung_<Geräte-Kennung>.json   Fassung je Gerät
+/// begehungen/<Jahr>/<Kennung>/fotos/<Foto>.jpg                  Fotos
+/// geraete/gartenbegehung/<Gerätename>.json                      letzter Abgleich
+/// daten/gartenbegehung/einstellungen.json                       Standardfelder
+/// logos/vereinslogo.png|jpg                                     Vereinslogo
 /// ```
 ///
-/// Jede Begehung hat eine eigene Kennung, die die Kennung des erzeugenden
-/// Geräts enthält; eine Begehungsdatei schreibt nur dieses Gerät. Zwei Tablets
-/// überschreiben sich deshalb nie.
+/// Jede Begehung hat einen eigenen Ordner mit ihrer Kennung (das Jahr steht in
+/// der Kennung). Jedes Gerät schreibt nur seine **eigene** Fassungsdatei
+/// `begehung_<Geräte-Kennung>.json`; die Datei eines anderen Geräts wird nie
+/// überschrieben. Ändert ein Gerät eine Begehung eines anderen Geräts, entsteht
+/// daneben seine eigene Fassung – nichts geht verloren.
 class BegehungAblage {
   BegehungAblage.ordner(Datenordner ordner) : _ordner = ordner, _cloud = null;
   BegehungAblage.cloud(SvgCloudAnbindung cloud) : _cloud = cloud, _ordner = null;
@@ -27,12 +31,48 @@ class BegehungAblage {
   final SvgCloudAnbindung? _cloud;
 
   static const int schema = 1;
-  static const String basis = 'daten/gartenbegehung';
-  static const String begehungen = '$basis/begehungen';
-  static const String fotos = '$basis/fotos';
-  static const String geraete = '$basis/geraete';
-  static const String einstellungen = '$basis/einstellungen.json';
+  static const String begehungen = 'begehungen';
+  static const String einstellungen = 'daten/gartenbegehung/einstellungen.json';
   static const String logoOrdner = 'logos';
+  static const String geraeteApp = 'Gartenbegehung';
+
+  /// Ablageorte der ersten Fassung (4.3.1, vor der Abstimmung mit Datensync).
+  /// Nur noch zum Verschieben.
+  static const String altBegehungen = 'daten/gartenbegehung/begehungen';
+  static const String altFotos = 'daten/gartenbegehung/fotos';
+  static const String altGeraete = 'daten/gartenbegehung/geraete';
+
+  /// Jahr aus der Begehungs-Kennung `<Gerät>-<JJJJMMTTHHMMSS>-<Zufall>`.
+  static String jahrAusKennung(String id) {
+    final t = id.split('-');
+    if (t.length >= 2 && t[1].length >= 4 && RegExp(r'^\d{4}').hasMatch(t[1])) {
+      return t[1].substring(0, 4);
+    }
+    return 'ohne_jahr';
+  }
+
+  static String begehungOrdner(String id) =>
+      '$begehungen/${jahrAusKennung(id)}/$id';
+
+  static String fassungPfad(String id, String geraeteId) =>
+      '${begehungOrdner(id)}/begehung_$geraeteId.json';
+
+  static String fotoPfad(String id, String name) =>
+      '${begehungOrdner(id)}/fotos/$name';
+
+  static final RegExp _fassungMuster =
+      RegExp(r'^begehungen/[^/]+/([^/]+)/begehung_([^/]+)\.json$');
+
+  /// Zerlegt einen Fassungs-Pfad in (Begehungs-Kennung, Geräte-Kennung);
+  /// null, wenn es keine Fassungsdatei ist.
+  static ({String id, String geraet})? fassungAusPfad(String pfad) {
+    final m = _fassungMuster.firstMatch(pfad);
+    return m == null ? null : (id: m.group(1)!, geraet: m.group(2)!);
+  }
+
+  static String geraeteDatei(String geraet) =>
+      'geraete/${Datenordner.dateinameSicher(geraeteApp).toLowerCase()}/'
+      '${Datenordner.dateinameSicher(geraet)}.json';
 
   File _datei(String pfad) => File(_ordner!.pfad(pfad.split('/')));
 
@@ -101,6 +141,92 @@ class BegehungAblage {
       if (d.pfad.toLowerCase().startsWith(p)) ergebnis.add(d.pfad);
     }
     return ergebnis;
+  }
+
+  /// Löscht eine Datei (nur im Ordner; die SVGCloud-Verbindung bietet kein
+  /// Löschen). true, wenn gelöscht.
+  Future<bool> loeschen(String pfad) async {
+    if (_ordner == null) return false;
+    try {
+      final d = _datei(pfad);
+      if (await d.exists()) await d.delete();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Verschiebt [von] nach [nach], ohne etwas zu überschreiben.
+  ///
+  /// Gibt es [nach] schon, bleibt es unverändert; ist [von] genau gleich
+  /// groß, gilt es als dieselbe Datei und wird (nur im Ordner) entfernt,
+  /// sonst bleibt [von] liegen. In der SVGCloud wird kopiert, das alte
+  /// bleibt (kein Löschen möglich). Rückgabe: true, wenn [nach] neu angelegt
+  /// wurde.
+  Future<bool> verschieben(String von, String nach) async {
+    final ordner = _ordner;
+    if (ordner != null) {
+      final quelle = _datei(von);
+      if (!await quelle.exists()) return false;
+      final ziel = _datei(nach);
+      if (await ziel.exists()) {
+        if (await ziel.length() == await quelle.length()) {
+          try {
+            await quelle.delete();
+          } catch (_) {}
+        }
+        return false;
+      }
+      await ziel.parent.create(recursive: true);
+      try {
+        await quelle.rename(ziel.path);
+      } on FileSystemException {
+        await quelle.copy(ziel.path);
+        try {
+          await quelle.delete();
+        } catch (_) {}
+      }
+      return true;
+    }
+    if (await gibtEs(nach)) return false;
+    final bytes = await lesen(von);
+    if (bytes == null) return false;
+    await schreiben(nach, bytes);
+    return true;
+  }
+
+  /// Schreibt den Abgleich dieses Geräts (`geraete/gartenbegehung/<Name>.json`)
+  /// im Format des Bausteins ([GeraeteAbgleich]); im Ordner über den
+  /// Baustein selbst, in der SVGCloud mit demselben Inhalt.
+  Future<void> geraeteAbgleichSchreiben({
+    required String geraet,
+    required int anzahl,
+    required int nochNichtImOrdner,
+    required DateTime zeitpunkt,
+  }) async {
+    final ordner = _ordner;
+    if (ordner != null) {
+      await GeraeteAbgleich.schreiben(
+        ordner,
+        app: geraeteApp,
+        geraet: geraet,
+        anzahl: anzahl,
+        nochNichtImOrdner: nochNichtImOrdner,
+        zeitpunkt: zeitpunkt,
+      );
+      return;
+    }
+    final eintrag = GeraeteAbgleich(
+      app: geraeteApp,
+      geraet: geraet,
+      zeitpunkt: zeitpunkt,
+      anzahl: anzahl,
+      nochNichtImOrdner: nochNichtImOrdner,
+    );
+    await schreiben(
+      geraeteDatei(geraet),
+      utf8.encode(const JsonEncoder.withIndent('  ').convert(eintrag.toJson())),
+    );
   }
 
   /// true, wenn ein Vereinslogo in `logos/` liegt (`vereinslogo.png|jpg|jpeg`).

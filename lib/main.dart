@@ -353,6 +353,7 @@ class _BegehungPageState extends State<BegehungPage>
   /// Später kann der Anmeldename aus svg_datenordner (daten/benutzer.json)
   /// diesen Wert ersetzen – alle Stellen lesen nur [_meinName].
   final TextEditingController _meinNameController = TextEditingController();
+  final TextEditingController _geraeteNameController = TextEditingController();
   String _meinName = '';
   static const String _meinNameSchluessel = 'mein_name_v1';
   static const String _meinNameGefragtSchluessel = 'mein_name_gefragt_v1';
@@ -406,7 +407,9 @@ class _BegehungPageState extends State<BegehungPage>
   // ------------------------------------------------------------------
   // Begehungen im Datenordner (ab 4.3.1)
   // ------------------------------------------------------------------
-  static const String _begehungAbgelegtSchluessel = 'begehung_abgelegt_v1';
+  static const String _begehungAbgelegtSchluessel = 'begehung_abgelegt_v2';
+  static const String _begehungOrtSchluessel = 'begehung_ort_v2';
+  static const String _geraeteNameAbgelegtSchluessel = 'geraete_name_abgelegt_v1';
   static const String _geraeteIdSchluessel = 'geraete_id_v1';
   static const String _geraeteNameSchluessel = 'geraete_name_v1';
   static const String _einstellungenAbgelegtSchluessel =
@@ -450,10 +453,38 @@ class _BegehungPageState extends State<BegehungPage>
         await prefs.setString(_geraeteNameSchluessel, name);
       }
       _geraeteName = name;
+      _geraeteNameController.text = name;
     } catch (_) {
       if (_geraeteId.isEmpty) _geraeteId = _zufallsKennung();
       if (_geraeteName.isEmpty) _geraeteName = _geraetWort;
     }
+  }
+
+  /// Gerätename ändern (steht in der Gesamtsicherung unter „Letzter Abgleich
+  /// der Geräte“). Vorgabe: Systemname.
+  Future<void> _geraeteNameSetzen(String eingabe) async {
+    var name = eingabe.trim();
+    if (name.isEmpty) {
+      try {
+        name = Platform.localHostname.trim();
+      } catch (_) {}
+      if (name.isEmpty || name.toLowerCase() == 'localhost') {
+        name = '$_geraetWort ${_geraeteId.substring(_geraeteId.length - 4)}';
+      }
+    }
+    if (name == _geraeteName) {
+      _geraeteNameController.text = name;
+      return;
+    }
+    _geraeteName = name;
+    _geraeteNameController.text = name;
+    _geraetAbgleichZeit = null;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_geraeteNameSchluessel, name);
+    } catch (_) {}
+    if (mounted) setState(() {});
+    if (_kgv.aktiv && !_verbindungGestoert) _protokolleAutomatischAblegen();
   }
 
   static String _zufallsKennung() {
@@ -575,11 +606,74 @@ class _BegehungPageState extends State<BegehungPage>
     } catch (_) {}
   }
 
+  /// Prüfsumme der Begehungsdatei (steht als `pruefsumme` in jeder Fassung).
+  String _fassungPruefsumme(Map<String, dynamic> dok) {
+    final text = jsonEncode(dok);
+    return '${_fnv(text, 0x811c9dc5)}${_fnv(text, 0x01234567)}${text.length}';
+  }
+
+  /// true, wenn im Ordner einer Begehung schon eine Fassung mit genau diesem
+  /// Inhalt liegt (von welchem Gerät auch immer).
+  Future<bool> _fassungMitPruefsummeDa(
+    BegehungAblage ablage,
+    List<String> ordnerListe,
+    String id,
+    String pruefsumme,
+  ) async {
+    for (final p in ordnerListe) {
+      final f = BegehungAblage.fassungAusPfad(p);
+      if (f == null || f.id != id) continue;
+      try {
+        final bytes = await ablage.lesen(p);
+        if (bytes == null) continue;
+        final m = jsonDecode(utf8.decode(bytes));
+        if (m is Map && (m['pruefsumme'] ?? '') == pruefsumme) return true;
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  /// Einmal je Ordner: Dateien der ersten Fassung (daten/gartenbegehung/…)
+  /// an die abgestimmten Orte verschieben, ohne etwas zu überschreiben.
+  Future<void> _begehungenAltesVerschieben(BegehungAblage ablage) async {
+    final prefs = await SharedPreferences.getInstance();
+    final kennung = _kgv.ablageKennung;
+    if (prefs.getString(_begehungOrtSchluessel) == kennung) return;
+    for (final p in await ablage.liste(BegehungAblage.altBegehungen)) {
+      final name = p.split('/').last;
+      if (!name.toLowerCase().endsWith('.json')) continue;
+      final id = name.substring(0, name.length - 5);
+      final ersteller = id.split('-').first;
+      await ablage.verschieben(p, BegehungAblage.fassungPfad(id, ersteller));
+    }
+    final fotoVorsatz = '${BegehungAblage.altFotos}/';
+    for (final p in await ablage.liste(BegehungAblage.altFotos)) {
+      if (!p.startsWith(fotoVorsatz)) continue;
+      final rest = p.substring(fotoVorsatz.length).split('/');
+      if (rest.length < 2) continue;
+      final id = rest.first;
+      await ablage.verschieben(
+        p,
+        BegehungAblage.fotoPfad(id, rest.skip(1).join('/')),
+      );
+    }
+    for (final p in await ablage.liste(BegehungAblage.altGeraete)) {
+      await ablage.loeschen(p);
+    }
+    await prefs.setString(_begehungOrtSchluessel, kennung);
+  }
+
   /// Ein Durchgang: neue und geänderte Begehungen samt Fotos in den
   /// Datenordner schreiben, dazu Gerätedatei, Standardfelder und Vereinslogo.
   /// Rückgabe: Anzahl abgelegter Begehungen. Ohne erreichbaren Datenordner
   /// passiert nichts (die Begehungen bleiben auf dem Gerät und werden beim
   /// nächsten Zugriff nachgeholt).
+  ///
+  /// Jedes Gerät schreibt nur seine eigene Fassung
+  /// (`begehung_<Geräte-Kennung>.json`). Eine Begehung, die auf einem anderen
+  /// Gerät entstanden ist, wird nur geschrieben, wenn sie hier geändert wurde
+  /// (kein Treffer unter den vorhandenen Fassungen); die Fassung des anderen
+  /// Geräts bleibt unberührt.
   Future<int> _begehungenEinmalAbgleichen() async {
     if (_begehungAbgleichLaeuft) return 0;
     if (!_kgv.aktiv || _isLoadingData || !mounted || _geraeteId.isEmpty) {
@@ -612,25 +706,36 @@ class _BegehungPageState extends State<BegehungPage>
       final ablage = _begehungAblage();
       if (ablage == null) return 0;
 
+      try {
+        await _begehungenAltesVerschieben(ablage);
+      } catch (e) {
+        fehler = _kgv.istCloud ? cloudFehlerText(e) : _fehlerKlartext(e);
+      }
+
+      List<String>? ordnerListe;
       for (final r in offen) {
         try {
-          final pfad = '${BegehungAblage.begehungen}/${r.id}.json';
           final dok = _begehungDokument(r);
-          final text = jsonEncode(dok);
-          final fp =
-              '${_fnv(text, 0x811c9dc5)}${_fnv(text, 0x01234567)}${text.length}';
-          // Von einem anderen Gerät angelegt und schon im Ordner: nicht
-          // überschreiben.
-          if (!_begehungIstMeine(r) && await ablage.gibtEs(pfad)) {
-            _begehungAbgelegt[r.id] = fp;
-            continue;
+          final pruefsumme = _fassungPruefsumme(dok);
+          final fp = _begehungFingerabdruck(r);
+          if (!_begehungIstMeine(r)) {
+            ordnerListe ??= await ablage.liste(BegehungAblage.begehungen);
+            if (await _fassungMitPruefsummeDa(
+              ablage,
+              ordnerListe,
+              r.id,
+              pruefsumme,
+            )) {
+              _begehungAbgelegt[r.id] = fp;
+              continue;
+            }
           }
           for (final p in r.photos) {
             if (_isDataImage(p)) continue;
             final name = p.split(RegExp(r'[\\/]')).last;
             final schluessel = '${r.id}/$name';
             if (_fotosAbgelegt.contains(schluessel)) continue;
-            final ziel = '${BegehungAblage.fotos}/${r.id}/$name';
+            final ziel = BegehungAblage.fotoPfad(r.id, name);
             if (!await ablage.gibtEs(ziel)) {
               final datei = File(p);
               if (!await datei.exists()) continue; // Foto fehlt auf dem Gerät
@@ -638,9 +743,14 @@ class _BegehungPageState extends State<BegehungPage>
             }
             _fotosAbgelegt.add(schluessel);
           }
+          dok['pruefsumme'] = pruefsumme;
+          dok['fassungVon'] = _geraeteId;
           dok['abgelegtAm'] = DateTime.now().toIso8601String();
           dok['geraet'] = {'id': _geraeteId, 'name': _geraeteName};
-          await ablage.schreiben(pfad, utf8.encode(jsonEncode(dok)));
+          await ablage.schreiben(
+            BegehungAblage.fassungPfad(r.id, _geraeteId),
+            utf8.encode(jsonEncode(dok)),
+          );
           _begehungAbgelegt[r.id] = fp;
           anzahl++;
         } catch (e) {
@@ -660,25 +770,25 @@ class _BegehungPageState extends State<BegehungPage>
       if (geraetFaellig || anzahl > 0) {
         try {
           final jetzt = DateTime.now();
-          await ablage.schreiben(
-            '${BegehungAblage.geraete}/$_geraeteId.json',
-            utf8.encode(
-              jsonEncode({
-                'schema': BegehungAblage.schema,
-                'app': 'Gartenbegehung',
-                'appVersion': GartenbegehungApp.appVersion,
-                'geraetId': _geraeteId,
-                'geraetName': _geraeteName,
-                'plattform': Platform.operatingSystem,
-                'letzterAbgleich': jetzt.toIso8601String(),
-                'begehungen': alle.length,
-                'imDatenordner': alle
-                    .where((r) => _begehungAbgelegt[r.id] == _begehungFingerabdruck(r))
-                    .length,
-                'fotos': alle.fold<int>(0, (s, r) => s + r.photos.length),
-              }),
-            ),
+          final imOrdner = alle
+              .where((r) => _begehungAbgelegt[r.id] == _begehungFingerabdruck(r))
+              .length;
+          final prefs = await SharedPreferences.getInstance();
+          final merke = '${_kgv.ablageKennung}|$_geraeteName';
+          final alt = prefs.getString(_geraeteNameAbgelegtSchluessel) ?? '';
+          final kennungVorsatz = '${_kgv.ablageKennung}|';
+          if (alt.startsWith(kennungVorsatz) && alt != merke) {
+            await ablage.loeschen(
+              BegehungAblage.geraeteDatei(alt.substring(kennungVorsatz.length)),
+            );
+          }
+          await ablage.geraeteAbgleichSchreiben(
+            geraet: _geraeteName,
+            anzahl: imOrdner,
+            nochNichtImOrdner: alle.length - imOrdner,
+            zeitpunkt: jetzt,
           );
+          await prefs.setString(_geraeteNameAbgelegtSchluessel, merke);
           _geraetAbgleichZeit = jetzt;
         } catch (e) {
           fehler ??= _kgv.istCloud ? cloudFehlerText(e) : _fehlerKlartext(e);
@@ -801,22 +911,30 @@ class _BegehungPageState extends State<BegehungPage>
   }
 
   /// Begehungen aus dem Datenordner auf dieses Gerät holen (neues Gerät,
-  /// Neuinstallation): übernommen werden nur Begehungen, die hier noch nicht
-  /// vorkommen und deren Gartennummer hier noch leer ist. Vorhandenes wird nie
-  /// überschrieben.
-  Future<void> _begehungenAusOrdnerUebernehmen() async {
-    if (!_kgv.aktiv) return;
+  /// Neuinstallation, nach „Gesamtsicherung zurückspielen“): übernommen
+  /// werden nur Begehungen, die hier noch nicht vorkommen und deren
+  /// Gartennummer hier noch leer ist. Gibt es mehrere Fassungen (mehrere
+  /// Geräte), gilt die zuletzt abgelegte. Vorhandenes wird nie überschrieben.
+  /// Rückgabe: der Meldungstext (bei [still] ohne Anzeige).
+  Future<String> _begehungenAusOrdnerUebernehmen({bool still = false}) async {
+    if (!_kgv.aktiv) return '';
     setState(() => _kgvBusy = true);
+    String text = '';
     try {
       if (!await _ablageBereit()) {
-        _showMessage('${_speicherortName()} ist gerade nicht erreichbar.');
-        return;
+        text = '${_speicherortName()} ist gerade nicht erreichbar.';
+        if (!still) _showMessage(text);
+        return text;
       }
       final ablage = _begehungAblage();
-      if (ablage == null) return;
-      final dateien = (await ablage.liste(BegehungAblage.begehungen))
-          .where((p) => p.toLowerCase().endsWith('.json'))
-          .toList();
+      if (ablage == null) return '';
+      await _begehungenAltesVerschieben(ablage);
+      final alle = await ablage.liste(BegehungAblage.begehungen);
+      final fassungen = <String, List<String>>{};
+      for (final p in alle) {
+        final f = BegehungAblage.fassungAusPfad(p);
+        if (f != null) (fassungen[f.id] ??= []).add(p);
+      }
       final docs = await getApplicationDocumentsDirectory();
       final t = Platform.pathSeparator;
       final fotoOrdner = Directory('${docs.path}${t}garden_photos');
@@ -827,18 +945,34 @@ class _BegehungPageState extends State<BegehungPage>
         _begehungAbgelegtOrdner = _kgv.ablageKennung;
       }
       var neu = 0, schonDa = 0, belegt = 0, fehlerhaft = 0;
-      for (final pfad in dateien) {
+      for (final eintrag in fassungen.entries) {
+        final id = eintrag.key;
         try {
-          final bytes = await ablage.lesen(pfad);
-          if (bytes == null) continue;
-          final m = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-          final id = (m['id'] ?? '').toString();
-          final b = Map<String, dynamic>.from(m['begehung'] as Map);
-          if (id.isEmpty) continue;
           if (_reviews.values.any((r) => r.id == id)) {
             schonDa++;
             continue;
           }
+          // neueste Fassung wählen
+          Map<String, dynamic>? beste;
+          var besteZeit = '';
+          for (final p in eintrag.value) {
+            try {
+              final bytes = await ablage.lesen(p);
+              if (bytes == null) continue;
+              final m = jsonDecode(utf8.decode(bytes));
+              if (m is! Map || m['begehung'] is! Map) continue;
+              final zeit = (m['abgelegtAm'] ?? '').toString();
+              if (beste == null || zeit.compareTo(besteZeit) > 0) {
+                beste = Map<String, dynamic>.from(m);
+                besteZeit = zeit;
+              }
+            } catch (_) {}
+          }
+          if (beste == null) {
+            fehlerhaft++;
+            continue;
+          }
+          final b = Map<String, dynamic>.from(beste['begehung'] as Map);
           final nummer = _normalizeGardenNumber((b['number'] ?? '').toString());
           if (nummer.isEmpty) continue;
           final lokal = _reviews[nummer];
@@ -854,7 +988,7 @@ class _BegehungPageState extends State<BegehungPage>
             }
             final ziel = File('${fotoOrdner.path}$t$n');
             if (!await ziel.exists()) {
-              final fb = await ablage.lesen('${BegehungAblage.fotos}/$id/$n');
+              final fb = await ablage.lesen(BegehungAblage.fotoPfad(id, n));
               if (fb == null) continue;
               await ziel.writeAsBytes(fb, flush: true);
             }
@@ -878,23 +1012,277 @@ class _BegehungPageState extends State<BegehungPage>
       }
       _begehungenZaehlen();
       if (mounted) setState(() {});
-      _showMessage(
-        [
-          neu == 1 ? '1 Begehung übernommen' : '$neu Begehungen übernommen',
-          if (schonDa > 0) '$schonDa schon vorhanden',
-          if (belegt > 0)
-            '$belegt übersprungen (Garten hier schon erfasst)',
-          if (fehlerhaft > 0) '$fehlerhaft nicht lesbar',
-        ].join(', ') + '.',
-      );
+      text = [
+        neu == 1 ? '1 Begehung übernommen' : '$neu Begehungen übernommen',
+        if (schonDa > 0) '$schonDa schon vorhanden',
+        if (belegt > 0) '$belegt übersprungen (Garten hier schon erfasst)',
+        if (fehlerhaft > 0) '$fehlerhaft nicht lesbar',
+      ].join(', ') + '.';
+      if (!still) _showMessage(text);
     } catch (e) {
-      _showMessage(
-        _kgv.istCloud
-            ? 'Übernahme fehlgeschlagen: ${cloudFehlerText(e)}'
-            : 'Übernahme fehlgeschlagen: $e',
-      );
+      text = _kgv.istCloud
+          ? 'Übernahme fehlgeschlagen: ${cloudFehlerText(e)}'
+          : 'Übernahme fehlgeschlagen: $e';
+      if (!still) _showMessage(text);
     } finally {
       if (mounted) setState(() => _kgvBusy = false);
+    }
+    return text;
+  }
+
+  // ------------------------------------------------------------------
+  // Gesamtsicherung (svg_datenordner ab 0.11.0)
+  // ------------------------------------------------------------------
+
+  Gesamtsicherung _gesamtsicherung() => Gesamtsicherung(
+    _kgv.ordner!,
+    app: 'Gartenbegehung',
+    appVersion: GartenbegehungApp.appVersion,
+    benutzer: _meinName,
+    vereinsname: _vereinController.text.trim(),
+    geraet: _geraeteName,
+  );
+
+  Future<bool> _gesamtsicherungFrage({
+    required String titel,
+    required String text,
+    required String ja,
+  }) async {
+    final antwort = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(titel),
+        content: SingleChildScrollView(child: Text(text)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text(GesamtsicherungTexte.abbrechen),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(ja),
+          ),
+        ],
+      ),
+    );
+    return antwort == true;
+  }
+
+  /// Zeigt einen Wartedialog mit Fortschritt, solange [arbeit] läuft.
+  Future<T> _gesamtsicherungMitFortschritt<T>(
+    String text,
+    Future<T> Function(void Function(int erledigt, int gesamt) fortschritt)
+    arbeit,
+  ) async {
+    final stand = ValueNotifier<double?>(null);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(text),
+              const SizedBox(height: 14),
+              ValueListenableBuilder<double?>(
+                valueListenable: stand,
+                builder: (context, v, child) => LinearProgressIndicator(value: v),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    try {
+      return await arbeit((erledigt, gesamt) {
+        stand.value = gesamt <= 0 ? null : erledigt / gesamt;
+      });
+    } finally {
+      if (mounted) Navigator.of(context, rootNavigator: true).pop();
+      stand.dispose();
+    }
+  }
+
+  /// „Gesamtsicherung erstellen …“: Bericht (mit dem letzten Abgleich je
+  /// Gerät), Ziel wählen, packen, Prüfsummen vergleichen.
+  Future<void> _gesamtsicherungErstellen() async {
+    if (!_kgv.aktiv || _kgv.istCloud || _kgv.ordner == null) return;
+    setState(() => _kgvBusy = true);
+    try {
+      // Vorher die eigenen Begehungen ablegen, damit nichts fehlt.
+      await _begehungenEinmalAbgleichen();
+      final g = _gesamtsicherung();
+      final bericht = await g.bericht();
+      final offen = _begehungenOffen;
+      if (!await _gesamtsicherungFrage(
+        titel: GesamtsicherungTexte.erstellen,
+        text: [
+          bericht.text,
+          if (offen > 0)
+            '$offen ${offen == 1 ? 'Begehung dieses Geräts liegt' : 'Begehungen dieses Geräts liegen'} '
+                'noch nicht im Datenordner und ${offen == 1 ? 'fehlt' : 'fehlen'} in der Sicherung.',
+        ].join('\n\n'),
+        ja: 'Weiter',
+      )) {
+        return;
+      }
+      final mobil = Platform.isIOS || Platform.isAndroid;
+      late final String ziel;
+      if (mobil) {
+        // Auf iPad/iPhone/Android in den Zwischenordner packen und danach
+        // über „Teilen“ speichern (Dateien-App, USB-Stick …).
+        final tmp = await getTemporaryDirectory();
+        final d = Directory('${tmp.path}${Platform.pathSeparator}gesamtsicherung');
+        if (!await d.exists()) await d.create(recursive: true);
+        ziel = d.path;
+      } else {
+        final w = await FilePicker.getDirectoryPath(
+          dialogTitle: GesamtsicherungTexte.zielWaehlen,
+          initialDirectory: await dialogStartOrdner('gesamtsicherung'),
+        );
+        if (w == null || !mounted) return;
+        await dialogOrdnerMerken('gesamtsicherung', w, istOrdner: true);
+        ziel = w;
+      }
+      var imDatenordner = false;
+      if (!mobil && g.liegtImDatenordner(ziel)) {
+        if (!await _gesamtsicherungFrage(
+          titel: GesamtsicherungTexte.erstellen,
+          text: GesamtsicherungTexte.zielImDatenordner,
+          ja: 'Trotzdem dort speichern',
+        )) {
+          return;
+        }
+        imDatenordner = true;
+      }
+      final ergebnis = await _gesamtsicherungMitFortschritt(
+        GesamtsicherungTexte.sicherungLaeuft,
+        (f) => g.erstellen(
+          ziel,
+          imDatenordnerBestaetigt: imDatenordner,
+          fortschritt: f,
+        ),
+      );
+      if (mobil) {
+        await _dateiTeilen(ergebnis.datei, mime: 'application/zip');
+      }
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text(GesamtsicherungTexte.fertig),
+          content: Text(ergebnis.text),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    } on GesamtsicherungFehler catch (e) {
+      _showMessage(e.text);
+    } catch (e) {
+      _showMessage('Gesamtsicherung fehlgeschlagen: ${_fehlerKlartext(e)}');
+    } finally {
+      if (mounted) setState(() => _kgvBusy = false);
+    }
+  }
+
+  /// „Gesamtsicherung zurückspielen …“: Datei prüfen, Bericht zeigen, nach
+  /// Bestätigung zurückspielen, dann neu laden.
+  Future<void> _gesamtsicherungZurueckspielen() async {
+    if (!_kgv.aktiv || _kgv.istCloud || _kgv.ordner == null) return;
+    setState(() => _kgvBusy = true);
+    var geschafft = false;
+    try {
+      final picked = await FilePicker.pickFiles(
+        type: FileType.any,
+        dialogTitle: GesamtsicherungTexte.zurueckspielen,
+        initialDirectory: await dialogStartOrdner('gesamtsicherung'),
+      );
+      if (picked.isEmpty || !mounted) return;
+      final pfad = picked.single.path;
+      if (pfad == null || pfad.isEmpty) return;
+      await dialogOrdnerMerken('gesamtsicherung', pfad);
+      final prefs = await SharedPreferences.getInstance();
+      final kennung = prefs.getString(_vereinKennungSchluessel) ?? '';
+      final g = _gesamtsicherung();
+      final datei = File(pfad);
+      final bericht = await _gesamtsicherungMitFortschritt(
+        'Gesamtsicherung wird geprüft …',
+        (f) => g.zurueckspielenPruefen(
+          datei,
+          eigeneKennung: kennung,
+          fortschritt: f,
+        ),
+      );
+      if (!bericht.darfWeiter) {
+        await _gesamtsicherungFrage(
+          titel: GesamtsicherungTexte.zurueckspielen,
+          text: bericht.text,
+          ja: 'OK',
+        );
+        return;
+      }
+      if (!await _gesamtsicherungFrage(
+        titel: GesamtsicherungTexte.zurueckspielen,
+        text: '${bericht.text}\n\n${GesamtsicherungTexte.zurueckspielenWarnung}',
+        ja: GesamtsicherungTexte.zurueckspielenKnopf,
+      )) {
+        return;
+      }
+      final ergebnis = await _gesamtsicherungMitFortschritt(
+        GesamtsicherungTexte.zurueckspielenLaeuft,
+        (f) => g.zurueckspielen(
+          datei,
+          bestaetigt: true,
+          rueckfrageBestaetigt: bericht.brauchtRueckfrage,
+          eigeneKennung: kennung,
+          fortschritt: f,
+        ),
+      );
+      geschafft = true;
+      if (ergebnis.vereinskennung.isNotEmpty) {
+        await prefs.setString(_vereinKennungSchluessel, ergebnis.vereinskennung);
+      }
+      // Was im Ordner liegt, hat sich geändert: Ablage-Stand verwerfen. Die
+      // Begehungen dieses Geräts werden beim nächsten Abgleich neu abgelegt,
+      // Begehungen aus der Sicherung, die hier fehlen, werden übernommen.
+      _begehungAbgelegt.clear();
+      _fotosAbgelegt.clear();
+      await _begehungAbgelegtSpeichern();
+      if (mounted) setState(() => _kgvBusy = false);
+      await _jetztNeuLaden();
+      final uebernommen = await _begehungenAusOrdnerUebernehmen(still: true);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Gesamtsicherung zurückgespielt'),
+          content: Text(
+            [
+              ergebnis.text,
+              if (uebernommen.isNotEmpty) 'Begehungen: $uebernommen',
+            ].join('\n\n'),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    } on GesamtsicherungFehler catch (e) {
+      _showMessage(e.text);
+    } catch (e) {
+      _showMessage('Zurückspielen fehlgeschlagen: ${_fehlerKlartext(e)}');
+    } finally {
+      if (!geschafft && mounted) setState(() => _kgvBusy = false);
     }
   }
 
@@ -1107,6 +1495,7 @@ class _BegehungPageState extends State<BegehungPage>
     _newFieldController.dispose();
     _ordnerPfadController.dispose();
     _meinNameController.dispose();
+    _geraeteNameController.dispose();
     _zuletztGespeichert.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -6978,6 +7367,43 @@ class _BegehungPageState extends State<BegehungPage>
                   ),
                 ],
               ),
+              if (!cloud) ...[
+                const SizedBox(height: 8),
+                Text(
+                  GesamtsicherungTexte.menue,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  GesamtsicherungTexte.erklaerung,
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _kgvBusy ? null : _gesamtsicherungErstellen,
+                      icon: const Icon(Icons.inventory_2_outlined),
+                      label: const Text(GesamtsicherungTexte.erstellen),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _kgvBusy ? null : _gesamtsicherungZurueckspielen,
+                      icon: const Icon(Icons.settings_backup_restore),
+                      label: const Text(GesamtsicherungTexte.zurueckspielen),
+                    ),
+                  ],
+                ),
+              ] else ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Die Gesamtsicherung gibt es bisher nur für einen '
+                  'gemeinsamen Ordner (NAS, Cloud-Ordner), nicht für die '
+                  'SVGCloud.',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+              ],
             ],
             const SizedBox(height: 12),
             _buildSpeicherorteBlock(),
@@ -7919,6 +8345,41 @@ class _BegehungPageState extends State<BegehungPage>
                   child: const Text('Speichern'),
                 ),
               ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _geraeteNameController,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                      labelText: 'Gerätename (für die Gesamtsicherung)',
+                    ),
+                    onSubmitted: (v) async {
+                      await _geraeteNameSetzen(v);
+                      _showMessage('Gerätename gespeichert.');
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.tonal(
+                  onPressed: () async {
+                    await _geraeteNameSetzen(_geraeteNameController.text);
+                    _showMessage('Gerätename gespeichert.');
+                  },
+                  child: const Text('Speichern'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Unter diesem Namen meldet sich das Gerät im Datenordner mit '
+              'dem letzten Abgleich (Ordner geraete). Die Gesamtsicherung '
+              'zeigt daran, welches Gerät länger nicht verbunden war. Jedes '
+              'Gerät braucht einen eigenen Namen.',
+              style: TextStyle(fontSize: 12, color: Colors.black54),
             ),
             const SizedBox(height: 6),
             const Text(
