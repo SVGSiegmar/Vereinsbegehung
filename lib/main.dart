@@ -3267,7 +3267,7 @@ class _BegehungPageState extends State<BegehungPage>
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Speichern'),
+            child: const Text('Speichern', maxLines: 1),
           ),
         ],
       ),
@@ -3897,7 +3897,7 @@ class _BegehungPageState extends State<BegehungPage>
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, eingabe.text.trim()),
-            child: const Text('Speichern'),
+            child: const Text('Speichern', maxLines: 1),
           ),
         ],
       ),
@@ -4082,7 +4082,7 @@ class _BegehungPageState extends State<BegehungPage>
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Speichern'),
+              child: const Text('Speichern', maxLines: 1),
             ),
           ],
         ),
@@ -5674,6 +5674,37 @@ class _BegehungPageState extends State<BegehungPage>
         (await _kgv.cloud.vereinAnlegen(vereinsname: name)).kennung,
   );
 
+  /// Fragt den Namen des Vereins ab (neuer, leerer Ordner).
+  Future<String?> _vereinsnameAbfragen() {
+    final c = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Name des Vereins'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(
+            border: OutlineInputBorder(),
+            labelText: 'Kleingartenverein',
+          ),
+          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, c.text.trim()),
+            child: const Text('Weiter', maxLines: 1),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<bool> _vereinPruefenMit({
     required String ort,
     required bool istAktiv,
@@ -5751,13 +5782,48 @@ class _BegehungPageState extends State<BegehungPage>
       );
       if (weiter != true) return false;
     }
+    if (ergebnis.status == VereinsStatus.ordnerLeer) {
+      // Leerer Ordner: keine Warnung, sondern die Frage, ob hier ein neuer
+      // Vereinsordner entstehen soll – danach der Vereinsname.
+      final neu = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Leerer Ordner'),
+          content: Text(
+            '${ort == 'SVGCloud' ? 'Dieser Ordner der SVGCloud ist' : 'Dieser Ordner ist'} '
+            'noch leer. Hier einen neuen Vereinsordner anlegen? Die App legt '
+            'darin die Vereinskennung, die Begehungen und die Protokolle ab.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Hier neu anlegen'),
+            ),
+          ],
+        ),
+      );
+      if (neu != true || !mounted) return false;
+      if (_vereinController.text.trim().isEmpty) {
+        final n = await _vereinsnameAbfragen();
+        if (n == null || n.isEmpty || !mounted) return false;
+        _vereinController.text = n;
+        await _saveData();
+      }
+    }
     if (istAktiv && _speicherortProblem.isNotEmpty) {
       setState(() {
         _speicherortProblem = '';
         _speicherortProblemKennung = '';
       });
     }
-    final name = eigenerName.isNotEmpty ? eigenerName : ergebnis.nameImOrdner;
+    final eigenerNameJetzt = _vereinController.text.trim();
+    final name = eigenerNameJetzt.isNotEmpty
+        ? eigenerNameJetzt
+        : ergebnis.nameImOrdner;
     if (name.isNotEmpty || ergebnis.imOrdner != null) {
       try {
         final kennung = await anlegen(name);
@@ -8433,7 +8499,7 @@ class _BegehungPageState extends State<BegehungPage>
                     await _meinNameSetzen(_meinNameController.text);
                     _showMessage('Name gespeichert.');
                   },
-                  child: const Text('Speichern'),
+                  child: const Text('Speichern', maxLines: 1),
                 ),
               ],
             ),
@@ -8460,7 +8526,7 @@ class _BegehungPageState extends State<BegehungPage>
                     await _geraeteNameSetzen(_geraeteNameController.text);
                     _showMessage('Gerätename gespeichert.');
                   },
-                  child: const Text('Speichern'),
+                  child: const Text('Speichern', maxLines: 1),
                 ),
               ],
             ),

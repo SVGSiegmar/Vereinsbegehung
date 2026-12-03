@@ -153,6 +153,7 @@ Die vier Apps des Stadtverbands (Kleingartenverwaltung, Gartenvergabe, Gartenbeg
 - Im Jahreslauf: Pächterwechsel laufend, Gartenbegehung meist im Sommer, Rechnungen ein- bis zweimal im Jahr, Zahlungen laufend. Das ganze Kapitel „Wie die vier Apps zusammenarbeiten“ steht im gemeinsamen Handbuch.
 
 ## Häufige Fragen
+- Neuinstallation am Mac: Die App in den Papierkorb zu ziehen reicht nicht, Einstellungen und die auf dem Gerät gespeicherten Begehungen bleiben im Ordner ~/Library/Containers/de.sv-gartenfreunde-halle.gartenbegehung. Für eine echte Neuinstallation diesen Ordner löschen, vorher prüfen, dass alle Begehungen im Datenordner liegen oder eine Sicherung erstellen.
 - Ich habe in der Anlage kein Internet: Alles läuft auf dem Gerät. In der PDF-Vorschau „Speichern“ wählen; die Datei lässt sich später teilen.
 - Wo ist mein PDF? Seite Dokumente, entweder „Auf diesem Gerät gespeichert“ oder „Im Datenordner abgelegt“.
 - Welche Version läuft? Unten links in der Seitenleiste.

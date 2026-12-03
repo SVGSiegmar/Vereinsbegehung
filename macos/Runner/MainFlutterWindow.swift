@@ -15,8 +15,8 @@ class MainFlutterWindow: NSWindow {
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
 
-    // Mindestgroesse, damit z. B. der Button "App starten" immer sichtbar ist.
-    self.minSize = NSSize(width: 800, height: 760)
+    // Mindestgroesse (einheitlich in allen vier Apps).
+    self.minSize = NSSize(width: 900, height: 640)
 
     // Position und Groesse beim letzten Beenden merken und wiederherstellen.
     let frameName = "GartenbegehungMainWindow"
@@ -24,7 +24,7 @@ class MainFlutterWindow: NSWindow {
       // Erster Start: grosszuegige Standardgroesse, mittig auf dem Bildschirm.
       let visible = (self.screen ?? NSScreen.main)?.visibleFrame
         ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-      let width = min(1200, visible.width * 0.9)
+      let width = min(1280, visible.width * 0.9)
       let height = min(900, visible.height * 0.92)
       let x = visible.origin.x + (visible.width - width) / 2
       let y = visible.origin.y + (visible.height - height) / 2
