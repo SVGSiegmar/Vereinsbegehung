@@ -1,6 +1,6 @@
 # Handbuch Gartenbegehung – Zuarbeit für das gemeinsame Handbuch
 
-Stand: 29.11.2026 · veröffentlicht: 4.2.2 (47) · im Quellcode: 4.3.1 (49), noch nicht gebaut (4.3.0 (48) ist bei Apple freigegeben; 4.3.1 (49) bringt Speichern/Sperre/Unterschrift je Garten/Nachkontrolle; Build 48 enthält die gemeinsamen Festlegungen vom 26.11.2026, alles noch ungetestet). Abschnitte mit „(ab Build 48)“ gelten erst nach dem nächsten Build und sind noch nicht getestet.
+Stand: 3.12.2026 · getestet und von Apple geprüft: 4.3.1 (49) · im Quellcode: 4.3.2 (50) mit Begehungen im Datenordner, Gerätename und Gesamtsicherung (A12), noch nicht gebaut und nicht getestet. Alles andere in diesem Dokument gilt für 4.3.1.
 Quelle: Programmcode `lib/main.dart` (Flutter) und `MERKZETTEL.md` der Gartenbegehung.
 Aufbau wie das Handbuch der Kleingartenverwaltung: **Teil A** nennt, wo die Gartenbegehung von den gemeinsamen Kapiteln abweicht; **Teil B** ist das Kapitel der Gartenbegehung. Gemeint ist die Ausgabe **„Gartenbegehung für Vereine“** (ohne Punktebewertung des Vereins; das „Punkteprotokoll“ gibt es in dieser Ausgabe nicht).
 
@@ -124,7 +124,7 @@ Aufbau wie das Handbuch der Kleingartenverwaltung: **Teil A** nennt, wo die Gart
 - **Übersicht:** Am fertigen Garten zeigt ein kleines Wolkenzeichen „im Datenordner“ (grün) oder „nur auf dem Tablet“ (durchgestrichene Wolke; orange bei verbundenem Datenordner, grau ohne). Darüber steht eine Legende.
 - Ersetzt den früheren Vorschlag „Fotos abgeschlossener Begehungen löschen“.
 
-## A12. Begehungen im Datenordner und Gesamtsicherung (ab 4.3.1; Ablageorte laut „Datensync“, svg_datenordner 0.11.0)
+## A12. Begehungen im Datenordner und Gesamtsicherung (ab 4.3.2, noch nicht gebaut; Ablageorte laut „Datensync“, svg_datenordner 0.11.0)
 - **Ablage:** Ist ein Datenordner oder die SVGCloud verbunden, legt die App jede Begehung samt Fotos, Unterschriften und Nachkontrollen dort ab: `begehungen/<Jahr>/<Kennung>/begehung_<Geräte-Kennung>.json` und die Fotos unter `begehungen/<Jahr>/<Kennung>/fotos/`. Gearbeitet wird weiter zuerst auf dem Gerät; ohne Verbindung (VPN aus, Stick fehlt) geht alles wie bisher, die Ablage wird beim nächsten Zugriff nachgeholt.
 - **Automatisch:** Wenige Sekunden nach jedem Speichern, beim App-Start, bei Rückkehr in die App und nach dem Wiederverbinden schreibt die App neue und geänderte Begehungen selbst in den Ordner (still, nur Neues oder Geändertes; Fotos nur einmal). Der Knopf „Begehungen jetzt abgleichen“ stößt es von Hand an.
 - **Anzeige:** Im Kasten „Speicherort“ steht „n Begehungen noch nicht im Datenordner“ (orange) bzw. „Alle n Begehungen liegen im Datenordner“ (grün); bei der SVGCloud „… in der SVGCloud“. Dieselbe Zahl steht im Hinweis des Speicherort-Zeichens. Meldet der Abgleich einen Fehler, steht der Grund dahinter.
@@ -373,7 +373,7 @@ Umgekehrt ließen sich späte Zahlungen im alten Jahr nicht mehr zuordnen. Eine 
 ---
 
 ## Offen für die Zusammenführung
-- A1/A12: Seit 4.3.1 legt die Gartenbegehung ihre Begehungen unter `begehungen/<Jahr>/<Kennung>/` im Datenordner ab (Orte mit „Datensync“ abgestimmt) und hat den Menüpunkt „Gesamtsicherung“ aus svg_datenordner 0.11.0. A1, A3 und A6 nach dem Test neu schreiben (A1 sagt noch, die Erfassung liege nur auf dem Gerät).
+- A1/A12: Ab 4.3.2 legt die Gartenbegehung ihre Begehungen unter `begehungen/<Jahr>/<Kennung>/` im Datenordner ab (Orte mit „Datensync“ abgestimmt) und hat den Menüpunkt „Gesamtsicherung“ aus svg_datenordner 0.11.0. A1, A3 und A6 nach dem Test neu schreiben (A1 sagt noch, die Erfassung liege nur auf dem Gerät).
 - Stand 30.11.2026: B2, B4, B7, B8, B9 und B12 beschreiben Speichern/Sperre/Unterschrift je Garten/Nachkontrolle (Code noch nicht kompiliert und nicht getestet). Die Bilder `gb_B2`, `gb_B4`, `gb_B7`, `gb_B8` wurden am 30.11.2026 erneuert; neu ist `gb_B7_nachkontrolle_speichern`.
 - Entschieden am 26.11.2026: Schreibweise „e. V.“ (mit Leerzeichen), Entwicklung „Andreas Klemmstein, Stephanie Schelenz und Siegmar Ebert" (auch in der PDF-Fußzeile). Der Vereinsregistereintrag schreibt „e.V.“.
 - Mit den anderen Apps abgleichen: Betriebsart-Kacheln, Fußblock der Seitenleiste, Handbuchseite mit eingebauter Datei.

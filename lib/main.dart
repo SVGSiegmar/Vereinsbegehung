@@ -401,7 +401,7 @@ class _BegehungPageState extends State<BegehungPage>
   String _protokollAbgelegtOrdner = '';
 
   // ------------------------------------------------------------------
-  // Begehungen im Datenordner (ab 4.3.1)
+  // Begehungen im Datenordner (ab 4.3.2)
   // ------------------------------------------------------------------
   static const String _begehungAbgelegtSchluessel = 'begehung_abgelegt_v2';
   static const String _begehungOrtSchluessel = 'begehung_ort_v2';

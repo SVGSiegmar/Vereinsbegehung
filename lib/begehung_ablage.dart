@@ -36,7 +36,7 @@ class BegehungAblage {
   static const String logoOrdner = 'logos';
   static const String geraeteApp = 'Gartenbegehung';
 
-  /// Ablageorte der ersten Fassung (4.3.1, vor der Abstimmung mit Datensync).
+  /// Ablageorte der ersten Fassung (4.3.2, vor der Abstimmung mit Datensync).
   /// Nur noch zum Verschieben.
   static const String altBegehungen = 'daten/gartenbegehung/begehungen';
   static const String altFotos = 'daten/gartenbegehung/fotos';
