@@ -559,8 +559,8 @@ class _BegehungPageState extends State<BegehungPage>
       ? _kgv.ablageKennung
       : 'lokal:${_lokalDatenordner?.wurzel ?? ''}';
 
-  Future<bool> _begehungOrtBereit() async {
-    if (_kgv.aktiv) return _ablageBereit();
+  Future<bool> _begehungOrtBereit({bool schreiben = true}) async {
+    if (_kgv.aktiv) return _ablageBereit(schreiben: schreiben);
     final o = _lokalDatenordner;
     return o != null && await o.erreichbar();
   }
@@ -917,8 +917,10 @@ class _BegehungPageState extends State<BegehungPage>
     try {
       if (!await _begehungOrtBereit()) {
         _showMessage(
-          '${_speicherortName()} ist gerade nicht erreichbar. Die Begehungen '
-          'bleiben auf diesem Gerät und werden nachgeholt.',
+          _lokaleKopieSperre.isNotEmpty
+              ? _lokaleKopieSperre
+              : '${_speicherortName()} ist gerade nicht erreichbar. Die '
+                    'Begehungen bleiben auf diesem Gerät und werden nachgeholt.',
         );
         return;
       }
@@ -948,7 +950,7 @@ class _BegehungPageState extends State<BegehungPage>
     setState(() => _kgvBusy = true);
     String text = '';
     try {
-      if (!await _begehungOrtBereit()) {
+      if (!await _begehungOrtBereit(schreiben: false)) {
         text = '${_speicherortName()} ist gerade nicht erreichbar.';
         if (!still) _showMessage(text);
         return text;
@@ -1364,6 +1366,29 @@ class _BegehungPageState extends State<BegehungPage>
   Widget _buildBegehungenZeile() {
     if (!_begehungOrtDa) return const SizedBox.shrink();
     final gesamt = _begehungenMitInhalt.length;
+    if (_lokaleKopieSperre.isNotEmpty) {
+      final farbe = Colors.orange.shade800;
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.block, size: 20, color: farbe),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                _lokaleKopieSperre,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: farbe,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     if (gesamt == 0) return const SizedBox.shrink();
     final offen = _begehungenOffen;
     final text = offen > 0
@@ -2272,7 +2297,9 @@ class _BegehungPageState extends State<BegehungPage>
       if (!await _ablageBereit()) {
         return (
           ort: null,
-          grund: cloud
+          grund: _lokaleKopieSperre.isNotEmpty
+              ? _lokaleKopieSperre
+              : cloud
               ? 'Die SVGCloud ist gerade nicht erreichbar oder gehört zu einem anderen Verein.'
               : 'Der Datenordner ist gerade nicht erreichbar oder gehört zu einem anderen Verein.',
         );
@@ -2293,7 +2320,15 @@ class _BegehungPageState extends State<BegehungPage>
 
   /// Vereinsprüfung ohne Rückfragen (für automatische Abläufe): true nur,
   /// wenn der Ordner leer ist oder zum eigenen Verein gehört.
-  Future<bool> _vereinPruefenStill(Datenordner ordner) async {
+  ///
+  /// Mit [schreiben] (Vorgabe) gilt zusätzlich: Die lokalen Daten dieses
+  /// Geräts dürfen nur in den Ordner fließen, wenn ihre Vereinskennung zur
+  /// Kennung des Ordners passt ([_lokaleKopieFreigabe]). Zum reinen Lesen
+  /// (aus dem Ordner auf dieses Gerät) genügt die Vereinsprüfung.
+  Future<bool> _vereinPruefenStill(
+    Datenordner ordner, {
+    bool schreiben = true,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final ergebnis = await VereinsPruefung.pruefen(
@@ -2301,21 +2336,23 @@ class _BegehungPageState extends State<BegehungPage>
         eigenerVereinsname: _vereinController.text.trim(),
         eigeneKennung: prefs.getString(_vereinKennungSchluessel) ?? '',
       );
-      return ergebnis.darfWeiter;
+      if (!ergebnis.darfWeiter) return false;
+      return !schreiben || await _lokaleKopieFreigabe(ergebnis);
     } catch (_) {
       return false;
     }
   }
 
   /// Wie [_vereinPruefenStill], für die SVGCloud.
-  Future<bool> _vereinPruefenCloudStill() async {
+  Future<bool> _vereinPruefenCloudStill({bool schreiben = true}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final ergebnis = await _kgv.cloud.vereinPruefen(
         eigenerVereinsname: _vereinController.text.trim(),
         eigeneKennung: prefs.getString(_vereinKennungSchluessel) ?? '',
       );
-      return ergebnis.darfWeiter;
+      if (!ergebnis.darfWeiter) return false;
+      return !schreiben || await _lokaleKopieFreigabe(ergebnis);
     } catch (_) {
       return false;
     }
@@ -2324,15 +2361,119 @@ class _BegehungPageState extends State<BegehungPage>
   /// true, wenn jetzt Dateien im gemeinsamen Speicherort abgelegt werden
   /// dürfen: Datenordner erreichbar bzw. SVGCloud gekoppelt, und der Verein
   /// stimmt (ohne Rückfragen, für automatische Abläufe).
-  Future<bool> _ablageBereit() async {
+  ///
+  /// [schreiben] = false: nur lesen (z. B. Begehungen aus dem Ordner holen);
+  /// dann entfällt die Kennungs-Sperre der lokalen Daten.
+  Future<bool> _ablageBereit({bool schreiben = true}) async {
     try {
       if (_kgv.istCloud) {
-        return await _kgv.cloud.gekoppelt() && await _vereinPruefenCloudStill();
+        return await _kgv.cloud.gekoppelt() &&
+            await _vereinPruefenCloudStill(schreiben: schreiben);
       }
       final o = _kgv.ordner;
-      return o != null && await o.erreichbar() && await _vereinPruefenStill(o);
+      return o != null &&
+          await o.erreichbar() &&
+          await _vereinPruefenStill(o, schreiben: schreiben);
     } catch (_) {
       return false;
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Lokale Daten fließen nie in einen fremden Datenordner (ab 4.3.2)
+  // ------------------------------------------------------------------
+
+  static const String _lokaleKennungSchluessel = 'lokale_kopie_kennung_v1';
+  static const String _lokaleKennungMigriert = 'lokale_kopie_kennung_mig_v1';
+
+  /// Gesetzt, solange lokale Daten wegen fehlender oder abweichender
+  /// Vereinskennung nicht in den Ordner geschrieben werden (Hinweis in der
+  /// Begehungen-Zeile und in Meldungen).
+  String _lokaleKopieSperre = '';
+
+  static const String _sperreFremd =
+      'Die Begehungen auf diesem Gerät gehören nicht zu diesem Datenordner '
+      '(Vereinskennung fehlt oder weicht ab). Sie werden nicht abgelegt; der '
+      'Ordner gilt.';
+  static const String _sperreOrdnerLeer =
+      'Der Datenordner ist noch leer. Die Begehungen auf diesem Gerät werden '
+      'erst abgelegt, wenn Sie unter „Ordner auswählen“ entschieden haben, ob '
+      'sie der Erstbestand sein sollen.';
+
+  void _lokaleKopieSperreSetzen(String text) {
+    if (_lokaleKopieSperre == text) return;
+    _lokaleKopieSperre = text;
+    if (mounted) setState(() {});
+  }
+
+  /// Einmalig beim ersten Aufruf dieser Version: Altbestand dieses Geräts
+  /// bekommt die Kennung, die sich das Gerät für seinen Verein gemerkt hat.
+  /// Danach wird nie wieder aus der gemerkten Kennung gestempelt (sonst würde
+  /// ein Beitritt Altlasten freigeben).
+  Future<void> _lokaleKennungMigrieren(SharedPreferences prefs) async {
+    if (prefs.getBool(_lokaleKennungMigriert) ?? false) return;
+    final vorhanden = prefs.getString(_lokaleKennungSchluessel) ?? '';
+    final gemerkt = prefs.getString(_vereinKennungSchluessel) ?? '';
+    if (vorhanden.trim().isEmpty && gemerkt.trim().isNotEmpty) {
+      await prefs.setString(_lokaleKennungSchluessel, gemerkt.trim());
+    }
+    await prefs.setBool(_lokaleKennungMigriert, true);
+  }
+
+  /// true, wenn auf diesem Gerät nichts liegt, was in einen Ordner fließen
+  /// könnte: keine Begehung mit Inhalt, keine zusätzlichen Felder, kein
+  /// eigenes Vereinslogo.
+  Future<bool> _lokaleKopieLeer() async {
+    if (_reviews.values.any((r) => r.hasContent)) return false;
+    if (_customFields.isNotEmpty) return false;
+    for (final e in _logoEndungen) {
+      final f = await _eigenesLogoDatei(e);
+      if (await f.exists()) return false;
+    }
+    return true;
+  }
+
+  /// Darf die lokale Kopie in den Ordner mit diesem Prüfergebnis geschrieben
+  /// werden? Nur wenn ihre Vereinskennung zur Kennung des Ordners passt (oder
+  /// nichts Lokales da ist, das geschützt werden müsste). Ohne Kennung oder
+  /// mit anderer Kennung gewinnt immer der Ordner: nichts wird geschrieben.
+  Future<bool> _lokaleKopieFreigabe(VereinsErgebnis erg) async {
+    final prefs = await SharedPreferences.getInstance();
+    await _lokaleKennungMigrieren(prefs);
+    final k = (erg.imOrdner?.kennung ?? '').trim();
+    final l = (prefs.getString(_lokaleKennungSchluessel) ?? '').trim();
+    if (k.isNotEmpty && l == k) {
+      _lokaleKopieSperreSetzen('');
+      return true;
+    }
+    if (await _lokaleKopieLeer()) {
+      // Nichts zu schützen: ab jetzt gehört der (leere) Bestand zu diesem Ordner.
+      if (k.isNotEmpty) await prefs.setString(_lokaleKennungSchluessel, k);
+      _lokaleKopieSperreSetzen('');
+      return true;
+    }
+    _lokaleKopieSperreSetzen(
+      k.isEmpty && erg.status == VereinsStatus.ordnerLeer
+          ? _sperreOrdnerLeer
+          : _sperreFremd,
+    );
+    return false;
+  }
+
+  /// Nach erfolgreicher Vereinsprüfung (mit Rückfragen) und angelegter
+  /// Kennung: Ist lokal nichts da oder der Erstbestand bestätigt, gehört der
+  /// lokale Bestand ab jetzt zu diesem Ordner. Sonst bleibt er ohne Zuordnung
+  /// (und wird nicht geschrieben).
+  Future<void> _lokaleKopieZuordnen(
+    SharedPreferences prefs,
+    String kennung, {
+    required bool erstbestand,
+  }) async {
+    final l = (prefs.getString(_lokaleKennungSchluessel) ?? '').trim();
+    if (l == kennung) return;
+    if (erstbestand || await _lokaleKopieLeer()) {
+      await prefs.setString(_lokaleKennungSchluessel, kennung);
+      _lokaleKopieSperreSetzen('');
     }
   }
 
@@ -5713,8 +5854,10 @@ class _BegehungPageState extends State<BegehungPage>
     required Future<String> Function(String name) anlegen,
   }) async {
     final prefs = await SharedPreferences.getInstance();
+    await _lokaleKennungMigrieren(prefs);
     final gemerkt = prefs.getString(_vereinKennungSchluessel) ?? '';
     final eigenerName = _vereinController.text.trim();
+    var erstbestand = false;
     final VereinsErgebnis ergebnis;
     try {
       ergebnis = await pruefen(eigenerName, gemerkt);
@@ -5796,7 +5939,7 @@ class _BegehungPageState extends State<BegehungPage>
             ),
             content: Text(
               '${aendertName ? 'Der Vereinsname auf diesem Gerät („$alterName“) wird durch „$nameDort“ ersetzt. ' : ''}'
-              '${hatBegehungen ? 'Die Begehungen, die schon auf diesem Gerät liegen, gehören danach zu diesem Verein und werden in dessen Ordner abgelegt. ' : ''}'
+              '${hatBegehungen ? 'Die Begehungen, die schon auf diesem Gerät liegen, gehören zu keinem oder zu einem anderen Verein. Sie werden NICHT in den Ordner dieses Vereins abgelegt und bleiben nur auf diesem Gerät. ' : ''}'
               'Das lässt sich später unter „Ordner trennen“ wieder ändern.',
             ),
             actions: [
@@ -5870,6 +6013,44 @@ class _BegehungPageState extends State<BegehungPage>
         _vereinController.text = n;
         await _saveData();
       }
+      // Liegt auf diesem Gerät schon etwas (früherer Test, Altbestand), fließt
+      // es nur nach ausdrücklicher Bestätigung in den neuen Ordner.
+      if (!await _lokaleKopieLeer()) {
+        final mitBegehungen = _reviews.values.where((r) => r.hasContent);
+        DateTime? stand;
+        for (final r in mitBegehungen) {
+          final d = r.gespeichertAm ?? r.datum;
+          if (d != null && (stand == null || d.isAfter(stand))) stand = d;
+        }
+        final anzahl = mitBegehungen.length;
+        final ja = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Diesen Bestand als Erstbestand verwenden?'),
+            content: Text(
+              'Der Datenordner ist noch leer. Auf diesem Gerät liegt eine '
+              'lokale Kopie:\n\n'
+              '${_vereinController.text.trim().isEmpty ? '(Vereinsname unbekannt)' : _vereinController.text.trim()}\n'
+              '$anzahl ${anzahl == 1 ? 'Begehung' : 'Begehungen'}'
+              '${stand == null ? '' : '\nStand: ${DateFormat('dd.MM.yyyy').format(stand)}'}\n\n'
+              'Im Zweifel „Nein, leer beginnen“: Die Kopie wird dann nicht in '
+              'den Ordner geschrieben.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Ja, als Erstbestand verwenden'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Nein, leer beginnen'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted) return false;
+        erstbestand = ja == true;
+      }
     }
     if (istAktiv && _speicherortProblem.isNotEmpty) {
       setState(() {
@@ -5885,6 +6066,7 @@ class _BegehungPageState extends State<BegehungPage>
       try {
         final kennung = await anlegen(name);
         await prefs.setString(_vereinKennungSchluessel, kennung);
+        await _lokaleKopieZuordnen(prefs, kennung, erstbestand: erstbestand);
       } catch (_) {
         // nur lesbar (Ordner oder Schreibrecht): Laden ist trotzdem erlaubt.
       }
@@ -6583,6 +6765,7 @@ class _BegehungPageState extends State<BegehungPage>
       setState(() {
         _kgvBusy = false;
         _betriebsart = 'lokal';
+        _lokaleKopieSperre = '';
       });
     }
   }
@@ -6804,6 +6987,16 @@ class _BegehungPageState extends State<BegehungPage>
     try {
       if (ordner != null && !await ordner.erreichbar()) {
         _showMessage('Datenordner nicht erreichbar: ${ordner.wurzel}');
+        return;
+      }
+      // Lokale Protokolle nur in einen Ordner, zu dem sie gehören.
+      if (!await _ablageBereit()) {
+        _showMessage(
+          _lokaleKopieSperre.isNotEmpty
+              ? _lokaleKopieSperre
+              : 'Der Ordner ist gerade nicht erreichbar oder gehört zu einem '
+                    'anderen Verein.',
+        );
         return;
       }
       final anzahl = await _protokolleSchreiben(reviews);
