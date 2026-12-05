@@ -20,7 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:svg_datenordner/svg_datenordner.dart';
 import 'package:svg_oberflaeche/svg_oberflaeche.dart'
-    show SvgSeitenleiste, SvgSeitenleistenEintrag;
+    show SvgSeitenleiste, SvgSeitenleistenEintrag, SvgKopfzeile;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_config.dart';
@@ -40,9 +40,6 @@ import 'app_version.dart' as ver;
 final ValueNotifier<double> _schriftFaktor = ValueNotifier<double>(
   Platform.isMacOS ? 1.1 : 1.0,
 );
-
-/// Wählbare Schriftgrößen (wie im Kassenbuch: 70 bis 140 %).
-const List<double> _schriftStufen = [0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4];
 
 // ---- Betriebsart (gemeinsame Festlegung aller Apps, 26.11.2026) ----
 // 'svgcloud' = gemeinsamer Datenordner beim Stadtverband (SVGCloud), 'ordner' =
@@ -8143,86 +8140,36 @@ class _BegehungPageState extends State<BegehungPage>
     // kleines Fenster) zeigen nur die Symbole der Seitenleiste.
     final kompakt = _seitenleisteKompakt(context);
 
+    // Einheitliche Kopfzeile (05.12.2026) aus dem Baustein svg_oberflaeche:
+    // rechts neben der Seitenleiste, ohne App-Name (steht in der Seitenleiste).
     return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF172B4D),
-        title: Row(
-          children: [
-            Flexible(
-              child: Text(
-                kompakt ? 'Gartenbegehung' : GartenbegehungApp.appTitle,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Flexible(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 380),
-                child: _buildSpeicherortMarke(kompakt: kompakt),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          ValueListenableBuilder<double>(
-            valueListenable: _schriftFaktor,
-            builder: (context, faktor, _) => PopupMenuButton<double>(
-              tooltip: 'Schriftgröße (${(faktor * 100).round()} %)',
-              // Abweichende Schriftgröße sichtbar machen (z. B. „70 %“)
-              icon: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.text_fields, color: _akzentBlau),
-                  if ((faktor - 1.0).abs() > 0.01) ...[
-                    const SizedBox(width: 4),
-                    Text(
-                      '${(faktor * 100).round()} %',
-                      style: const TextStyle(
-                        color: _akzentBlau,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              // Das Menü öffnet sich mit der aktuellen Größe; ein versehentlicher
-              // Doppelklick wählt so nur den bisherigen Wert erneut.
-              initialValue: _schriftStufen.reduce(
-                (a, b) => (a - faktor).abs() <= (b - faktor).abs() ? a : b,
-              ),
-              onSelected: _schriftFaktorSetzen,
-              itemBuilder: (_) => [
-                for (final f in _schriftStufen)
-                  CheckedPopupMenuItem<double>(
-                    value: f,
-                    checked: (faktor - f).abs() < 0.01,
-                    child: Text('${(f * 100).round()} %'),
-                  ),
-              ],
-            ),
-          ),
-          IconButton(
-            onPressed: _createPdf,
-            icon: const Icon(Icons.picture_as_pdf, color: _akzentBlau),
-            tooltip: 'PDF erstellen',
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Column(
+      body: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_kgv.aktiv &&
-              !_kgvVerbindet &&
-              (_ordnerNichtErreichbar || _kgvOffline))
-            _buildVerbindungsBand(),
+          _buildSeitenleiste(kompakt: kompakt),
           Expanded(
-            child: Row(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildSeitenleiste(kompakt: kompakt),
+                ValueListenableBuilder<double>(
+                  valueListenable: _schriftFaktor,
+                  builder: (context, faktor, _) => SvgKopfzeile(
+                    speicherort: _buildSpeicherortMarke(kompakt: kompakt),
+                    schriftFaktor: faktor,
+                    onSchriftFaktor: _schriftFaktorSetzen,
+                    aktionen: [
+                      IconButton(
+                        onPressed: _createPdf,
+                        icon: const Icon(Icons.picture_as_pdf, color: _akzentBlau),
+                        tooltip: 'PDF erstellen',
+                      ),
+                    ],
+                  ),
+                ),
+                if (_kgv.aktiv &&
+                    !_kgvVerbindet &&
+                    (_ordnerNichtErreichbar || _kgvOffline))
+                  _buildVerbindungsBand(),
                 Expanded(child: _buildSeiteninhalt(selectedReview)),
               ],
             ),
