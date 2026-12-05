@@ -20,7 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:svg_datenordner/svg_datenordner.dart';
 import 'package:svg_oberflaeche/svg_oberflaeche.dart'
-    show SvgSeitenleiste, SvgSeitenleistenEintrag, SvgKopfzeile, zeigeVereinsdatenAbgleich;
+    show SvgSeitenleiste, SvgSeitenleistenEintrag, SvgKopfzeile, zeigeVereinsdatenAbgleich, SvgEinstellungenSeite, SvgEinstellungsBereich;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_config.dart';
@@ -345,7 +345,8 @@ class _BegehungPageState extends State<BegehungPage>
   /// der Kennung des Speicherorts, für den es festgestellt wurde.
   String _speicherortProblem = '';
   String _speicherortProblemKennung = '';
-  final GlobalKey _speicherortAbschnittKey = GlobalKey();
+  /// Zähler: jede Erhöhung öffnet in den Einstellungen die Ordnerwahl.
+  int _speicherortSprung = 0;
   final TextEditingController _ordnerPfadController = TextEditingController();
 
   /// „Mein Name auf diesem Gerät“: nur hier gespeichert (keine Anmeldung).
@@ -7420,15 +7421,7 @@ class _BegehungPageState extends State<BegehungPage>
 
   void _zuSpeicherortEinstellungen() {
     _seiteWaehlen(_Seite.einstellungen);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = _speicherortAbschnittKey.currentContext;
-      if (ctx != null) {
-        Scrollable.ensureVisible(
-          ctx,
-          duration: const Duration(milliseconds: 300),
-        );
-      }
-    });
+    setState(() => _speicherortSprung++);
   }
 
   /// Gelbes Band, solange der Datenordner (oder die SVGCloud) fehlt. Die
@@ -7717,7 +7710,58 @@ class _BegehungPageState extends State<BegehungPage>
     );
   }
 
-  Widget _buildKgvKarte() {
+  /// Gesamtsicherung des ganzen Datenordners (alle Apps).
+  Widget _buildGesamtsicherungTeil() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+            const Text(
+              GesamtsicherungTexte.menue,
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              GesamtsicherungTexte.erklaerung,
+              style: TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: (_kgvBusy || _gesamtsicherungOrdner == null)
+                      ? null
+                      : _gesamtsicherungErstellen,
+                  icon: const Icon(Icons.inventory_2_outlined),
+                  label: const Text(GesamtsicherungTexte.erstellen),
+                ),
+                OutlinedButton.icon(
+                  onPressed: (_kgvBusy || _gesamtsicherungOrdner == null)
+                      ? null
+                      : _gesamtsicherungZurueckspielen,
+                  icon: const Icon(Icons.settings_backup_restore),
+                  label: const Text(GesamtsicherungTexte.zurueckspielen),
+                ),
+              ],
+            ),
+            if (_gesamtsicherungOrdner == null) ...[
+              const SizedBox(height: 4),
+              const Text(
+                'Gesamtsicherung am Mac oder PC mit verbundenem '
+                'Vereinslaufwerk erstellen.',
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ],
+      ],
+    );
+  }
+
+  /// teil: 'ordner' (Betriebsart, Ordnerwahl, Abgleich), 'gesamtsicherung'
+  /// oder 'speicherorte' – je ein Bereich der einheitlichen Einstellungen.
+  Widget _buildKgvKarte({String teil = 'ordner'}) {
+    if (teil == 'speicherorte') return _buildSpeicherorteBlock();
+    if (teil == 'gesamtsicherung') return _buildGesamtsicherungTeil();
     final verbunden = _kgv.aktiv;
     final lokal = _betriebsart == 'lokal';
     final cloud = _betriebsart == 'svgcloud';
@@ -7799,45 +7843,6 @@ class _BegehungPageState extends State<BegehungPage>
                   ),
               ],
             ),
-            const SizedBox(height: 10),
-            const Text(
-              GesamtsicherungTexte.menue,
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              GesamtsicherungTexte.erklaerung,
-              style: TextStyle(fontSize: 12, color: Colors.black54),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: (_kgvBusy || _gesamtsicherungOrdner == null)
-                      ? null
-                      : _gesamtsicherungErstellen,
-                  icon: const Icon(Icons.inventory_2_outlined),
-                  label: const Text(GesamtsicherungTexte.erstellen),
-                ),
-                OutlinedButton.icon(
-                  onPressed: (_kgvBusy || _gesamtsicherungOrdner == null)
-                      ? null
-                      : _gesamtsicherungZurueckspielen,
-                  icon: const Icon(Icons.settings_backup_restore),
-                  label: const Text(GesamtsicherungTexte.zurueckspielen),
-                ),
-              ],
-            ),
-            if (_gesamtsicherungOrdner == null) ...[
-              const SizedBox(height: 4),
-              const Text(
-                'Gesamtsicherung am Mac oder PC mit verbundenem '
-                'Vereinslaufwerk erstellen.',
-                style: TextStyle(fontSize: 12, color: Colors.black54),
-              ),
-            ],
             if (verbunden) ...[
               const SizedBox(height: 8),
               Wrap(
@@ -7875,8 +7880,6 @@ class _BegehungPageState extends State<BegehungPage>
                 ],
               ),
             ],
-            const SizedBox(height: 12),
-            _buildSpeicherorteBlock(),
             const SizedBox(height: 10),
             _buildStatusZeile(),
             _buildBegehungenZeile(),
@@ -8326,7 +8329,7 @@ class _BegehungPageState extends State<BegehungPage>
         'assets/branding/app_symbol_d1.png',
         fit: BoxFit.cover,
       ),
-      vereinslogo: _vereinslogo,
+      vereinslogo: _pdfLogoVerein ? _vereinslogo : null,
       menue: [
         for (final e in eintraege)
           SvgSeitenleistenEintrag(
@@ -8419,81 +8422,127 @@ class _BegehungPageState extends State<BegehungPage>
 
   /// Alles, was früher verstreut in der App lag: Datenordner, Datensicherung
   /// (Backup erstellen, einlesen, zusammenführen), Export und Zurücksetzen.
+  /// Einheitliche Einstellungsseite (05.12.2026, Baustein svg_oberflaeche):
+  /// Vereinsdaten (Logo zuerst), Mein Name und Gerät, Export und Programm,
+  /// Sicherungen, Ordnerwahl, Speicherorte. Beim ersten Mal alles offen,
+  /// danach merkt sich das Gerät, was zu ist.
   Widget _buildEinstellungenSeite() {
-    return ListView(
-      padding: const EdgeInsets.all(12),
-      children: [
-        _abschnittTitel('Vereinsangaben'),
-        _buildVereinsangabenKarte(),
-        _abschnittTitel('Mein Name'),
-        _buildMeinNameKarte(),
-        _abschnittTitel('Logo'),
-        _buildLogoKarte(),
-        KeyedSubtree(
-          key: _speicherortAbschnittKey,
-          child: _abschnittTitel('Speicherort und Datensicherung'),
-        ),
-        _buildKgvKarte(),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(4, 14, 4, 6),
-          child: Text('Datensicherung', style: TextStyle(fontWeight: FontWeight.w600)),
-        ),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            FilledButton.icon(
-              onPressed: _exportBackupZip,
-              icon: const Icon(Icons.save_alt),
-              label: const Text('Sicherung erstellen'),
-            ),
-            OutlinedButton.icon(
-              onPressed: () => _importBackupZip(),
-              icon: const Icon(Icons.restore),
-              label: const Text('Sicherung einspielen'),
-            ),
-            OutlinedButton.icon(
-              onPressed: _mergeBackupZip,
-              icon: const Icon(Icons.merge_type),
-              label: const Text('Sicherungen zusammenführen'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        _buildBackupListe(),
-        _abschnittTitel('Export'),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilledButton.tonalIcon(
-            onPressed: _exportAllGardenPdfsZip,
-            icon: const Icon(Icons.folder_zip),
-            label: const Text('Garten-PDFs (ZIP) exportieren'),
+    return SvgEinstellungenSeite(
+      titel: 'Einstellungen',
+      untertitel: 'Verein, Name, Sicherungen und Speicherort an einer Stelle.',
+      speicherSchluessel: 'gartenbegehung',
+      oeffneBereich: 'ordner',
+      sprung: _speicherortSprung,
+      bereiche: [
+        SvgEinstellungsBereich(
+          id: 'verein',
+          titel: 'Vereinsdaten',
+          untertitel: 'Logo auf den PDFs und Angaben zum Verein',
+          symbol: Icons.home_work_outlined,
+          inhalt: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildLogoKarte(),
+              const SizedBox(height: 8),
+              _buildVereinsangabenKarte(),
+            ],
           ),
         ),
-        _abschnittTitel('Zurücksetzen'),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
-            onPressed: _confirmResetAllData,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.red.shade700,
-              side: BorderSide(color: Colors.red.shade200),
-            ),
-            icon: const Icon(Icons.warning_amber_rounded),
-            label: const Text('Alles zurücksetzen'),
+        SvgEinstellungsBereich(
+          id: 'name',
+          titel: 'Mein Name und Gerät',
+          untertitel: 'Name im Protokoll, Gerätename für die Gesamtsicherung',
+          symbol: Icons.person_outline,
+          kurz: 'Mein Name',
+          inhalt: _buildMeinNameKarte(),
+        ),
+        SvgEinstellungsBereich(
+          id: 'export',
+          titel: 'Export und Programm',
+          untertitel: 'Garten-PDFs als ZIP, Updates, Zurücksetzen',
+          symbol: Icons.folder_zip_outlined,
+          kurz: 'Export',
+          inhalt: Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              FilledButton.tonalIcon(
+                onPressed: _exportAllGardenPdfsZip,
+                icon: const Icon(Icons.folder_zip),
+                label: const Text('Garten-PDFs (ZIP) exportieren'),
+              ),
+              if (UpdatePruefung.verfuegbar)
+                FilledButton.tonalIcon(
+                  onPressed: () => UpdatePruefung.manuellPruefen(context),
+                  icon: const Icon(Icons.system_update_alt),
+                  label: const Text('Nach Updates suchen'),
+                ),
+              OutlinedButton.icon(
+                onPressed: _confirmResetAllData,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.red.shade700,
+                  side: BorderSide(color: Colors.red.shade200),
+                ),
+                icon: const Icon(Icons.warning_amber_rounded),
+                label: const Text('Alles zurücksetzen'),
+              ),
+            ],
           ),
         ),
-        if (UpdatePruefung.verfuegbar) ...[
-          _abschnittTitel('Programm'),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.tonalIcon(
-              onPressed: () => UpdatePruefung.manuellPruefen(context),
-              icon: const Icon(Icons.system_update_alt),
-              label: const Text('Nach Updates suchen'),
-            ),
+        SvgEinstellungsBereich(
+          id: 'sicherung',
+          titel: 'Sicherungen und Gesamtsicherung',
+          untertitel: 'Gesamtsicherung aller Apps, Sicherung der Begehungen',
+          symbol: Icons.backup_outlined,
+          kurz: 'Sicherungen',
+          inhalt: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildKgvKarte(teil: 'gesamtsicherung'),
+              const SizedBox(height: 16),
+              const Text('Datensicherung',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  FilledButton.icon(
+                    onPressed: _exportBackupZip,
+                    icon: const Icon(Icons.save_alt),
+                    label: const Text('Sicherung erstellen'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _importBackupZip(),
+                    icon: const Icon(Icons.restore),
+                    label: const Text('Sicherung einspielen'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _mergeBackupZip,
+                    icon: const Icon(Icons.merge_type),
+                    label: const Text('Sicherungen zusammenführen'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _buildBackupListe(),
+            ],
           ),
-        ],
+        ),
+        SvgEinstellungsBereich(
+          id: 'ordner',
+          titel: 'Ordnerwahl',
+          untertitel: 'Betriebsart und Datenordner wählen, laden, abgleichen',
+          symbol: Icons.folder_open,
+          inhalt: _buildKgvKarte(teil: 'ordner'),
+        ),
+        SvgEinstellungsBereich(
+          id: 'speicherorte',
+          titel: 'Speicherorte',
+          untertitel: 'Wo die Daten auf diesem Gerät liegen',
+          symbol: Icons.storage_outlined,
+          inhalt: _buildKgvKarte(teil: 'speicherorte'),
+        ),
       ],
     );
   }
