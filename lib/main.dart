@@ -8306,6 +8306,11 @@ class _BegehungPageState extends State<BegehungPage>
         Icons.settings,
         'Einstellungen',
       ),
+    ];
+
+    // Unten, getrennt vom Menü (in allen Apps gleich): Handbuch und
+    // Nutzungsbedingungen, darunter Benutzerblock und Karte des Stadtverbands.
+    final unten = <(_Seite, IconData, IconData, String)>[
       (
         _Seite.handbuch,
         Icons.menu_book_outlined,
@@ -8348,6 +8353,79 @@ class _BegehungPageState extends State<BegehungPage>
       ),
     );
 
+    // Eintrag der schmalen Leiste: nur das Symbol.
+    Widget kompaktEintrag((_Seite, IconData, IconData, String) e) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Tooltip(
+        message: e.$4,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => _seiteWaehlen(e.$1),
+          child: Container(
+            height: 42,
+            decoration: BoxDecoration(
+              color: e.$1 == _seite
+                  ? const Color(0xFFDCEBFF)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              e.$1 == _seite ? e.$3 : e.$2,
+              color: e.$1 == _seite ? blau : const Color(0xFF526A88),
+              size: 22,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Eintrag der breiten Leiste: Pfeil, Symbol und Name (Zeilenumbruch
+    // statt Kürzung).
+    Widget zeile((_Seite, IconData, IconData, String) e) {
+      final gewaehlt = e.$1 == _seite;
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _seiteWaehlen(e.$1),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            decoration: BoxDecoration(
+              color: gewaehlt ? const Color(0xFFDCEBFF) : Colors.transparent,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.chevron_right,
+                  color: gewaehlt ? blau : const Color(0xFF7890AC),
+                  size: 18,
+                ),
+                const SizedBox(width: 10),
+                Icon(
+                  gewaehlt ? e.$3 : e.$2,
+                  color: gewaehlt ? blau : const Color(0xFF6D819C),
+                  size: 19,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    e.$4,
+                    style: TextStyle(
+                      color: gewaehlt ? text : const Color(0xFF526A88),
+                      fontWeight: gewaehlt ? FontWeight.w700 : FontWeight.w500,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     if (kompakt) {
       final rand = MediaQuery.paddingOf(context);
       return Container(
@@ -8373,35 +8451,15 @@ class _BegehungPageState extends State<BegehungPage>
               child: ListView(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 children: [
-                  for (final e in eintraege)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Tooltip(
-                        message: e.$4,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: () =>
-                              _seiteWaehlen(e.$1),
-                          child: Container(
-                            height: 42,
-                            decoration: BoxDecoration(
-                              color: e.$1 == _seite
-                                  ? const Color(0xFFDCEBFF)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(
-                              e.$1 == _seite ? e.$3 : e.$2,
-                              color: e.$1 == _seite
-                                  ? blau
-                                  : const Color(0xFF526A88),
-                              size: 22,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                  for (final e in eintraege) kompaktEintrag(e),
                 ],
+              ),
+            ),
+            const Divider(height: 12, indent: 12, endIndent: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Column(
+                children: [for (final e in unten) kompaktEintrag(e)],
               ),
             ),
             Tooltip(
@@ -8465,108 +8523,120 @@ class _BegehungPageState extends State<BegehungPage>
               ),
               const SizedBox(height: 22),
               Expanded(
-                child: ListView.separated(
-                  itemCount: eintraege.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 4),
-                  itemBuilder: (_, i) {
-                    final e = eintraege[i];
-                    final gewaehlt = e.$1 == _seite;
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () =>
-                          _seiteWaehlen(e.$1),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 11,
-                        ),
-                        decoration: BoxDecoration(
-                          color: gewaehlt
-                              ? const Color(0xFFDCEBFF)
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.chevron_right,
-                              color: gewaehlt
-                                  ? blau
-                                  : const Color(0xFF7890AC),
-                              size: 18,
-                            ),
-                            const SizedBox(width: 10),
-                            Icon(
-                              gewaehlt ? e.$3 : e.$2,
-                              color: gewaehlt
-                                  ? blau
-                                  : const Color(0xFF6D819C),
-                              size: 19,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                e.$4,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: gewaehlt
-                                      ? text
-                                      : const Color(0xFF526A88),
-                                  fontWeight: gewaehlt
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  fontSize: 13,
+                child: ListView(
+                  children: [for (final e in eintraege) zeile(e)],
+                ),
+              ),
+              const SizedBox(height: 8),
+              // Unterer Block: wird bei kleiner Höhe oder großer Schrift
+              // scrollbar, statt zu überlaufen.
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.62,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final e in unten) zeile(e),
+                      const SizedBox(height: 8),
+                      // Benutzerblock: Mein Name dieses Geräts (die App hat
+                      // keine Anmeldung) und Verein.
+                      InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => _seiteWaehlen(_Seite.einstellungen),
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: rahmen),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                Icons.person_outline,
+                                color: blau,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _meinName.trim().isEmpty
+                                          ? 'Mein Name nicht eingetragen'
+                                          : _meinName.trim(),
+                                      style: const TextStyle(
+                                        color: text,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    if (_vereinController.text.trim().isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 2),
+                                        child: Text(
+                                          _vereinController.text.trim(),
+                                          style: const TextStyle(
+                                            color: Color(0xFF526A88),
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
                                 ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      // Karte des Stadtverbands (in allen Apps gleich): Logo,
+                      // Stadtverband, App-Name, Version mit Build, Stand.
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: rahmen),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Image.asset(
+                              AppConfig.current.logoAsset,
+                              width: 40,
+                              height: 40,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) =>
+                                  const SizedBox.shrink(),
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              Nutzungsbedingungen.rechteinhaber,
+                              style: TextStyle(
+                                color: Color(0xFF526A88),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '${Nutzungsbedingungen.appName}\nVersion $version\nStand $kProgrammStand',
+                              style: const TextStyle(
+                                color: Color(0xFF8CA0B8),
+                                fontSize: 11,
                               ),
                             ),
                           ],
                         ),
                       ),
-                    );
-                  },
-                ),
-              ),
-              // Fußblock (in allen Apps gleich): Logo des Stadtverbands, Name des
-              // Stadtverbands, [Benutzer und Funktion nur mit Anmeldung – hier
-              // keine], App-Name, Version mit Build, Datum und Uhrzeit des
-              // Programmstands.
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: rahmen),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Image.asset(
-                      AppConfig.current.logoAsset,
-                      width: 40,
-                      height: 40,
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      Nutzungsbedingungen.rechteinhaber,
-                      style: TextStyle(
-                        color: Color(0xFF526A88),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${Nutzungsbedingungen.appName}\nVersion $version\nStand $kProgrammStand',
-                      style: const TextStyle(
-                        color: Color(0xFF8CA0B8),
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ],
