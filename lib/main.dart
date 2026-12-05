@@ -365,6 +365,10 @@ class _BegehungPageState extends State<BegehungPage>
   static const String _zuletztGespeichertSchluessel = 'zuletzt_gespeichert_ms';
   Uint8List? _vereinslogo;
 
+  /// Logo des Stadtverbands (für die Seitenleiste, wenn „Stadtverband“
+  /// gewählt ist).
+  Uint8List? _verbandLogo;
+
   /// Woher das Vereinslogo stammt: 'eigene' (in den Einstellungen gewählt),
   /// 'datenordner' (Ordner „logos“) oder null (keins vorhanden).
   String? _vereinslogoQuelle;
@@ -5606,6 +5610,10 @@ class _BegehungPageState extends State<BegehungPage>
 
   Future<void> _logoEinstellungLaden() async {
     try {
+      final b = await rootBundle.load(AppConfig.current.logoAsset);
+      _verbandLogo = b.buffer.asUint8List();
+    } catch (_) {}
+    try {
       final prefs = await SharedPreferences.getInstance();
       _pdfLogoVerein = prefs.getBool('pdfLogoVerein') ?? true;
       _datenordnerLogoAus = prefs.getBool('logoDatenordnerAus') ?? false;
@@ -8329,7 +8337,7 @@ class _BegehungPageState extends State<BegehungPage>
         'assets/branding/app_symbol_d1.png',
         fit: BoxFit.cover,
       ),
-      vereinslogo: _pdfLogoVerein ? _vereinslogo : null,
+      vereinslogo: _pdfLogoVerein ? (_vereinslogo ?? _verbandLogo) : _verbandLogo,
       menue: [
         for (final e in eintraege)
           SvgSeitenleistenEintrag(
