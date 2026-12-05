@@ -19,6 +19,8 @@ import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:svg_datenordner/svg_datenordner.dart';
+import 'package:svg_oberflaeche/svg_oberflaeche.dart'
+    show SvgSeitenleiste, SvgSeitenleistenEintrag;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_config.dart';
@@ -5676,8 +5678,8 @@ class _BegehungPageState extends State<BegehungPage>
     setState(() => _vereinslogo = logo);
     _showMessage(
       logo == null
-          ? 'Das Vereinslogo ist entfernt. Die Seitenleiste zeigt wieder das '
-              'App-Symbol, die PDFs das Logo des Stadtverbands.'
+          ? 'Das Vereinslogo ist entfernt. Die PDFs tragen wieder das Logo '
+              'des Stadtverbands.'
           : 'Das gewählte Logo ist entfernt. Jetzt gilt das Logo aus dem '
               'Datenordner.',
     );
@@ -5740,8 +5742,7 @@ class _BegehungPageState extends State<BegehungPage>
                       'deshalb vorerst das Logo des Stadtverbands.'
                   : 'Das Logo des Stadtverbands ist der Platzhalter für das '
                       'Vereinslogo. Mit „Vereinslogo“ tragen alle PDFs das Logo '
-                      'deines Vereins. Die Seitenleiste zeigt es oben links, '
-                      'sobald eines vorhanden ist.',
+                      'deines Vereins.',
               style: const TextStyle(fontSize: 12),
             ),
             const SizedBox(height: 8),
@@ -8278,16 +8279,11 @@ class _BegehungPageState extends State<BegehungPage>
     });
   }
 
-  /// Seitenleiste im Aufbau des Kassenbuchs: Pfeil, Symbol und Name je Seite;
-  /// kompakt nur die Symbole. Unten ein Block mit Version und Stand
-  /// (Datum und Uhrzeit des letzten Commits, siehe lib/programm_stand.dart
-  /// und .githooks/pre-commit).
+  /// Einheitliche Seitenleiste (05.12.2026): kommt aus dem Baustein
+  /// svg_oberflaeche (SvgSeitenleiste) und sieht in allen vier Apps gleich
+  /// aus. Hier wird nur das Menü der Gartenbegehung übergeben. Aussehen nicht
+  /// hier ändern, sondern im Baustein.
   Widget _buildSeitenleiste({required bool kompakt}) {
-    const blau = _akzentBlau;
-    const text = Color(0xFF172B4D);
-    const hintergrund = Color(0xFFF1F5FB);
-    const rahmen = Color(0xFFD5DEEA);
-
     // (Seite, Symbol, Symbol gewählt, Name)
     final eintraege = <(_Seite, IconData, IconData, String)>[
       (_Seite.begehung, Icons.fact_check_outlined, Icons.fact_check, 'Begehung'),
@@ -8307,342 +8303,42 @@ class _BegehungPageState extends State<BegehungPage>
         'Einstellungen',
       ),
     ];
-
-    // Unten, getrennt vom Menü (in allen Apps gleich): Handbuch und
-    // Nutzungsbedingungen, darunter Benutzerblock und Karte des Stadtverbands.
-    final unten = <(_Seite, IconData, IconData, String)>[
-      (
-        _Seite.handbuch,
-        Icons.menu_book_outlined,
-        Icons.menu_book,
-        'Handbuch',
-      ),
-      (
-        _Seite.nutzungsbedingungen,
-        Icons.policy_outlined,
-        Icons.policy,
-        'Nutzungsbedingungen',
-      ),
-    ];
-
     final version = GartenbegehungApp.appVersion.replaceFirst(
       RegExp(r'^v\s*'),
       '',
     );
-    // Oben links: Logo der App, bis ein Vereinslogo eingetragen ist; dann das
-    // Vereinslogo (eigene Datei oder Ordner „logos“ im Datenordner).
-    final symbolKopf = ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: SizedBox(
-        width: 34,
-        height: 34,
-        child: _vereinslogo != null
-            ? ColoredBox(
-                color: Colors.white,
-                child: Image.memory(
-                  _vereinslogo!,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) =>
-                      Image.asset('assets/branding/app_symbol_d1.png'),
-                ),
-              )
-            : Image.asset(
-                'assets/branding/app_symbol_d1.png',
-                fit: BoxFit.cover,
-              ),
+    return SvgSeitenleiste(
+      kompakt: kompakt,
+      appName: Nutzungsbedingungen.appName,
+      appSymbol: Image.asset(
+        'assets/branding/app_symbol_d1.png',
+        fit: BoxFit.cover,
       ),
-    );
-
-    // Eintrag der schmalen Leiste: nur das Symbol.
-    Widget kompaktEintrag((_Seite, IconData, IconData, String) e) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Tooltip(
-        message: e.$4,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: () => _seiteWaehlen(e.$1),
-          child: Container(
-            height: 42,
-            decoration: BoxDecoration(
-              color: e.$1 == _seite
-                  ? const Color(0xFFDCEBFF)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              e.$1 == _seite ? e.$3 : e.$2,
-              color: e.$1 == _seite ? blau : const Color(0xFF526A88),
-              size: 22,
-            ),
+      menue: [
+        for (final e in eintraege)
+          SvgSeitenleistenEintrag(
+            titel: e.$4,
+            symbol: e.$2,
+            symbolGewaehlt: e.$3,
+            gewaehlt: e.$1 == _seite,
+            onTap: () => _seiteWaehlen(e.$1),
           ),
-        ),
+      ],
+      onHandbuch: () => _seiteWaehlen(_Seite.handbuch),
+      handbuchGewaehlt: _seite == _Seite.handbuch,
+      onNutzungsbedingungen: () => _seiteWaehlen(_Seite.nutzungsbedingungen),
+      nutzungsbedingungenGewaehlt: _seite == _Seite.nutzungsbedingungen,
+      benutzerName: _meinName,
+      verein: _vereinController.text,
+      onBenutzer: () => _seiteWaehlen(_Seite.einstellungen),
+      verbandLogo: Image.asset(
+        AppConfig.current.logoAsset,
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
       ),
-    );
-
-    // Eintrag der breiten Leiste: Pfeil, Symbol und Name (Zeilenumbruch
-    // statt Kürzung).
-    Widget zeile((_Seite, IconData, IconData, String) e) {
-      final gewaehlt = e.$1 == _seite;
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => _seiteWaehlen(e.$1),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-            decoration: BoxDecoration(
-              color: gewaehlt ? const Color(0xFFDCEBFF) : Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.chevron_right,
-                  color: gewaehlt ? blau : const Color(0xFF7890AC),
-                  size: 18,
-                ),
-                const SizedBox(width: 10),
-                Icon(
-                  gewaehlt ? e.$3 : e.$2,
-                  color: gewaehlt ? blau : const Color(0xFF6D819C),
-                  size: 19,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    e.$4,
-                    style: TextStyle(
-                      color: gewaehlt ? text : const Color(0xFF526A88),
-                      fontWeight: gewaehlt ? FontWeight.w700 : FontWeight.w500,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    if (kompakt) {
-      final rand = MediaQuery.paddingOf(context);
-      return Container(
-        width: 64 + rand.left,
-        padding: EdgeInsets.only(
-          left: rand.left,
-          top: 8,
-          bottom: rand.bottom + 8,
-        ),
-        decoration: const BoxDecoration(
-          color: hintergrund,
-          border: Border(right: BorderSide(color: rahmen)),
-        ),
-        child: Column(
-          children: [
-            Tooltip(
-              message:
-                  'Gartenbegehung · Version $version · Stand $kProgrammStand',
-              child: symbolKopf,
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                children: [
-                  for (final e in eintraege) kompaktEintrag(e),
-                ],
-              ),
-            ),
-            const Divider(height: 12, indent: 12, endIndent: 12),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Column(
-                children: [for (final e in unten) kompaktEintrag(e)],
-              ),
-            ),
-            Tooltip(
-              message:
-                  '${Nutzungsbedingungen.rechteinhaber}\n${Nutzungsbedingungen.appName}\nVersion $version\nStand $kProgrammStand',
-              child: Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Image.asset(
-                  AppConfig.current.logoAsset,
-                  width: 32,
-                  height: 32,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Container(
-      width: 265,
-      decoration: const BoxDecoration(
-        color: hintergrund,
-        border: Border(right: BorderSide(color: rahmen)),
-      ),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 18, 10, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  symbolKopf,
-                  const SizedBox(width: 10),
-                  const Expanded(
-                    child: Text(
-                      'Gartenbegehung',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: text,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Padding(
-                padding: const EdgeInsets.only(left: 44),
-                child: Text(
-                  GartenbegehungApp.organizationName,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Color(0xFF6D819C), fontSize: 11),
-                ),
-              ),
-              const SizedBox(height: 22),
-              Expanded(
-                child: ListView(
-                  children: [for (final e in eintraege) zeile(e)],
-                ),
-              ),
-              const SizedBox(height: 8),
-              // Unterer Block: wird bei kleiner Höhe oder großer Schrift
-              // scrollbar, statt zu überlaufen.
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(context).height * 0.62,
-                ),
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final e in unten) zeile(e),
-                      const SizedBox(height: 8),
-                      // Benutzerblock: Mein Name dieses Geräts (die App hat
-                      // keine Anmeldung) und Verein.
-                      InkWell(
-                        borderRadius: BorderRadius.circular(10),
-                        onTap: () => _seiteWaehlen(_Seite.einstellungen),
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: rahmen),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Icon(
-                                Icons.person_outline,
-                                color: blau,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      _meinName.trim().isEmpty
-                                          ? 'Mein Name nicht eingetragen'
-                                          : _meinName.trim(),
-                                      style: const TextStyle(
-                                        color: text,
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                    if (_vereinController.text.trim().isNotEmpty)
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 2),
-                                        child: Text(
-                                          _vereinController.text.trim(),
-                                          style: const TextStyle(
-                                            color: Color(0xFF526A88),
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      // Karte des Stadtverbands (in allen Apps gleich): Logo,
-                      // Stadtverband, App-Name, Version mit Build, Stand.
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: rahmen),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Image.asset(
-                              AppConfig.current.logoAsset,
-                              width: 40,
-                              height: 40,
-                              fit: BoxFit.contain,
-                              errorBuilder: (_, __, ___) =>
-                                  const SizedBox.shrink(),
-                            ),
-                            const SizedBox(height: 8),
-                            const Text(
-                              Nutzungsbedingungen.rechteinhaber,
-                              style: TextStyle(
-                                color: Color(0xFF526A88),
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              '${Nutzungsbedingungen.appName}\nVersion $version\nStand $kProgrammStand',
-                              style: const TextStyle(
-                                color: Color(0xFF8CA0B8),
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      rechteinhaber: Nutzungsbedingungen.rechteinhaber,
+      version: version,
+      programmStand: kProgrammStand,
     );
   }
 

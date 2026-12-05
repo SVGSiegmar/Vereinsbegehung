@@ -46,6 +46,11 @@ dependencies:
     git:
       url: https://github.com/SVGSiegmar/svg_datenordner.git
       ref: 0.11.1
+  # Einheitliche Seitenleiste aller vier Apps (05.12.2026)
+  svg_oberflaeche:
+    git:
+      url: https://github.com/SVGSiegmar/svg_oberflaeche.git
+      ref: 0.3.0
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
