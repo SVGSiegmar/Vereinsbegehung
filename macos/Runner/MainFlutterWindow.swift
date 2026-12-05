@@ -43,6 +43,8 @@ class MainFlutterWindow: NSWindow {
       switch call.method {
       case "merke":
         result(OrdnerZugriff.merke(pfad: pfad))
+      case "vergiss":
+        result(OrdnerZugriff.vergissAlle())
       case "verbinden":
         // Lesezeichen im Hintergrund einlösen (ohne Meldung von macOS) und den
         // Zugriff neu starten. „einhaengen“ = false: ein nicht verbundenes
@@ -155,6 +157,17 @@ enum OrdnerZugriff {
       UserDefaults.standard.set(gespeichert, forKey: schluessel)
     }
     return antwort
+  }
+
+  /// „Gerät leeren“: beendet den Zugriff auf alle gemerkten Ordner und
+  /// löscht die Lesezeichen. Die Ordner selbst bleiben unverändert.
+  static func vergissAlle() -> Bool {
+    sperre.lock()
+    for (_, url) in aktiv { url.stopAccessingSecurityScopedResource() }
+    aktiv.removeAll()
+    sperre.unlock()
+    UserDefaults.standard.removeObject(forKey: schluessel)
+    return true
   }
 
   static func merke(pfad: String) -> Bool {

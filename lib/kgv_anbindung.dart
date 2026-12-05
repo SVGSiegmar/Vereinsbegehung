@@ -21,6 +21,16 @@ Future<void> ordnerFreigabeMerken(String pfad) async {
   }
 }
 
+/// „Gerät leeren“: vergisst alle gemerkten Ordnerfreigaben (nur Mac).
+Future<void> ordnerFreigabenVergessen() async {
+  if (!Platform.isMacOS) return;
+  try {
+    await _macOrdnerKanal.invokeMethod<bool>('vergiss');
+  } catch (_) {
+    // nichts gemerkt oder nicht erreichbar: nichts zu vergessen
+  }
+}
+
 /// Ergebnis von [macOrdnerZugriffHerstellen].
 class MacZugriff {
   const MacZugriff(this.status, {this.pfad = '', this.fehler = ''});

@@ -381,6 +381,10 @@ class _BegehungPageState extends State<BegehungPage>
   /// verwendet (die Datei dort gehört der Verwaltung und wird nie gelöscht).
   bool _datenordnerLogoAus = false;
   bool _kgvBusy = false;
+
+  /// true, sobald „Gerät leeren“ ausgeführt wurde: bis zum Neustart wird nichts
+  /// mehr gespeichert oder abgelegt (sonst käme der Stand zurück).
+  bool _geraetGeleert = false;
   String _betriebsart = '';
 
   DateTime _datum = DateTime.now();
@@ -564,6 +568,7 @@ class _BegehungPageState extends State<BegehungPage>
       : 'lokal:${_lokalDatenordner?.wurzel ?? ''}';
 
   Future<bool> _begehungOrtBereit({bool schreiben = true}) async {
+    if (_geraetGeleert) return false;
     if (_kgv.aktiv) return _ablageBereit(schreiben: schreiben);
     final o = _lokalDatenordner;
     return o != null && await o.erreichbar();
@@ -1083,6 +1088,7 @@ class _BegehungPageState extends State<BegehungPage>
     bool hervorheben = false,
     bool rot = false,
     bool nurOk = false,
+    String abbrechenText = GesamtsicherungTexte.abbrechen,
   }) async {
     final antwort = await showDialog<bool>(
       context: context,
@@ -1105,7 +1111,7 @@ class _BegehungPageState extends State<BegehungPage>
           if (!nurOk)
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text(GesamtsicherungTexte.abbrechen),
+              child: Text(abbrechenText),
             ),
           FilledButton(
             style: rot
@@ -1127,8 +1133,9 @@ class _BegehungPageState extends State<BegehungPage>
       void Function(int erledigt, int gesamt) fortschritt,
       bool Function() abgebrochen,
     )
-    arbeit,
-  ) async {
+    arbeit, {
+    bool abbrechbar = true,
+  }) async {
     final stand = ValueNotifier<(int, int)>((0, 0));
     final abbrechenWunsch = ValueNotifier<bool>(false);
     showDialog<void>(
@@ -1156,6 +1163,7 @@ class _BegehungPageState extends State<BegehungPage>
             ),
           ),
           actions: [
+            if (abbrechbar)
             ValueListenableBuilder<bool>(
               valueListenable: abbrechenWunsch,
               builder: (context, wunsch, child) => TextButton(
@@ -1261,6 +1269,169 @@ class _BegehungPageState extends State<BegehungPage>
       _showMessage('Gesamtsicherung fehlgeschlagen: ${_fehlerKlartext(e)}');
     } finally {
       if (mounted) setState(() => _kgvBusy = false);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Gerät leeren (svg_datenordner ab 0.13.0, Einstellungen › Sicherungen)
+  // ------------------------------------------------------------------
+
+  /// Datenbereich dieser App auf diesem Gerät. iPad, iPhone, Android und Mac
+  /// (Sandbox): Application Support und Dokumente der App. Windows und Linux:
+  /// Dokumente sind der Benutzerordner – dort nur die eigenen Unterordner.
+  Future<GeraetLeeren> _geraetLeerenBauen() async {
+    final prefs = await SharedPreferences.getInstance();
+    final docs = await getApplicationDocumentsDirectory();
+    final t = Platform.pathSeparator;
+    final eigenerDokumenteOrdner =
+        Platform.isIOS || Platform.isAndroid || Platform.isMacOS;
+    return GeraetLeeren(
+      app: 'Gartenbegehung',
+      appVersion: GartenbegehungApp.appVersion,
+      datenbereich: [
+        await getApplicationSupportDirectory(),
+        if (eigenerDokumenteOrdner)
+          docs
+        else
+          for (final n in const [
+            'garden_photos',
+            'PDFs',
+            'Backups',
+            'Vereinslogo',
+            'Datenordner',
+            'svgcloud',
+            'backup_merge_photos',
+            'backup_restore_photos',
+          ])
+            Directory('${docs.path}$t$n'),
+      ],
+      einstellungen: {for (final k in prefs.getKeys()) k: prefs.get(k)},
+      einstellungenLeeren: () async {
+        // SVGCloud-Zugang im sicheren Speicher (Schlüsselbund) und Zwischenspeicher
+        try {
+          await _kgv.cloud.entkoppeln();
+        } catch (_) {}
+        try {
+          await SicherheitsTokenSpeicher().loeschen();
+        } catch (_) {}
+        // gemerkte Ordnerfreigaben (Mac)
+        await ordnerFreigabenVergessen();
+        await prefs.clear();
+      },
+      geschuetzt: [
+        if (_kgv.aktiv && !_kgv.istCloud && _kgv.pfad.isNotEmpty) _kgv.pfad,
+      ],
+      lokalerDatenordner: _kgv.aktiv ? null : _lokalDatenordner?.wurzel,
+      geraet: _geraeteName.trim().isEmpty ? null : _geraeteName.trim(),
+    );
+  }
+
+  /// Ziel der Sicherung vor dem Leeren. Mobil: Zwischenordner (danach über
+  /// „Teilen“ speichern). Sonst Ordnerwahl; ein Ordner im Datenbereich der App
+  /// wird abgelehnt, weil die Sicherung dort mit gelöscht würde.
+  Future<String?> _geraetLeerenZiel(GeraetLeeren g) async {
+    if (Platform.isIOS || Platform.isAndroid) {
+      final tmp = await getTemporaryDirectory();
+      final d = Directory('${tmp.path}${Platform.pathSeparator}geraet_leeren');
+      if (!await d.exists()) await d.create(recursive: true);
+      return d.path;
+    }
+    while (true) {
+      final w = await FilePicker.getDirectoryPath(
+        dialogTitle: GeraetLeerenTexte.zielWaehlen,
+        initialDirectory: await dialogStartOrdner('gesamtsicherung'),
+      );
+      if (w == null || !mounted) return null;
+      if (!g.liegtImDatenbereich(w)) return w;
+      await _gesamtsicherungFrage(
+        titel: 'Gerät leeren',
+        text:
+            'Dieser Ordner liegt im Datenbereich der App und würde mit geleert. '
+            'Bitte einen anderen Ort wählen, am besten einen USB-Stick oder „Downloads“.',
+        ja: 'OK',
+        nurOk: true,
+      );
+      if (!mounted) return null;
+    }
+  }
+
+  /// „Gerät leeren …“: Bericht und Rückfrage, Ziel wählen, Sicherung anlegen
+  /// und prüfen, dann Datenbereich und Einstellungen entfernen. Danach sind
+  /// keine Aktionen mehr möglich, bis die App neu gestartet ist.
+  Future<void> _geraetLeeren() async {
+    if (_geraetGeleert || _kgvBusy) return;
+    setState(() => _kgvBusy = true);
+    var gesperrt = false;
+    try {
+      final g = await _geraetLeerenBauen();
+      final bericht = await g.pruefen();
+      if (!mounted) return;
+      if (!await _gesamtsicherungFrage(
+        titel: 'Gerät leeren',
+        text: '${bericht.text}\n\n${GeraetLeerenTexte.rueckfrage}',
+        ja: GeraetLeerenTexte.bestaetigen,
+        abbrechenText: GeraetLeerenTexte.abbrechen,
+        hervorheben: true,
+        rot: true,
+      )) {
+        return;
+      }
+      final ziel = await _geraetLeerenZiel(g);
+      if (ziel == null || !mounted) return;
+
+      // Ab hier schreibt die App nichts mehr (Speichern, Ablage, Abgleich).
+      _geraetGeleert = true;
+      gesperrt = true;
+      _begehungAblageTimer?.cancel();
+      _begehungZaehlTimer?.cancel();
+      final e = await _gesamtsicherungMitFortschritt(
+        GeraetLeerenTexte.laeuft,
+        (fortschritt, abgebrochen) =>
+            g.ausfuehren(ziel, bestaetigt: true, fortschritt: fortschritt),
+        abbrechbar: false,
+      );
+      gesperrt = false;
+      _verbindungsTimer?.cancel();
+      final mobil = Platform.isIOS || Platform.isAndroid;
+      if (mobil) await _dateiTeilen(e.sicherung, mime: 'application/zip');
+      if (!mounted) return;
+      // Kein Schließen: die App muss neu gestartet werden.
+      unawaited(
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => PopScope(
+            canPop: false,
+            child: AlertDialog(
+              title: const Text('Gerät geleert'),
+              content: SingleChildScrollView(child: Text(e.text)),
+              actions: [
+                if (mobil)
+                  TextButton(
+                    onPressed: () =>
+                        _dateiTeilen(e.sicherung, mime: 'application/zip'),
+                    child: const Text('Sicherung speichern …'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } on GeraetLeerenFehler catch (f) {
+      if (gesperrt) _geraetGeleert = false;
+      if (mounted) {
+        await _gesamtsicherungFrage(
+          titel: 'Gerät leeren',
+          text: f.text,
+          ja: 'OK',
+          nurOk: true,
+        );
+      }
+    } catch (e) {
+      if (gesperrt) _geraetGeleert = false;
+      _showMessage('Gerät leeren fehlgeschlagen: ${_fehlerKlartext(e)}');
+    } finally {
+      if (mounted && !_geraetGeleert) setState(() => _kgvBusy = false);
     }
   }
 
@@ -1917,7 +2088,7 @@ class _BegehungPageState extends State<BegehungPage>
   }
 
   Future<void> _saveData() async {
-    if (_isLoadingData) return;
+    if (_isLoadingData || _geraetGeleert) return;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       GartenbegehungApp.storageKey,
@@ -2369,6 +2540,7 @@ class _BegehungPageState extends State<BegehungPage>
   /// [schreiben] = false: nur lesen (z. B. Begehungen aus dem Ordner holen);
   /// dann entfällt die Kennungs-Sperre der lokalen Daten.
   Future<bool> _ablageBereit({bool schreiben = true}) async {
+    if (_geraetGeleert) return false;
     try {
       if (_kgv.istCloud) {
         return await _kgv.cloud.gekoppelt() &&
@@ -8534,7 +8706,25 @@ class _BegehungPageState extends State<BegehungPage>
               ),
               const SizedBox(height: 12),
               _buildBackupListe(),
+              const SizedBox(height: 16),
+              const Divider(),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: (_kgvBusy || _geraetGeleert) ? null : _geraetLeeren,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.red.shade700,
+                  side: BorderSide(color: Colors.red.shade200),
+                ),
+                icon: const Icon(Icons.cleaning_services_outlined),
+                label: const Text(GeraetLeerenTexte.knopf),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                GeraetLeerenTexte.erklaerung,
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
             ],
+
           ),
         ),
         SvgEinstellungsBereich(
