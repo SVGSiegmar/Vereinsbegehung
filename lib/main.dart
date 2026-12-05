@@ -20,7 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:svg_datenordner/svg_datenordner.dart';
 import 'package:svg_oberflaeche/svg_oberflaeche.dart'
-    show SvgSeitenleiste, SvgSeitenleistenEintrag, SvgKopfzeile;
+    show SvgSeitenleiste, SvgSeitenleistenEintrag, SvgKopfzeile, zeigeVereinsdatenAbgleich;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_config.dart';
@@ -5341,6 +5341,71 @@ class _BegehungPageState extends State<BegehungPage>
         _vereinslogo = logo;
         _ordnerPfadController.text = _kgv.ordner != null ? _kgv.pfad : '';
       });
+    }
+    if (_kgv.aktiv && !ordnerWeg && !offline && fehler.isEmpty) {
+      await _vereinsdatenAbgleichen();
+    }
+  }
+
+  /// Gemeinsame Vereinsdaten (05.12.2026, Baustein svg_datenordner): gleich
+  /// in allen vier Apps. Die Gartenbegehung führt davon nur den Vereinsnamen;
+  /// das Vereinslogo liest sie ohnehin aus logos/. Eine neu dazugenommene
+  /// Gartenbegehung übernimmt den Namen, ohne dass er neu eingetippt wird.
+  Future<void> _vereinsdatenAbgleichen() async {
+    if (!_kgv.aktiv || !mounted) return;
+    try {
+      final SvgVereinsdatenOrt ort = _kgv.istCloud
+          ? SvgVereinsdatenInDerCloud(
+              vereinDatei: await _kgv.cloud.daten('daten/verein.json'),
+              speicher: _kgv.cloud.verbindung,
+            )
+          : SvgVereinsdatenImOrdner(_kgv.ordner!, app: 'Gartenbegehung');
+      final prefs = await SharedPreferences.getInstance();
+      const schluessel = 'vereinsdaten_abgleich_v1';
+      final erledigt = prefs.getString(schluessel) == _kgv.ablageKennung;
+      final von = [
+        'Gartenbegehung',
+        if (_meinName.trim().isNotEmpty) _meinName.trim(),
+      ].join(' · ');
+      var stand = await SvgVereinsdatenAbgleich.pruefen(
+        ort: ort,
+        appWerte: {'vereinsname': _vereinController.text.trim()},
+        schonAbgeglichen: erledigt,
+        geaendertVon: von,
+        benutzer: _meinName,
+      );
+      if (stand.schritt == SvgVereinsdatenSchritt.abgleichNoetig) {
+        if (!mounted) return;
+        final wahl = await zeigeVereinsdatenAbgleich(
+          context,
+          appName: 'Gartenbegehung',
+          bezeichnung: SvgVereinsdaten.bezeichnung,
+          felder: stand.felder,
+          gemeinsam: stand.werte,
+          app: stand.appWerte,
+        );
+        if (wahl == null) return;
+        stand = await SvgVereinsdatenAbgleich.anwenden(
+          ort: ort,
+          stand: stand,
+          nimmApp: wahl.app,
+          geaendertVon: von,
+          benutzer: _meinName,
+        );
+      }
+      if (stand.schritt == SvgVereinsdatenSchritt.nichts) return;
+      await prefs.setString(schluessel, _kgv.ablageKennung);
+      final name = (stand.werte['vereinsname'] ?? '').trim();
+      if (name.isNotEmpty && name != _vereinController.text.trim() && mounted) {
+        // Ohne Stempel der laufenden Begehung: es ist dieselbe Angabe.
+        final vorher = _kopfOhneStempel;
+        _kopfOhneStempel = true;
+        _vereinController.text = name;
+        _kopfOhneStempel = vorher;
+        setState(() {});
+      }
+    } catch (_) {
+      // Vereinsdaten sind eine Erleichterung; ein Fehler hier hält nichts auf.
     }
   }
 
