@@ -8326,6 +8326,7 @@ class _BegehungPageState extends State<BegehungPage>
         'assets/branding/app_symbol_d1.png',
         fit: BoxFit.cover,
       ),
+      vereinslogo: _vereinslogo,
       menue: [
         for (final e in eintraege)
           SvgSeitenleistenEintrag(
