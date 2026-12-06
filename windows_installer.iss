@@ -1,4 +1,4 @@
-﻿; Gartenbegehung fuer Vereine - Windows-Installer (Inno Setup 6)
+﻿; Gartenbegehung - Windows-Installer (Inno Setup 6)
 ; Liegt im Projektordner. Alle Pfade sind relativ zu dieser Datei.
 ;
 ; Bau ueber GitHub Actions (Workflow "Build Release"): Die Version kommt dort
@@ -8,9 +8,9 @@
 ;   flutter pub get
 ;   flutter build windows --release
 ; Dann diese Datei mit Inno Setup oeffnen und "Compile" (oder: iscc windows_installer.iss).
-; Ergebnis: installer\Gartenbegehung_Vereine_Setup_<Version>_<x64|arm64>.exe
+; Ergebnis: installer\Gartenbegehung_Setup_<Version>_<x64|arm64>.exe
 
-#define MyAppName "Gartenbegehung für Vereine"
+#define MyAppName "Gartenbegehung"
 #ifndef MyAppVersion
   #define MyAppVersion "4.1.0"
 #endif
@@ -41,7 +41,7 @@ DisableProgramGroupPage=yes
 DirExistsWarning=no
 PrivilegesRequired=admin
 OutputDir={#SourcePath}installer
-OutputBaseFilename=Gartenbegehung_Vereine_Setup_{#MyAppVersion}_{#MyArch}
+OutputBaseFilename=Gartenbegehung_Setup_{#MyAppVersion}_{#MyArch}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

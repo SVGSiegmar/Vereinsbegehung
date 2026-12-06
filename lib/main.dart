@@ -2151,6 +2151,7 @@ class _BegehungPageState extends State<BegehungPage>
   }) {
     _begehungStempeln();
     return {
+      'app': AppConfig.current.sicherungsKennung,
       'datum': _datum.toIso8601String(),
       'verein': _vereinController.text,
       'teilnehmer': _teilnehmerController.text,
@@ -3387,6 +3388,20 @@ class _BegehungPageState extends State<BegehungPage>
       final backupMap =
           jsonDecode(utf8.decode(jsonFile.content as List<int>))
               as Map<String, dynamic>;
+
+      // Sicherung einer anderen Ausgabe (z. B. Vereinsbegehung) nicht
+      // einspielen. Ältere Sicherungen ohne Eintrag „app“ gelten als eigene.
+      final fremdeApp = backupMap['app'];
+      if (fremdeApp is String &&
+          fremdeApp.isNotEmpty &&
+          fremdeApp != AppConfig.current.sicherungsKennung) {
+        _showMessage(
+          'Diese Sicherung stammt aus einer anderen App ($fremdeApp) und kann '
+          'hier nicht eingespielt werden. Die Daten in dieser App sind '
+          'unverändert.',
+        );
+        return;
+      }
 
       final restoreDocs = await getApplicationDocumentsDirectory();
       final restoreDir = Directory(

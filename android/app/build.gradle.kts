@@ -43,7 +43,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        manifestPlaceholders["appName"] = "Gartenbegehungen"
+        manifestPlaceholders["appName"] = "Gartenbegehung"
     }
 
     flavorDimensions += "brand"
@@ -51,7 +51,7 @@ android {
         create("halleVereine") {
             dimension = "brand"
             applicationId = "de.andre.klemmstein.gartenbegehung.hallevereine"
-            manifestPlaceholders["appName"] = "Gartenbegehung für Vereine"
+            manifestPlaceholders["appName"] = "Gartenbegehung"
         }
     }
 
@@ -93,5 +93,5 @@ fun exportSelectedApk(taskName: String, flavor: String, apkName: String) {
 exportSelectedApk(
     "assembleHalleVereineRelease",
     "halleVereine",
-    "Gartenbegehung_Halle_Vereine_ohne_Bewertung.apk",
+    "Gartenbegehung.apk",
 )

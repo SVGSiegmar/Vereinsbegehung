@@ -1,4 +1,4 @@
-# Gartenbegehung für Vereine – Halle/Saale
+# Gartenbegehung – Halle/Saale
 
 Dieser Ordner enthält den Flutter-Quellcode ausschließlich für **Halle Vereine ohne Bewertung**.
 

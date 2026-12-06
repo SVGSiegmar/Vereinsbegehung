@@ -6,6 +6,7 @@ class AppBrand {
     required this.logoAsset,
     required this.storageKey,
     required this.backupFilePrefix,
+    required this.sicherungsKennung,
     required this.includeClubRating,
   });
 
@@ -15,6 +16,11 @@ class AppBrand {
   final String logoAsset;
   final String storageKey;
   final String backupFilePrefix;
+
+  /// Steht in jeder Sicherung (`backup.json`, Schlüssel `app`). Verhindert, dass
+  /// die Sicherung einer anderen Ausgabe (später: Vereinsbegehung) eingespielt
+  /// wird. Sicherungen ohne diesen Eintrag (ältere Fassungen) gelten als eigene.
+  final String sicherungsKennung;
   final bool includeClubRating;
 }
 
@@ -28,11 +34,12 @@ class AppConfig {
 
   static const AppBrand _halleVereine = AppBrand(
     profile: 'halle_vereine',
-    appTitle: 'Gartenbegehung für Vereine',
+    appTitle: 'Gartenbegehung',
     organizationName: 'Stadtverband der Gartenfreunde Halle/Saale e. V.',
     logoAsset: 'assets/branding/halle_saale.png',
     storageKey: 'gartenbegehung_halle_vereine_data',
-    backupFilePrefix: 'gartenbegehung_halle_vereine',
+    backupFilePrefix: 'gartenbegehung',
+    sicherungsKennung: 'gartenbegehung',
     includeClubRating: false,
   );
 

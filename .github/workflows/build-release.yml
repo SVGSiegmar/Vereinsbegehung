@@ -53,13 +53,13 @@ jobs:
           find build/app/outputs -iname "*.apk" -exec ls -la {} \;
           VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
           APK=$(find build/app/outputs -iname "*.apk" | head -1)
-          cp "$APK" "Gartenbegehung_Vereine_${VERSION}.apk"
+          cp "$APK" "Gartenbegehung_${VERSION}.apk"
 
       - name: APK als Artefakt hochladen
         uses: actions/upload-artifact@v5
         with:
           name: Android-APK
-          path: Gartenbegehung_Vereine_*.apk
+          path: Gartenbegehung_*.apk
           retention-days: 90
 
   build-windows:
