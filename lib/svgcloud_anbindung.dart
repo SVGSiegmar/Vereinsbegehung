@@ -298,6 +298,19 @@ class SvgCloudAnbindung {
 
   // ------------------------------------------------- ausstehende Änderungen
 
+  /// Zahl der Dateien, die der letzte Aufruf von [nachholen] übertragen hat.
+  int zuletztUebertragen = 0;
+
+  /// Zahl der Dateien mit Änderungen, die ohne Netz gespeichert wurden und
+  /// noch hochgeladen werden müssen.
+  Future<int> ausstehendeAnzahl() async {
+    var n = 0;
+    for (final p in gemeinsamePfade) {
+      if (await (await daten(p)).hatAusstehendes()) n++;
+    }
+    return n;
+  }
+
   /// Gibt es Änderungen, die ohne Netz gespeichert wurden und noch
   /// hochgeladen werden müssen?
   Future<bool> hatAusstehendes() async {
@@ -312,11 +325,13 @@ class SvgCloudAnbindung {
   /// Ohne Netz oder ohne Kopplung passiert nichts.
   Future<List<String>> nachholen() async {
     final konflikte = <String>[];
+    zuletztUebertragen = 0;
     for (final p in gemeinsamePfade) {
       final d = await daten(p);
       if (!await d.hatAusstehendes()) continue;
       try {
         await d.nachholen();
+        zuletztUebertragen++;
       } on DatenWurdenGeaendert {
         konflikte.add(p);
       }

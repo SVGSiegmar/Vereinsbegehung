@@ -430,6 +430,14 @@ class _BegehungPageState extends State<BegehungPage>
   final Set<String> _fotosAbgelegt = {};
   String _begehungAbgelegtOrdner = '';
   int _begehungenOffen = 0;
+
+  /// Dateien mit Änderungen, die auf die SVGCloud warten.
+  int _cloudWartend = 0;
+
+  /// Der Speicherort war nicht erreichbar: nach dem Wiederverbinden Kurzmeldung
+  /// „n Änderungen übertragen“.
+  bool _nachOffline = false;
+  int _offlineUebertragen = 0;
   String _begehungAblageFehler = '';
   bool _begehungAbgleichLaeuft = false;
   DateTime? _geraetAbgleichZeit;
@@ -601,7 +609,25 @@ class _BegehungPageState extends State<BegehungPage>
         ? 0
         : _begehungenMitInhalt.where((r) => !_begehungImOrdner(r)).length;
     if (n != _begehungenOffen) setState(() => _begehungenOffen = n);
+    if (_kgv.istCloud) unawaited(_cloudWartendAktualisieren());
   }
+
+  Future<void> _cloudWartendAktualisieren() async {
+    try {
+      final n = await _kgv.cloud.ausstehendeAnzahl();
+      if (mounted && n != _cloudWartend) setState(() => _cloudWartend = n);
+    } catch (_) {}
+  }
+
+  /// Alles, was ohne Verbindung auf diesem Gerät wartet: Begehungen und
+  /// Protokolle, die noch nicht im Datenordner liegen, und Dateien mit
+  /// Änderungen, die auf die SVGCloud warten.
+  int get _wartendGesamt =>
+      _begehungenOffen +
+      (_kgv.aktiv
+          ? _fertigeGaerten.where((r) => !_protokollImDatenordner(r)).length
+          : 0) +
+      _cloudWartend;
 
   /// Nach jedem Speichern: kurz danach zählen, etwas später ablegen (wenn der
   /// Datenordner da ist). Offline wird einfach weiter lokal gearbeitet.
@@ -1373,7 +1399,14 @@ class _BegehungPageState extends State<BegehungPage>
       if (!mounted) return;
       if (!await _gesamtsicherungFrage(
         titel: 'Gerät leeren',
-        text: '${bericht.text}\n\n${GeraetLeerenTexte.rueckfrage}',
+        text: [
+          bericht.text,
+          if (_wartendGesamt > 0)
+            'Achtung: $_wartendGesamt ${_wartendGesamt == 1 ? 'Begehung oder Protokoll liegt' : 'Begehungen und Protokolle liegen'} '
+                'noch nicht im Datenordner und ${_wartendGesamt == 1 ? 'steckt' : 'stecken'} danach nur in der Sicherung. '
+                'Besser erst die Verbindung herstellen und übertragen lassen.',
+          GeraetLeerenTexte.rueckfrage,
+        ].join('\n\n'),
         ja: GeraetLeerenTexte.bestaetigen,
         abbrechenText: GeraetLeerenTexte.abbrechen,
         hervorheben: true,
@@ -2660,12 +2693,15 @@ class _BegehungPageState extends State<BegehungPage>
       final weise = await s.arbeitsweise(
         gemeinsamGewaehlt: _kgv.aktiv,
         erreichbar: true,
+        standVorhanden: false,
       );
       final darf = await s.darfLokalenOrdnerBenutzen(
         _lokalDatenordner?.wurzel ?? '',
       );
+      // Gemeinsamer Betrieb vermerkt, aber kein Ordner gewählt: nicht lokal
+      // weiterarbeiten (offline kommt hier nur mit gewähltem Ordner vor).
       final ohneOrdner =
-          weise == Arbeitsweise.nurLesen || weise == Arbeitsweise.keinStand;
+          weise == Arbeitsweise.offline || weise == Arbeitsweise.keinStand;
       if (!mounted) return;
       setState(() {
         _lokalerOrdnerErlaubt = darf && !ohneOrdner;
@@ -5945,6 +5981,7 @@ class _BegehungPageState extends State<BegehungPage>
   Future<void> _verbindungWiederHerstellen({bool manuell = false}) async {
     if (_statusLauf != null) return;
     final war = _verbindungGestoert;
+    if (war) _nachOffline = true;
     if (_kgv.istCloud) await _cloudNachholen();
     await _kgvStatusAktualisieren();
     if (!mounted) return;
@@ -5969,6 +6006,7 @@ class _BegehungPageState extends State<BegehungPage>
     try {
       if (!await _kgv.cloud.gekoppelt()) return;
       final konflikte = await _kgv.cloud.nachholen();
+      _offlineUebertragen += _kgv.cloud.zuletztUebertragen;
       for (final pfad in konflikte) {
         if (!mounted) return;
         await _cloudKonfliktFragen(pfad);
@@ -5989,23 +6027,16 @@ class _BegehungPageState extends State<BegehungPage>
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         title: const Text('Daten wurden geändert'),
-        content: Text(
-          '„$name“ wurde in der SVGCloud inzwischen von einem anderen Gerät '
-          'geändert.${meine == null ? '' : ' Deine Änderungen von ohne Internet liegen noch auf diesem Gerät.'}\n\n'
-          'Neu laden: Der Stand der SVGCloud gilt, deine Änderungen werden '
-          'verworfen.\n'
-          'Meine Fassung: Deine Änderungen werden gespeichert und ersetzen '
-          'den Stand der SVGCloud.',
-        ),
+        content: Text('„$name“\n\n${LokalerStandTexte.konflikt}'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, 'neu'),
-            child: const Text('Neu laden'),
+            child: const Text(LokalerStandTexte.knopfNeuLaden),
           ),
           if (meine != null)
             FilledButton(
               onPressed: () => Navigator.pop(ctx, 'meine'),
-              child: const Text('Meine Fassung'),
+              child: const Text(LokalerStandTexte.knopfMeineFassung),
             ),
         ],
       ),
@@ -7593,11 +7624,21 @@ class _BegehungPageState extends State<BegehungPage>
     }
     _protokollAblageLaeuft = true;
     try {
+      var uebertragen = 0;
       do {
         _protokollNochmal = false;
-        await _begehungenEinmalAbgleichen();
-        await _protokolleEinmalAblegen();
+        uebertragen += await _begehungenEinmalAbgleichen();
+        uebertragen += await _protokolleEinmalAblegen();
       } while (_protokollNochmal && mounted);
+      // Nach einem Verbindungsabbruch: Was gewartet hat, ist übertragen.
+      if (_nachOffline && !_verbindungGestoert && mounted) {
+        uebertragen += _offlineUebertragen;
+        if (uebertragen > 0) {
+          _showMessage(LokalerStandTexte.uebertragen(uebertragen));
+        }
+        _nachOffline = false;
+        _offlineUebertragen = 0;
+      }
     } finally {
       _protokollAblageLaeuft = false;
     }
@@ -7937,18 +7978,15 @@ class _BegehungPageState extends State<BegehungPage>
     final letzter = cloud ? _kgvStand : _ordnerLetzterStand;
     final text = StringBuffer(
       cloud
-          ? 'SVGCloud nicht erreichbar (kein Internet).'
-          : 'Datenordner nicht erreichbar (z. B. VPN aus).',
+          ? 'SVGCloud nicht erreichbar (kein Internet). '
+          : 'Datenordner nicht erreichbar (z. B. VPN aus). ',
     );
     if (letzter != null) {
       text.write(
-        ' Stand vom ${DateFormat('dd.MM.yyyy HH:mm').format(letzter)}.',
+        'Stand vom ${DateFormat('dd.MM.yyyy HH:mm').format(letzter)}. ',
       );
     }
-    text.write(
-      ' Die Begehung läuft auf diesem Gerät weiter; Protokolle werden '
-      'abgelegt, sobald die Verbindung wieder da ist.',
-    );
+    text.write(LokalerStandTexte.offline(wartend: _wartendGesamt));
     if (_macZugriffInfo.isNotEmpty) text.write(' $_macZugriffInfo');
     const text0 = Color(0xFF5C4400);
     return Material(
@@ -8042,7 +8080,7 @@ class _BegehungPageState extends State<BegehungPage>
         } else if (_ordnerNichtErreichbar || (_kgv.istCloud && _kgvOffline)) {
           icon = _kgv.istCloud ? Icons.cloud_off_outlined : Icons.folder_outlined;
           farbe = Colors.black54;
-          text = '$name – nicht erreichbar';
+          text = '$name – ${LokalerStandTexte.markeOffline}';
           hinweis.add(_kgv.istCloud ? _cloudAdresse : _kgv.pfad);
           if (_macZugriffInfo.isNotEmpty) hinweis.add(_macZugriffInfo);
           final letzter = _kgv.istCloud ? _kgvStand : _ordnerLetzterStand;
