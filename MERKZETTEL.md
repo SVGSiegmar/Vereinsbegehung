@@ -150,6 +150,7 @@ Release-Routine: macOS bauen, dann iOS in Xcode; in GitHub Desktop „Changes", 
 - Apple-Fehler 90683: `NSPhotoLibraryUsageDescription` in der iOS-Info.plist.
 - `ITSAppUsesNonExemptEncryption = false` in beiden Info.plist (Backups sind ein normales ZIP ohne Passwortschutz).
 - Das Flutter-Standardsymbol hatte bei der Kleingartenverwaltung zur Ablehnung geführt; iOS und macOS nutzen das Logo des Stadtverbands.
+  6zd. **Update-Prüfung: Liste aller Apps auswerten, eigener User-Agent (6.12.2026; NICHT kompiliert, NICHT getestet; Hinweis aus „Datensync“, Vorbild Kleingartenverwaltung Commit 4dd8c80).** `lib/update_pruefung.dart`, `_abfragen()`: Die Schnittstelle `/wp-json/svav/v1/version` liefert die Liste aller Apps statt des angefragten Eintrags. Ist die Antwort eine Liste (oder ein Objekt mit `apps`-Liste), wird der eigene Eintrag über `id == '6381'` herausgesucht; ein einzelner Eintrag funktioniert wie bisher. Eigener User-Agent „Gartenbegehung/<Version> (<Plattform>)“, weil Sicherheits-Plugins der Website „Dart/… (dart:io)“ gern blocken. Gilt nur für Android und Windows (iOS/macOS prüfen nicht). Zu prüfen: `flutter analyze`; Test mit `--dart-define=UPDATE_TEST_PLATFORM=windows --dart-define=UPDATE_TEST_VERSION=0.0.1` am Mac → Hinweis „neue Version“ erscheint.
 
 ## Arbeitshinweise
 

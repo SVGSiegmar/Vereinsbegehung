@@ -124,16 +124,38 @@ class UpdatePruefung {
         '$_basisAdresse?app=${Uri.encodeQueryComponent(appNummer)}'
         '&plattform=${Uri.encodeQueryComponent(system)}',
       );
+      final eigene = await _eigeneVersion();
       client = HttpClient()..connectionTimeout = _zeitlimit;
       final text = await () async {
         final anfrage = await client!.getUrl(adresse);
+        // 06.12.2026: eigener Name statt „Dart/… (dart:io)“ – Sicherheits-
+        // Plugins der Website blocken sonst gern.
+        anfrage.headers.set(
+          HttpHeaders.userAgentHeader,
+          'Gartenbegehung/${eigene ?? '?'} ($system)',
+        );
         anfrage.headers.set(HttpHeaders.acceptHeader, 'application/json');
         final antwort = await anfrage.close();
         if (antwort.statusCode != 200) return null;
         return await antwort.transform(utf8.decoder).join();
       }().timeout(_zeitlimit);
       if (text == null) return null;
-      final roh = jsonDecode(text);
+      final antwortRoh = jsonDecode(text);
+      // 06.12.2026: Die Website liefert (derzeit) die Liste aller Apps statt
+      // nur des angefragten Eintrags – dann den eigenen Eintrag über die
+      // Kennung (id 6381) heraussuchen. Ein einzelner Eintrag geht weiter.
+      Object? roh = antwortRoh;
+      if (roh is Map && roh['apps'] is List) roh = roh['apps'];
+      if (roh is List) {
+        Object? gefunden;
+        for (final e in roh) {
+          if (e is Map && '${e['id']}' == appNummer) {
+            gefunden = e;
+            break;
+          }
+        }
+        roh = gefunden;
+      }
       if (roh is! Map) return null;
       final plattformen = roh['plattformen'];
       if (plattformen is! Map) return null;
