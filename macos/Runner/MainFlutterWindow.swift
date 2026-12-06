@@ -97,7 +97,22 @@ enum OrdnerZugriff {
   /// Ein Lesezeichen, das sich nicht auflösen lässt, wird nie gelöscht.
   /// Antwort: status ("ok" = aufgelöst, "keinLesezeichen", "nichtAufloesbar"),
   /// pfad (aufgelöster Pfad, kann vom gespeicherten abweichen), zugriff, fehler.
-  static func verbinde(pfad: String, einhaengen: Bool) -> [String: Any] {
+  /// Name des Laufwerks ohne „-1“, „-2“ … am Ende: „/Volumes/Cloud 113-1/x“
+  /// → („Cloud 113“, „/x“). Nil für Pfade außerhalb von /Volumes.
+  static func laufwerk(_ pfad: String) -> (name: String, rest: String)? {
+    guard pfad.hasPrefix("/Volumes/") else { return nil }
+    let ohne = String(pfad.dropFirst("/Volumes/".count))
+    let teile = ohne.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+    guard let erster = teile.first, !erster.isEmpty else { return nil }
+    var name = String(erster)
+    if let r = name.range(of: "-[0-9]+$", options: .regularExpression) {
+      name.removeSubrange(r)
+    }
+    let rest = teile.count > 1 ? "/" + teile[1] : ""
+    return (name, rest.hasSuffix("/") ? String(rest.dropLast()) : rest)
+  }
+
+  static func verbinde(pfad: String, einhaengen: Bool, ausweichen: Bool = true) -> [String: Any] {
     var gespeichert =
       UserDefaults.standard.dictionary(forKey: schluessel) as? [String: Data] ?? [:]
     let treffer: String?
@@ -109,10 +124,22 @@ enum OrdnerZugriff {
         .max(by: { $0.count < $1.count })
     }
     guard let key = treffer, let daten = gespeichert[key] else {
+      // Kein Lesezeichen unter diesem Pfad: evtl. unter dem gleichnamigen
+      // Laufwerk gespeichert („Cloud 113“ ↔ „Cloud 113-1“).
+      if ausweichen, let eigen = laufwerk(pfad) {
+        for anderer in gespeichert.keys {
+          guard let l = laufwerk(anderer), l.name == eigen.name, l.rest == eigen.rest else { continue }
+          let r = verbinde(pfad: anderer, einhaengen: einhaengen, ausweichen: false)
+          if (r["status"] as? String) == "ok" { return r }
+        }
+      }
       return ["status": "keinLesezeichen"]
     }
 
-    if einhaengen {
+    // Das Ausweichen (ausweichen: false) läuft innerhalb des äußeren Aufrufs,
+    // der die Sperre schon hält.
+    let sperreHalten = einhaengen && ausweichen
+    if sperreHalten {
       sperre.lock()
       if einhaengenLaeuft {
         sperre.unlock()
@@ -122,7 +149,7 @@ enum OrdnerZugriff {
       sperre.unlock()
     }
     defer {
-      if einhaengen {
+      if sperreHalten {
         sperre.lock()
         einhaengenLaeuft = false
         sperre.unlock()
@@ -138,6 +165,16 @@ enum OrdnerZugriff {
         resolvingBookmarkData: daten, options: optionen, relativeTo: nil,
         bookmarkDataIsStale: &veraltet)
     } catch {
+      // 06.12.2026: macOS hat das Laufwerk evtl. unter anderem Namen neu
+      // eingehängt („Cloud 113“ ↔ „Cloud 113-1“). Dann die Freigabe desselben
+      // Ordners auf dem gleichnamigen Laufwerk versuchen.
+      if ausweichen, let eigen = laufwerk(key) {
+        for anderer in gespeichert.keys where anderer != key {
+          guard let l = laufwerk(anderer), l.name == eigen.name, l.rest == eigen.rest else { continue }
+          let r = verbinde(pfad: anderer, einhaengen: einhaengen, ausweichen: false)
+          if (r["status"] as? String) == "ok" { return r }
+        }
+      }
       return ["status": "nichtAufloesbar", "fehler": error.localizedDescription]
     }
     let zugriff = url.startAccessingSecurityScopedResource()
@@ -149,11 +186,13 @@ enum OrdnerZugriff {
     sperre.unlock()
     var antwort: [String: Any] = ["status": "ok", "pfad": url.path, "zugriff": zugriff]
     if !zugriff { antwort["fehler"] = "Der Zugriff ließ sich nicht starten." }
-    if veraltet,
+    if veraltet || url.path != key,
       let neu = try? url.bookmarkData(
         options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
     {
-      gespeichert[key] = neu
+      if veraltet { gespeichert[key] = neu }
+      // Unter dem neuen Pfad ebenfalls merken, damit der nächste Start ihn findet.
+      if url.path != key { gespeichert[url.path] = neu }
       UserDefaults.standard.set(gespeichert, forKey: schluessel)
     }
     return antwort
