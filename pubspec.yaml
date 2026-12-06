@@ -45,7 +45,7 @@ dependencies:
   svg_datenordner:
     git:
       url: https://github.com/SVGSiegmar/svg_datenordner.git
-      ref: 0.13.0
+      ref: 0.14.0
   # Einheitliche Seitenleiste aller vier Apps (05.12.2026)
   svg_oberflaeche:
     git:
