@@ -1899,6 +1899,16 @@ class _BegehungPageState extends State<BegehungPage>
       ? 0
       : (_gardensWithoutDefects / _totalGardensCount) * 100;
 
+  /// Prozent mit einer Nachkommastelle und deutschem Komma (06.12.2026,
+  /// nach einer Tiefenprüfung). „ohne Mängel“ ergänzt die gerundeten „mit
+  /// Mängeln“ genau auf 100 %, wenn jeder Garten in einer der beiden zählt.
+  static double _rund1(double v) => (v * 10 + 1e-7).round() / 10;
+  String _prozentDe(double v) => _rund1(v).toStringAsFixed(1).replaceAll('.', ',');
+  double get _ohneMaengelAnzeige =>
+      _totalGardensCount > 0 && _gardensWithDefects + _gardensWithoutDefects == _totalGardensCount
+          ? 100 - _rund1(_defectPercent)
+          : _withoutDefectsPercent;
+
   List<String> get _allDefectLabels => [
     ..._defectFields,
     ..._customFields.map((f) => f.label),
@@ -5089,7 +5099,7 @@ class _BegehungPageState extends State<BegehungPage>
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
                   pw.Text(
-                    '${entry.key}: ${entry.value} von $_totalGardensCount Gärten (${percent.toStringAsFixed(1)} %)',
+                    '${entry.key}: ${entry.value} von $_totalGardensCount Gärten (${_prozentDe(percent)} %)',
                     style: _pdfStil(fontSize: 9),
                   ),
                   pw.SizedBox(height: 3),
@@ -5225,11 +5235,11 @@ class _BegehungPageState extends State<BegehungPage>
                     _pdfRow('Gesamtzahl der Gärten', '$_totalGardensCount'),
                     _pdfRow(
                       'Gärten mit Mängeln',
-                      '$_gardensWithDefects (${_defectPercent.toStringAsFixed(1)} %)',
+                      '$_gardensWithDefects (${_prozentDe(_defectPercent)} %)',
                     ),
                     _pdfRow(
                       'Gärten ohne Mängel',
-                      '$_gardensWithoutDefects (${_withoutDefectsPercent.toStringAsFixed(1)} %)',
+                      '$_gardensWithoutDefects (${_prozentDe(_ohneMaengelAnzeige)} %)',
                     ),
                     if (AppConfig.current.includeClubRating)
                       _pdfRow(
@@ -5332,7 +5342,7 @@ class _BegehungPageState extends State<BegehungPage>
                 ),
                 pw.SizedBox(height: 6),
                 pw.Text(
-                  '$_totalGardensCount Gärten, davon $_gardensWithDefects mit Mängeln (${_defectPercent.toStringAsFixed(1)} %) und $_gardensWithoutDefects ohne Mängel (${_withoutDefectsPercent.toStringAsFixed(1)} %)',
+                  '$_totalGardensCount Gärten, davon $_gardensWithDefects mit Mängeln (${_prozentDe(_defectPercent)} %) und $_gardensWithoutDefects ohne Mängel (${_prozentDe(_ohneMaengelAnzeige)} %)',
                 ),
               ],
             ),
@@ -10418,7 +10428,7 @@ class _BegehungPageState extends State<BegehungPage>
           child: ListTile(
             title: const Text('Gesamtübersicht der Anlage'),
             subtitle: Text(
-              '$_totalGardensCount Gärten, davon $_gardensWithDefects mit Mängeln (${_defectPercent.toStringAsFixed(1)} %) und $_gardensWithoutDefects ohne Mängel (${_withoutDefectsPercent.toStringAsFixed(1)} %)',
+              '$_totalGardensCount Gärten, davon $_gardensWithDefects mit Mängeln (${_prozentDe(_defectPercent)} %) und $_gardensWithoutDefects ohne Mängel (${_prozentDe(_ohneMaengelAnzeige)} %)',
             ),
           ),
         ),
@@ -10620,7 +10630,7 @@ class _BegehungPageState extends State<BegehungPage>
           child: ListTile(
             title: const Text('Gesamtübersicht der Anlage'),
             subtitle: Text(
-              '$_totalGardensCount Gärten, davon $_gardensWithDefects mit Mängeln (${_defectPercent.toStringAsFixed(1)} %) und $_gardensWithoutDefects ohne Mängel (${_withoutDefectsPercent.toStringAsFixed(1)} %)',
+              '$_totalGardensCount Gärten, davon $_gardensWithDefects mit Mängeln (${_prozentDe(_defectPercent)} %) und $_gardensWithoutDefects ohne Mängel (${_prozentDe(_ohneMaengelAnzeige)} %)',
             ),
           ),
         ),
