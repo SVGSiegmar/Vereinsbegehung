@@ -20,7 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:svg_datenordner/svg_datenordner.dart';
 import 'package:svg_oberflaeche/svg_oberflaeche.dart'
-    show SvgSeitenleiste, SvgSeitenleistenEintrag, SvgKopfzeile, zeigeVereinsdatenAbgleich, SvgEinstellungenSeite, SvgEinstellungsBereich;
+    show SvgSeitenleiste, SvgSeitenleistenEintrag, SvgKopfzeile, zeigeVereinsdatenAbgleich, SvgEinstellungenSeite, SvgEinstellungsBereich, SvgVerbindung, SvgVerbindungsArt, SvgVerbindungsZustand, SvgVerbindungsMarke, SvgVerbindungsBand, SvgVerbindungsAktion;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_config.dart';
@@ -7995,63 +7995,74 @@ class _BegehungPageState extends State<BegehungPage>
     setState(() => _speicherortSprung++);
   }
 
-  /// Gelbes Band, solange der Datenordner (oder die SVGCloud) fehlt. Die
-  /// Begehung selbst liegt auf dem Gerät und läuft weiter; nur Ablage und
-  /// Abgleich mit dem Ordner warten.
-  Widget _buildVerbindungsBand() {
+  /// Stand der Verbindung für Marke und Band (08.12.2026, in allen vier
+  /// Apps gleich aus svg_oberflaeche).
+  SvgVerbindung _verbindung({DateTime? zuletzt}) {
     final cloud = _kgv.istCloud;
-    final letzter = cloud ? _kgvStand : _ordnerLetzterStand;
-    final text = StringBuffer(
-      cloud
-          ? 'SVGCloud nicht erreichbar (kein Internet). '
-          : 'Datenordner nicht erreichbar (z. B. VPN aus). ',
-    );
-    if (letzter != null) {
-      text.write(
-        'Stand vom ${DateFormat('dd.MM.yyyy HH:mm').format(letzter)}. ',
+    final problem = _speicherortProblemAktuell;
+    final hinweise = <String>[
+      if (_kgvFehlerTechnik.isNotEmpty && _kgvFehlerTechnik != _kgvFehler) 'Technisch: $_kgvFehlerTechnik',
+      if (_macZugriffInfo.isNotEmpty) _macZugriffInfo,
+      if ((cloud ? _kgvStand : _ordnerLetzterStand) != null)
+        'Letzter Stand von ${DateFormat('dd.MM.yyyy HH:mm').format((cloud ? _kgvStand : _ordnerLetzterStand)!)}.',
+      if (_kgv.aktiv && _begehungenOffen > 0)
+        _begehungenOffen == 1
+            ? '1 Begehung noch nicht $_ablageWort'
+            : '$_begehungenOffen Begehungen noch nicht $_ablageWort',
+      'Antippen: Einstellungen › Speicherort und Datensicherung',
+    ];
+    if (!_kgv.aktiv) {
+      return SvgVerbindung(
+        art: SvgVerbindungsArt.geraet,
+        zustand: SvgVerbindungsZustand.verbunden,
+        zuletztGespeichert: zuletzt,
+        hinweise: ['Die Daten liegen nur auf diesem Gerät.', ...hinweise],
       );
     }
-    text.write(LokalerStandTexte.offline(wartend: _wartendGesamt));
-    if (_macZugriffInfo.isNotEmpty) text.write(' $_macZugriffInfo');
-    const text0 = Color(0xFF5C4400);
-    return Material(
-      color: const Color(0xFFFFF4CE),
-      child: Container(
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: Color(0xFFE6CF8A))),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          runSpacing: 2,
-          children: [
-            const Icon(Icons.warning_amber_rounded, size: 20, color: text0),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: Text(
-                text.toString(),
-                style: const TextStyle(fontSize: 12.5, color: text0),
-              ),
-            ),
-            TextButton(
-              onPressed: _kgvBusy
-                  ? null
-                  : () => _verbindungWiederHerstellen(manuell: true),
-              child: const Text('Erneut verbinden'),
-            ),
-            if (_macZugriffInfo.isNotEmpty && !cloud)
-              TextButton(
-                onPressed: _kgvBusy ? null : _ordnerNeuFreigeben,
-                child: const Text('Ordner neu freigeben'),
-              ),
-            TextButton(
-              onPressed: _zuSpeicherortEinstellungen,
-              child: const Text('Einstellungen'),
-            ),
-          ],
-        ),
-      ),
+    final SvgVerbindungsZustand z;
+    if (_kgvVerbindet) {
+      z = SvgVerbindungsZustand.verbindet;
+    } else if (_kgvFehler.isNotEmpty || problem.isNotEmpty) {
+      z = SvgVerbindungsZustand.fehler;
+    } else if (_ordnerNichtErreichbar || (cloud && _kgvOffline)) {
+      z = SvgVerbindungsZustand.ohneVerbindung;
+    } else {
+      z = SvgVerbindungsZustand.verbunden;
+    }
+    return SvgVerbindung(
+      art: cloud ? SvgVerbindungsArt.cloud : SvgVerbindungsArt.ordner,
+      zustand: z,
+      name: cloud ? _kgv.cloud.ordnerName : _kgv.pfad,
+      pfad: cloud ? _cloudAdresse : _kgv.pfad,
+      wartend: _wartendGesamt,
+      zuletztGespeichert: zuletzt,
+      fehlerKurz: problem.isNotEmpty ? problem : 'Fehler',
+      fehlerText: _kgvFehler.isNotEmpty ? _kgvFehler : problem,
+      hinweise: hinweise,
+    );
+  }
+
+  /// Band unter der Kopfzeile (einheitlich): ohne Verbindung gelb mit dem
+  /// Zwischenspeicher, rot bei einem echten Fehler. Die Begehung selbst liegt
+  /// auf dem Gerät und läuft weiter; nur Ablage und Abgleich warten.
+  Widget _buildVerbindungsBand() {
+    // „Ordner neu freigeben“ nur, wenn macOS die Freigabe wirklich nicht
+    // einlöst – nicht, wenn nur die NAS gerade fehlt.
+    final freigeben = _macZugriffInfo.isNotEmpty &&
+        !_kgv.istCloud &&
+        !SvgVerbindungsFehler.nichtErreichbar(_macZugriffInfo);
+    return SvgVerbindungsBand(
+      verbindung: _verbindung(zuletzt: _zuletztGespeichert.value),
+      onErneutVerbinden: () {
+        if (!_kgvBusy) _verbindungWiederHerstellen(manuell: true);
+      },
+      onEinstellungen: _zuSpeicherortEinstellungen,
+      weitere: [
+        if (freigeben)
+          SvgVerbindungsAktion('Ordner neu freigeben', () {
+            if (!_kgvBusy) _ordnerNeuFreigeben();
+          }, symbol: Icons.folder_open_outlined),
+      ],
     );
   }
 
@@ -8067,127 +8078,16 @@ class _BegehungPageState extends State<BegehungPage>
     await _datenordnerUebernehmen(pfad);
   }
 
-  /// Kleine Marke rechts neben dem Titel: zeigt immer, wo die Daten liegen.
-  /// Blau = verbunden, grau = nicht erreichbar, rot = echter Fehler.
+  /// Marke rechts neben dem Titel (einheitlich aus svg_oberflaeche).
   /// Auf schmalen Bildschirmen nur das Symbol (der Name steht im Hinweis).
   Widget _buildSpeicherortMarke({required bool kompakt}) {
     return ValueListenableBuilder<DateTime?>(
       valueListenable: _zuletztGespeichert,
-      builder: (context, zeit, _) {
-        final name = _speicherortName();
-        final problem = _speicherortProblemAktuell;
-        final IconData icon;
-        final Color farbe;
-        var dreht = false;
-        var text = name;
-        final hinweis = <String>[];
-
-        if (_kgv.aktiv && _kgvVerbindet) {
-          dreht = true;
-          icon = Icons.folder_outlined;
-          farbe = Colors.black54;
-          text = '$name – wird verbunden …';
-          hinweis.add(_kgv.istCloud ? _cloudAdresse : _kgv.pfad);
-        } else if (!_kgv.aktiv) {
-          icon = Icons.laptop;
-          farbe = _akzentBlau;
-          hinweis.add('Die Daten liegen nur auf diesem Gerät.');
-        } else if (_kgvFehler.isNotEmpty || problem.isNotEmpty) {
-          icon = Icons.error_outline;
-          farbe = Colors.red.shade700;
-          text = '$name – ${problem.isNotEmpty ? problem : 'Fehler'}';
-          hinweis.add(_kgvFehler.isNotEmpty ? _kgvFehler : problem);
-          if (_kgvFehlerTechnik.isNotEmpty && _kgvFehlerTechnik != _kgvFehler) {
-            hinweis.add('Technisch: $_kgvFehlerTechnik');
-          }
-          if (_macZugriffInfo.isNotEmpty) hinweis.add(_macZugriffInfo);
-          hinweis.add(_kgv.istCloud ? _cloudAdresse : _kgv.pfad);
-        } else if (_ordnerNichtErreichbar || (_kgv.istCloud && _kgvOffline)) {
-          icon = _kgv.istCloud ? Icons.cloud_off_outlined : Icons.folder_outlined;
-          farbe = Colors.black54;
-          text = '$name – ${LokalerStandTexte.markeOffline}';
-          hinweis.add(_kgv.istCloud ? _cloudAdresse : _kgv.pfad);
-          if (_macZugriffInfo.isNotEmpty) hinweis.add(_macZugriffInfo);
-          final letzter = _kgv.istCloud ? _kgvStand : _ordnerLetzterStand;
-          if (letzter != null) {
-            hinweis.add(
-              'Letzter Stand von '
-              '${DateFormat('dd.MM.yyyy HH:mm').format(letzter)}.',
-            );
-          }
-        } else {
-          icon = _kgv.istCloud ? Icons.cloud_outlined : Icons.folder_outlined;
-          farbe = _akzentBlau;
-          hinweis.add(_kgv.istCloud ? _cloudAdresse : _kgv.pfad);
-        }
-        if (_kgv.aktiv && _begehungenOffen > 0) {
-          hinweis.add(
-            _begehungenOffen == 1
-                ? '1 Begehung noch nicht $_ablageWort'
-                : '$_begehungenOffen Begehungen noch nicht $_ablageWort',
-          );
-        }
-        hinweis.removeWhere((h) => h.trim().isEmpty);
-        if (zeit != null) {
-          hinweis.add(
-            'zuletzt gespeichert ${DateFormat('dd.MM.yyyy HH:mm').format(zeit)}',
-          );
-        }
-        hinweis.add('Antippen: Einstellungen › Speicherort und Datensicherung');
-        final tooltip = kompakt
-            ? '$text\n${hinweis.join('\n')}'
-            : hinweis.join('\n');
-
-        return Tooltip(
-          message: tooltip,
-          child: Material(
-            color: farbe.withValues(alpha: 0.10),
-            shape: StadiumBorder(
-              side: BorderSide(color: farbe.withValues(alpha: 0.45)),
-            ),
-            child: InkWell(
-              customBorder: const StadiumBorder(),
-              onTap: _zuSpeicherortEinstellungen,
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: kompakt ? 8 : 12,
-                  vertical: 6,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    dreht
-                        ? SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: farbe,
-                            ),
-                          )
-                        : Icon(icon, size: 18, color: farbe),
-                    if (!kompakt) ...[
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          text,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: farbe,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+      builder: (context, zeit, _) => SvgVerbindungsMarke(
+        verbindung: _verbindung(zuletzt: zeit),
+        onTap: _zuSpeicherortEinstellungen,
+        nurSymbol: kompakt,
+      ),
     );
   }
 
@@ -8802,10 +8702,8 @@ class _BegehungPageState extends State<BegehungPage>
                     ],
                   ),
                 ),
-                if (_kgv.aktiv &&
-                    !_kgvVerbindet &&
-                    (_ordnerNichtErreichbar || _kgvOffline))
-                  _buildVerbindungsBand(),
+                // 08.12.2026: einheitliches Band aus svg_oberflaeche
+                _buildVerbindungsBand(),
                 Expanded(child: _buildSeiteninhalt(selectedReview)),
               ],
             ),
