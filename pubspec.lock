@@ -850,7 +850,7 @@ packages:
       path: "../../Pakete/svg_oberflaeche"
       relative: true
     source: path
-    version: "0.8.0"
+    version: "0.9.0"
   term_glyph:
     dependency: transitive
     description:
