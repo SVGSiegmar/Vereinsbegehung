@@ -1,4 +1,4 @@
 /// Entwicklungsstand: Datum und Uhrzeit des letzten Commits, aus dem diese
 /// App gebaut wurde. Wird bei jedem Commit automatisch eingetragen
 /// (.githooks/pre-commit), damit man sofort sieht, welcher Build läuft.
-const String kProgrammStand = '08.12.2026 01:16';
+const String kProgrammStand = '08.12.2026 03:09';
