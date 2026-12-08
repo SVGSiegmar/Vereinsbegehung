@@ -843,14 +843,14 @@ packages:
       path: "../../Pakete/svg_datenordner"
       relative: true
     source: path
-    version: "0.15.0"
+    version: "0.17.0"
   svg_oberflaeche:
     dependency: "direct main"
     description:
       path: "../../Pakete/svg_oberflaeche"
       relative: true
     source: path
-    version: "0.6.1"
+    version: "0.8.0"
   term_glyph:
     dependency: transitive
     description:
