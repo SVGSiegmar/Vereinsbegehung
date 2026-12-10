@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' show Random;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -25,6 +24,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'app_config.dart';
 import 'begehung_ablage.dart';
 import 'begehungsjahr.dart';
+import 'geraete_identitaet.dart';
 import 'dialog_ordner.dart';
 import 'kgv_anbindung.dart';
 import 'modelle.dart';
@@ -337,9 +337,7 @@ class _BegehungPageState extends State<BegehungPage>
   /// diesen Wert ersetzen – alle Stellen lesen nur [_meinName].
   final TextEditingController _meinNameController = TextEditingController();
   final TextEditingController _geraeteNameController = TextEditingController();
-  String _meinName = '';
-  static const String _meinNameSchluessel = 'mein_name_v1';
-  static const String _meinNameGefragtSchluessel = 'mein_name_gefragt_v1';
+  String get _meinName => _ident.meinName;
 
   /// Zeitpunkt der letzten Speicherung der Begehungsdaten auf diesem Gerät
   /// (für die Statuszeile unter „Speicherort und Datensicherung“).
@@ -397,15 +395,13 @@ class _BegehungPageState extends State<BegehungPage>
   static const String _begehungAbgelegtSchluessel = 'begehung_abgelegt_v2';
   static const String _begehungOrtSchluessel = 'begehung_ort_v2';
   static const String _geraeteNameAbgelegtSchluessel = 'geraete_name_abgelegt_v1';
-  static const String _geraeteIdSchluessel = 'geraete_id_v1';
-  static const String _geraeteNameSchluessel = 'geraete_name_v1';
   static const String _einstellungenAbgelegtSchluessel =
       'einstellungen_abgelegt_v1';
 
-  /// Kennung dieser App-Installation (einmal vergeben, bleibt). Steckt in der
-  /// Kennung jeder hier angelegten Begehung.
-  String _geraeteId = '';
-  String _geraeteName = '';
+  /// Kennung, Name und „Mein Name“ dieses Geräts (siehe geraete_identitaet.dart).
+  final GeraeteIdentitaet _ident = GeraeteIdentitaet();
+  String get _geraeteId => _ident.id;
+  String get _geraeteName => _ident.name;
 
   /// Begehungs-Kennung → Fingerabdruck der zuletzt abgelegten Fassung (gilt nur
   /// für den Ordner [_begehungAbgelegtOrdner]); dazu die abgelegten Fotos.
@@ -437,80 +433,34 @@ class _BegehungPageState extends State<BegehungPage>
 
   Future<void> _geraeteKennungLaden() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      var id = prefs.getString(_geraeteIdSchluessel) ?? '';
-      if (id.isEmpty) {
-        id = _zufallsKennung();
-        await prefs.setString(_geraeteIdSchluessel, id);
-      }
-      _geraeteId = id;
-      var name = (prefs.getString(_geraeteNameSchluessel) ?? '').trim();
-      if (name.isEmpty) {
-        try {
-          name = Platform.localHostname.trim();
-        } catch (_) {}
-        if (name.isEmpty || name.toLowerCase() == 'localhost') {
-          name = '$_geraetWort ${id.substring(id.length - 4)}';
-        }
-        await prefs.setString(_geraeteNameSchluessel, name);
-      }
-      _geraeteName = name;
-      _geraeteNameController.text = name;
+      await _ident.laden(_geraetWort);
+      _geraeteNameController.text = _ident.name;
       final docs = await getApplicationDocumentsDirectory();
       final d = Directory('${docs.path}${Platform.pathSeparator}Datenordner');
       if (!await d.exists()) await d.create(recursive: true);
       _lokalDatenordner = Datenordner(d.path);
       unawaited(_standNeuBewerten());
     } catch (_) {
-      if (_geraeteId.isEmpty) _geraeteId = _zufallsKennung();
-      if (_geraeteName.isEmpty) _geraeteName = _geraetWort;
+      _ident.notfall(_geraetWort);
     }
   }
 
   /// Gerätename ändern (steht in der Gesamtsicherung unter „Letzter Abgleich
   /// der Geräte“). Vorgabe: Systemname.
   Future<void> _geraeteNameSetzen(String eingabe) async {
-    var name = eingabe.trim();
-    if (name.isEmpty) {
-      try {
-        name = Platform.localHostname.trim();
-      } catch (_) {}
-      if (name.isEmpty || name.toLowerCase() == 'localhost') {
-        name = '$_geraetWort ${_geraeteId.substring(_geraeteId.length - 4)}';
-      }
-    }
-    if (name == _geraeteName) {
-      _geraeteNameController.text = name;
-      return;
-    }
-    _geraeteName = name;
-    _geraeteNameController.text = name;
+    final geaendert = await _ident.nameSetzen(eingabe, _geraetWort);
+    _geraeteNameController.text = _ident.name;
+    if (!geaendert) return;
     _geraetAbgleichZeit = null;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_geraeteNameSchluessel, name);
-    } catch (_) {}
     if (mounted) setState(() {});
     if (_begehungOrtDa && !_verbindungGestoert) _protokolleAutomatischAblegen();
   }
 
-  static String _zufallsKennung() {
-    final r = Random.secure();
-    final t = DateTime.now().millisecondsSinceEpoch.toRadixString(36);
-    final z = r.nextInt(1 << 30).toRadixString(36).padLeft(5, '0');
-    return '$t$z';
-  }
-
   /// Neue Kennung einer Begehung: <Geräte-Kennung>-<Zeit UTC>-<Zufall>.
-  String _neueBegehungsId() {
-    final z = DateFormat('yyyyMMddHHmmss').format(DateTime.now().toUtc());
-    final r = Random.secure().nextInt(1 << 20).toRadixString(36);
-    return '$_geraeteId-$z-$r';
-  }
+  String _neueBegehungsId() => _ident.neueBegehungsId();
 
-  /// true, wenn diese Begehung auf diesem Gerät angelegt wurde. Nur dann
-  /// schreibt dieses Gerät ihre Datei im Datenordner neu.
-  bool _begehungIstMeine(GardenReview r) => r.id.startsWith('$_geraeteId-');
+  /// true, wenn diese Begehung auf diesem Gerät angelegt wurde.
+  bool _begehungIstMeine(GardenReview r) => _ident.istMeine(r);
 
   /// Vergibt Kennungen an Begehungen aus früheren Fassungen.
   Future<void> _begehungsIdsSicherstellen() async {
@@ -4590,12 +4540,9 @@ class _BegehungPageState extends State<BegehungPage>
   }
 
   Future<void> _meinNameLaden() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      _meinName = (prefs.getString(_meinNameSchluessel) ?? '').trim();
-    } catch (_) {}
-    _meinNameController.text = _meinName;
-    _kgv.benutzerName = _meinName;
+    await _ident.meinNameLaden();
+    _meinNameController.text = _ident.meinName;
+    _kgv.benutzerName = _ident.meinName;
   }
 
   /// Speichert den Namen (nur auf diesem Gerät). Wird er zum ersten Mal
@@ -4604,14 +4551,10 @@ class _BegehungPageState extends State<BegehungPage>
   /// später ändert ein anderer Name an bestehenden Einträgen nichts.
   Future<void> _meinNameSetzen(String name) async {
     final neu = name.trim();
-    final warLeer = _meinName.isEmpty;
-    _meinName = neu;
+    final warLeer = _ident.meinName.isEmpty;
+    _ident.meinName = neu;
     _kgv.benutzerName = neu;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_meinNameSchluessel, neu);
-      await prefs.setBool(_meinNameGefragtSchluessel, true);
-    } catch (_) {}
+    await _ident.meinNameSpeichern(neu);
     if (warLeer && neu.isNotEmpty) {
       for (final review in _reviews.values) {
         if (review.hasContent && (review.erfasstVon ?? '').isEmpty) {
@@ -4627,13 +4570,7 @@ class _BegehungPageState extends State<BegehungPage>
   /// nach dem Namen fragen; überspringbar, wird nicht wieder gefragt.
   Future<void> _namenErfragenFallsNoetig() async {
     if (_meinName.isNotEmpty || !mounted) return;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(_meinNameGefragtSchluessel) ?? false) return;
-      await prefs.setBool(_meinNameGefragtSchluessel, true);
-    } catch (_) {
-      return;
-    }
+    if (!await _ident.nameErstmalsErfragen()) return;
     if (!mounted) return;
     final eingabe = TextEditingController();
     final name = await showDialog<String>(
