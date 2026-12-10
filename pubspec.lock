@@ -840,16 +840,20 @@ packages:
   svg_datenordner:
     dependency: "direct main"
     description:
-      path: "../../Pakete/svg_datenordner"
-      relative: true
-    source: path
+      path: "."
+      ref: "0.17.1"
+      resolved-ref: "5f3faad48a3ec896737e695b382645223bc61fc0"
+      url: "https://github.com/SVGSiegmar/svg_datenordner.git"
+    source: git
     version: "0.17.1"
   svg_oberflaeche:
     dependency: "direct main"
     description:
-      path: "../../Pakete/svg_oberflaeche"
-      relative: true
-    source: path
+      path: "."
+      ref: "0.9.0"
+      resolved-ref: cdfe7f2d3f921de508f1658e6f14bacfb55bce23
+      url: "https://github.com/SVGSiegmar/svg_oberflaeche.git"
+    source: git
     version: "0.9.0"
   term_glyph:
     dependency: transitive
