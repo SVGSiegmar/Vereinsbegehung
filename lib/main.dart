@@ -40,6 +40,7 @@ import 'programm_stand.dart';
 import 'protokoll_pdf.dart';
 import 'schriftgroesse.dart';
 import 'sicherung_dateien.dart';
+import 'verbindungs_lage.dart';
 import 'vereinslogo.dart';
 import 'zusatzfelder.dart';
 import 'photo_support.dart';
@@ -7034,6 +7035,16 @@ class _BegehungPageState extends State<BegehungPage>
       ? _speicherortProblem
       : '';
 
+  VerbindungsLage get _verbindungsLage => verbindungsLage(
+    aktiv: _kgv.aktiv,
+    istCloud: _kgv.istCloud,
+    verbindet: _kgvVerbindet,
+    fehler: _kgvFehler,
+    problem: _speicherortProblemAktuell,
+    ordnerNichtErreichbar: _ordnerNichtErreichbar,
+    cloudOffline: _kgvOffline,
+  );
+
   void _zuSpeicherortEinstellungen() {
     _seiteWaehlen(_Seite.einstellungen);
     setState(() => _speicherortSprung++);
@@ -7063,16 +7074,15 @@ class _BegehungPageState extends State<BegehungPage>
         hinweise: ['Die Daten liegen nur auf diesem Gerät.', ...hinweise],
       );
     }
-    final SvgVerbindungsZustand z;
-    if (_kgvVerbindet) {
-      z = SvgVerbindungsZustand.verbindet;
-    } else if (_kgvFehler.isNotEmpty || problem.isNotEmpty) {
-      z = SvgVerbindungsZustand.fehler;
-    } else if (_ordnerNichtErreichbar || (cloud && _kgvOffline)) {
-      z = SvgVerbindungsZustand.ohneVerbindung;
-    } else {
-      z = SvgVerbindungsZustand.verbunden;
-    }
+    final z = switch (_verbindungsLage) {
+      VerbindungsLage.verbindet => SvgVerbindungsZustand.verbindet,
+      VerbindungsLage.fehlerMeldung ||
+      VerbindungsLage.speicherortProblem => SvgVerbindungsZustand.fehler,
+      VerbindungsLage.nichtErreichbar ||
+      VerbindungsLage.cloudOffline => SvgVerbindungsZustand.ohneVerbindung,
+      VerbindungsLage.geraet ||
+      VerbindungsLage.verbunden => SvgVerbindungsZustand.verbunden,
+    };
     return SvgVerbindung(
       art: cloud ? SvgVerbindungsArt.cloud : SvgVerbindungsArt.ordner,
       zustand: z,
@@ -7159,7 +7169,8 @@ class _BegehungPageState extends State<BegehungPage>
       );
     }
 
-    if (!_kgv.aktiv) {
+    final lage = _verbindungsLage;
+    if (lage == VerbindungsLage.geraet) {
       return zeile(
         Icons.cloud_off_outlined,
         Colors.black54,
@@ -7168,24 +7179,24 @@ class _BegehungPageState extends State<BegehungPage>
         fett: false,
       );
     }
-    if (_kgvVerbindet) {
+    if (lage == VerbindungsLage.verbindet) {
       return zeile(
         Icons.sync,
         Colors.black54,
         '${_speicherortName()} – wird verbunden …',
       );
     }
-    if (_kgvFehler.isNotEmpty) {
+    if (lage == VerbindungsLage.fehlerMeldung) {
       return zeile(Icons.error_outline, Colors.red.shade700, _kgvFehler);
     }
-    if (_speicherortProblemAktuell.isNotEmpty) {
+    if (lage == VerbindungsLage.speicherortProblem) {
       return zeile(
         Icons.error_outline,
         Colors.red.shade700,
         '${_speicherortName()} – $_speicherortProblemAktuell',
       );
     }
-    if (_ordnerNichtErreichbar) {
+    if (lage == VerbindungsLage.nichtErreichbar) {
       // kein Fehler: grau, die Marke in der Titelleiste ist ebenfalls grau.
       return zeile(
         Icons.cloud_off_outlined,
@@ -7193,7 +7204,7 @@ class _BegehungPageState extends State<BegehungPage>
         '${_speicherortName()} – nicht erreichbar',
       );
     }
-    if (_kgv.istCloud && _kgvOffline) {
+    if (lage == VerbindungsLage.cloudOffline) {
       // kein Fehler: Die App arbeitet mit dem zuletzt geladenen Stand weiter.
       return zeile(
         Icons.cloud_off_outlined,
