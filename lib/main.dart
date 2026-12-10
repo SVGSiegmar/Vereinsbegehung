@@ -21,6 +21,7 @@ import 'package:svg_oberflaeche/svg_oberflaeche.dart'
     show SvgSeitenleiste, SvgSeitenleistenEintrag, SvgKopfzeile, zeigeVereinsdatenAbgleich, SvgEinstellungenSeite, SvgEinstellungsBereich, SvgVerbindung, SvgVerbindungsArt, SvgVerbindungsZustand, SvgVerbindungsMarke, SvgVerbindungsBand, SvgVerbindungsAktion;
 import 'package:url_launcher/url_launcher.dart';
 
+import 'ablage_stand.dart';
 import 'app_config.dart';
 import 'begehung_ablage.dart';
 import 'begehungsjahr.dart';
@@ -374,18 +375,19 @@ class _BegehungPageState extends State<BegehungPage>
   final Map<String, GardenReview> _reviews = {};
   bool _isLoadingData = false;
 
-  // 4.2.3: Protokolle fertiger Gärten sicher im Datenordner ablegen.
-  static const String _protokollAbgelegtSchluessel = 'protokoll_abgelegt_v1';
-
-  /// Garten → Fingerabdruck des zuletzt im Datenordner abgelegten Protokolls
-  /// (gilt nur für den Ordner [_protokollAbgelegtOrdner]).
-  final Map<String, String> _protokollAbgelegt = {};
-  String _protokollAbgelegtOrdner = '';
+  /// Gemerkter Stand der Ablage im Datenordner (Fingerabdrücke der Begehungen
+  /// und Protokolle, abgelegte Fotos); siehe ablage_stand.dart. Protokolle
+  /// fertiger Gärten werden seit 4.2.3, Begehungen seit 4.3.2 abgelegt.
+  final AblageStand _stand = AblageStand();
+  Map<String, String> get _protokollAbgelegt => _stand.protokolle;
+  Map<String, String> get _begehungAbgelegt => _stand.begehungen;
+  Set<String> get _fotosAbgelegt => _stand.fotos;
+  String get _protokollAbgelegtOrdner => _stand.protokollOrdner;
+  String get _begehungAbgelegtOrdner => _stand.begehungOrdner;
 
   // ------------------------------------------------------------------
   // Begehungen im Datenordner (ab 4.3.2)
   // ------------------------------------------------------------------
-  static const String _begehungAbgelegtSchluessel = 'begehung_abgelegt_v2';
   static const String _begehungOrtSchluessel = 'begehung_ort_v2';
   static const String _geraeteNameAbgelegtSchluessel = 'geraete_name_abgelegt_v1';
   static const String _einstellungenAbgelegtSchluessel =
@@ -396,11 +398,6 @@ class _BegehungPageState extends State<BegehungPage>
   String get _geraeteId => _ident.id;
   String get _geraeteName => _ident.name;
 
-  /// Begehungs-Kennung → Fingerabdruck der zuletzt abgelegten Fassung (gilt nur
-  /// für den Ordner [_begehungAbgelegtOrdner]); dazu die abgelegten Fotos.
-  final Map<String, String> _begehungAbgelegt = {};
-  final Set<String> _fotosAbgelegt = {};
-  String _begehungAbgelegtOrdner = '';
   int _begehungenOffen = 0;
 
   /// Dateien mit Änderungen, die auf die SVGCloud warten.
@@ -479,10 +476,12 @@ class _BegehungPageState extends State<BegehungPage>
   String _begehungFingerabdruck(GardenReview r) =>
       begehungFingerabdruck(r, _geraeteId);
 
-  bool _begehungImOrdner(GardenReview r) =>
-      _begehungOrtDa &&
-      _begehungAbgelegtOrdner == _begehungOrtKennung &&
-      _begehungAbgelegt[r.id] == _begehungFingerabdruck(r);
+  bool _begehungImOrdner(GardenReview r) => _stand.begehungImOrdner(
+    r,
+    ortDa: _begehungOrtDa,
+    ortKennung: _begehungOrtKennung,
+    fingerabdruck: () => _begehungFingerabdruck(r),
+  );
 
   /// Lokaler Datenordner der App für die Betriebsart „Nur auf diesem Gerät“
   /// (gleicher Aufbau wie der gemeinsame Datenordner: begehungen/, logos/ …).
@@ -562,36 +561,9 @@ class _BegehungPageState extends State<BegehungPage>
     });
   }
 
-  Future<void> _begehungAbgelegtLaden() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final text = prefs.getString(_begehungAbgelegtSchluessel);
-      if (text == null || text.isEmpty) return;
-      final m = jsonDecode(text) as Map<String, dynamic>;
-      _begehungAbgelegtOrdner = (m['ordner'] ?? '').toString();
-      _begehungAbgelegt.clear();
-      for (final e in (m['begehungen'] as Map? ?? {}).entries) {
-        _begehungAbgelegt[e.key.toString()] = e.value.toString();
-      }
-      _fotosAbgelegt
-        ..clear()
-        ..addAll((m['fotos'] as List? ?? []).map((e) => e.toString()));
-    } catch (_) {}
-  }
+  Future<void> _begehungAbgelegtLaden() => _stand.begehungLaden();
 
-  Future<void> _begehungAbgelegtSpeichern() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _begehungAbgelegtSchluessel,
-        jsonEncode({
-          'ordner': _begehungAbgelegtOrdner,
-          'begehungen': _begehungAbgelegt,
-          'fotos': _fotosAbgelegt.toList(),
-        }),
-      );
-    } catch (_) {}
-  }
+  Future<void> _begehungAbgelegtSpeichern() => _stand.begehungSpeichern();
 
   /// Prüfsumme der Begehungsdatei (steht als `pruefsumme` in jeder Fassung).
   String _fassungPruefsumme(Map<String, dynamic> dok) =>
@@ -673,7 +645,7 @@ class _BegehungPageState extends State<BegehungPage>
       if (_begehungAbgelegtOrdner != _begehungOrtKennung) {
         _begehungAbgelegt.clear();
         _fotosAbgelegt.clear();
-        _begehungAbgelegtOrdner = _begehungOrtKennung;
+        _stand.begehungOrdner = _begehungOrtKennung;
         _logoAbgelegtMarke = '';
       }
       final alle = _begehungenMitInhalt;
@@ -929,7 +901,7 @@ class _BegehungPageState extends State<BegehungPage>
       if (_begehungAbgelegtOrdner != _begehungOrtKennung) {
         _begehungAbgelegt.clear();
         _fotosAbgelegt.clear();
-        _begehungAbgelegtOrdner = _begehungOrtKennung;
+        _stand.begehungOrdner = _begehungOrtKennung;
       }
       var neu = 0, schonDa = 0, belegt = 0, fehlerhaft = 0, fruehere = 0;
       for (final eintrag in fassungen.entries) {
@@ -4198,11 +4170,7 @@ class _BegehungPageState extends State<BegehungPage>
   Future<void> _resetAllData() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(GartenbegehungApp.storageKey);
-    _protokollAbgelegt.clear();
-    await prefs.remove(_protokollAbgelegtSchluessel);
-    _begehungAbgelegt.clear();
-    _fotosAbgelegt.clear();
-    await prefs.remove(_begehungAbgelegtSchluessel);
+    await _stand.alleVergessen(prefs);
     _begehungenOffen = 0;
 
     for (final review in _reviews.values) {
@@ -4502,11 +4470,7 @@ class _BegehungPageState extends State<BegehungPage>
 
     final prefs = await SharedPreferences.getInstance();
 
-    _protokollAbgelegt.clear();
-    await prefs.remove(_protokollAbgelegtSchluessel);
-    _begehungAbgelegt.clear();
-    _fotosAbgelegt.clear();
-    await prefs.remove(_begehungAbgelegtSchluessel);
+    await _stand.alleVergessen(prefs);
     _begehungenOffen = 0;
     for (final review in _reviews.values) {
       review.remarkController.dispose();
@@ -6661,7 +6625,7 @@ class _BegehungPageState extends State<BegehungPage>
     if (ergebnis != null &&
         ergebnis.fehlerfrei &&
         _protokollAbgelegtOrdner == alt.wurzel) {
-      _protokollAbgelegtOrdner = _kgv.ablageKennung;
+      _stand.protokollOrdner = _kgv.ablageKennung;
       await _protokollAbgelegtSpeichern();
       if (mounted) setState(() {});
     }
@@ -6762,10 +6726,12 @@ class _BegehungPageState extends State<BegehungPage>
 
   /// true = das aktuelle Protokoll dieses Gartens liegt im verbundenen
   /// Datenordner.
-  bool _protokollImDatenordner(GardenReview review) =>
-      _kgv.aktiv &&
-      _protokollAbgelegtOrdner == _kgv.ablageKennung &&
-      _protokollAbgelegt[review.number] == _protokollFingerabdruck(review);
+  bool _protokollImDatenordner(GardenReview review) => _stand.protokollImOrdner(
+    review,
+    verbunden: _kgv.aktiv,
+    ablageKennung: _kgv.ablageKennung,
+    fingerabdruck: () => _protokollFingerabdruck(review),
+  );
 
   /// „im Datenordner“ bzw. „in der SVGCloud“ (für Meldungen).
   String get _ablageWort =>
@@ -6774,37 +6740,9 @@ class _BegehungPageState extends State<BegehungPage>
   String get _geraetWort =>
       (Platform.isIOS || Platform.isAndroid) ? 'Tablet' : 'Gerät';
 
-  Future<void> _protokollAbgelegtLaden() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final text = prefs.getString(_protokollAbgelegtSchluessel);
-      if (text == null || text.isEmpty) return;
-      final m = jsonDecode(text);
-      if (m is Map) {
-        _protokollAbgelegtOrdner = (m['ordner'] ?? '').toString();
-        final gaerten = m['gaerten'];
-        _protokollAbgelegt.clear();
-        if (gaerten is Map) {
-          for (final e in gaerten.entries) {
-            _protokollAbgelegt[e.key.toString()] = e.value.toString();
-          }
-        }
-      }
-    } catch (_) {}
-  }
+  Future<void> _protokollAbgelegtLaden() => _stand.protokollLaden();
 
-  Future<void> _protokollAbgelegtSpeichern() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _protokollAbgelegtSchluessel,
-        jsonEncode({
-          'ordner': _protokollAbgelegtOrdner,
-          'gaerten': _protokollAbgelegt,
-        }),
-      );
-    } catch (_) {}
-  }
+  Future<void> _protokollAbgelegtSpeichern() => _stand.protokollSpeichern();
 
   /// Schreibt die Protokolle [reviews] nach
   /// dokumente/Begehung/Parzelle <Nr>/Begehung_<Nr>_<JJJJ-MM-TT>.pdf (ohne
@@ -6831,7 +6769,7 @@ class _BegehungPageState extends State<BegehungPage>
     );
     if (_protokollAbgelegtOrdner != _kgv.ablageKennung) {
       _protokollAbgelegt.clear();
-      _protokollAbgelegtOrdner = _kgv.ablageKennung;
+      _stand.protokollOrdner = _kgv.ablageKennung;
     }
     var anzahl = 0;
     Object? letzterFehler;
