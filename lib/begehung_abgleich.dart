@@ -1,5 +1,5 @@
-/// Entscheidungen und Texte beim Abgleich der Begehungen mit dem Datenordner.
-/// Aus main.dart ausgelagert; das Lesen und Schreiben im Ordner bleibt dort.
+// Entscheidungen und Texte beim Abgleich der Begehungen mit dem Datenordner.
+// Aus main.dart ausgelagert; das Lesen und Schreiben im Ordner bleibt dort.
 
 /// Wie oft die Datei dieses Geräts im Datenordner (Zahl der Begehungen,
 /// Zeitpunkt) erneuert wird, wenn sich sonst nichts geändert hat.
@@ -51,14 +51,13 @@ String uebernahmeText({
   required int fehlerhaft,
   required int fruehere,
 }) =>
-    [
+    '${[
       neu == 1 ? '1 Begehung übernommen' : '$neu Begehungen übernommen',
       if (schonDa > 0) '$schonDa schon vorhanden',
       if (belegt > 0) '$belegt übersprungen (Garten hier schon erfasst)',
       if (fehlerhaft > 0) '$fehlerhaft nicht lesbar',
       if (fruehere > 0) '$fruehere aus früheren Jahren nicht übernommen',
-    ].join(', ') +
-    '.';
+    ].join(', ')}.';
 
 /// Hinweis vor „Gesamtsicherung zurückspielen“: Die Begehungen auf dem Gerät
 /// gehören nicht zum Stand der Sicherung. Leer, wenn das Gerät keine hat.

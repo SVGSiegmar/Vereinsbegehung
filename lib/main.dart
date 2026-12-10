@@ -361,7 +361,6 @@ class _BegehungPageState extends State<BegehungPage>
   /// vereinslogo.dart).
   final Vereinslogo _logo = Vereinslogo();
   Uint8List? get _vereinslogo => _logo.bytes;
-  Uint8List? get _verbandLogo => _logo.verband;
   String? get _vereinslogoQuelle => _logo.quelle;
   bool get _pdfLogoVerein => _logo.pdfVerein;
   bool get _datenordnerLogoAus => _logo.datenordnerAus;
@@ -1769,9 +1768,6 @@ class _BegehungPageState extends State<BegehungPage>
 
   double get _defectPercent =>
       Auswertung.prozent(_gardensWithDefects, _totalGardensCount);
-
-  double get _withoutDefectsPercent =>
-      Auswertung.prozent(_gardensWithoutDefects, _totalGardensCount);
 
   String _prozentDe(double v) => Auswertung.prozentDe(v);
 
