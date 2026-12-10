@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'begehung_ablage.dart';
+import 'gartennummern.dart';
 import 'modelle.dart';
 
 /// Zustand des Begehungsjahres: welche Gärten in früheren Jahren begangen
@@ -36,7 +37,7 @@ class Begehungsjahr {
 
   /// Vergleichsschreibweise einer Gartennummer: „42 b“ und „42B“ sind gleich.
   static String vergleichsNummer(String nummer) =>
-      nummer.toUpperCase().replaceAll(RegExp(r'\s+'), '');
+      gartennummerVergleich(nummer);
 
   Future<void> laden() async {
     try {

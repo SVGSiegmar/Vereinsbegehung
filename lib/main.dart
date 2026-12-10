@@ -23,8 +23,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'ablage_stand.dart';
 import 'app_config.dart';
+import 'auswertung.dart';
 import 'begehung_ablage.dart';
 import 'begehungsjahr.dart';
+import 'gartennummern.dart';
 import 'geraete_identitaet.dart';
 import 'dialog_ordner.dart';
 import 'kgv_anbindung.dart';
@@ -467,7 +469,7 @@ class _BegehungPageState extends State<BegehungPage>
 
   List<GardenReview> get _begehungenMitInhalt =>
       _reviews.values.where((r) => r.hasContent && r.id.isNotEmpty).toList()
-        ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
+        ..sort((a, b) => gartennummernVergleichen(a.number, b.number));
 
   /// Was im Datenordner steht (siehe `begehungDokument`).
   Map<String, dynamic> _begehungDokument(GardenReview r) =>
@@ -938,7 +940,7 @@ class _BegehungPageState extends State<BegehungPage>
             continue;
           }
           final b = Map<String, dynamic>.from(beste['begehung'] as Map);
-          final nummer = _normalizeGardenNumber((b['number'] ?? '').toString());
+          final nummer = gartennummerNormalisieren((b['number'] ?? '').toString());
           if (nummer.isEmpty) continue;
           final lokal = _reviews[nummer];
           if (lokal != null && lokal.hasContent) {
@@ -1732,7 +1734,7 @@ class _BegehungPageState extends State<BegehungPage>
   }
 
   GardenReview _ensureReview(String number) {
-    final cleaned = _normalizeGardenNumber(number);
+    final cleaned = gartennummerNormalisieren(number);
     final review = _reviews.putIfAbsent(
       cleaned,
       () => GardenReview(number: cleaned)
@@ -1743,13 +1745,9 @@ class _BegehungPageState extends State<BegehungPage>
     return review;
   }
 
-  String _normalizeGardenNumber(String value) {
-    return value.trim().toUpperCase().replaceAll(RegExp(r'\s+'), ' ');
-  }
-
   List<String> get _gardenNumbers {
     final list = _reviews.keys.toList();
-    list.sort(_compareGardenNumbers);
+    list.sort(gartennummernVergleichen);
     return list;
   }
 
@@ -1771,7 +1769,7 @@ class _BegehungPageState extends State<BegehungPage>
       _reviews.values
           .where((review) => review.status == GardenStatus.finished)
           .toList()
-        ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
+        ..sort((a, b) => gartennummernVergleichen(a.number, b.number));
 
   int get _photoCount =>
       _reviews.values.fold(0, (sum, review) => sum + review.photos.length);
@@ -1784,48 +1782,32 @@ class _BegehungPageState extends State<BegehungPage>
     return value.clamp(0, 700);
   }
 
-  int get _gardensWithDefects => _reviews.values
-      .where((review) => review.defects.values.any((v) => v))
-      .length;
+  int get _gardensWithDefects => Auswertung.gaertenMitMaengeln(_reviews.values);
 
-  int get _gardensWithoutDefects => _reviews.values
-      .where((review) => review.checkedWithoutDefects && !review.hasDefects)
-      .length;
+  int get _gardensWithoutDefects =>
+      Auswertung.gaertenOhneMaengel(_reviews.values);
 
-  double get _defectPercent => _totalGardensCount == 0
-      ? 0
-      : (_gardensWithDefects / _totalGardensCount) * 100;
+  double get _defectPercent =>
+      Auswertung.prozent(_gardensWithDefects, _totalGardensCount);
 
-  double get _withoutDefectsPercent => _totalGardensCount == 0
-      ? 0
-      : (_gardensWithoutDefects / _totalGardensCount) * 100;
+  double get _withoutDefectsPercent =>
+      Auswertung.prozent(_gardensWithoutDefects, _totalGardensCount);
 
-  /// Prozent mit einer Nachkommastelle und deutschem Komma (06.12.2026,
-  /// nach einer Tiefenprüfung). „ohne Mängel“ ergänzt die gerundeten „mit
-  /// Mängeln“ genau auf 100 %, wenn jeder Garten in einer der beiden zählt.
-  static double _rund1(double v) => (v * 10 + 1e-7).round() / 10;
-  String _prozentDe(double v) => _rund1(v).toStringAsFixed(1).replaceAll('.', ',');
-  double get _ohneMaengelAnzeige =>
-      _totalGardensCount > 0 && _gardensWithDefects + _gardensWithoutDefects == _totalGardensCount
-          ? 100 - _rund1(_defectPercent)
-          : _withoutDefectsPercent;
+  String _prozentDe(double v) => Auswertung.prozentDe(v);
+
+  double get _ohneMaengelAnzeige => Auswertung.ohneMaengelAnzeige(
+    gesamt: _totalGardensCount,
+    mit: _gardensWithDefects,
+    ohne: _gardensWithoutDefects,
+  );
 
   List<String> get _allDefectLabels => [
     ..._defectFields,
     ..._customFields.map((f) => f.label),
   ];
 
-  Map<String, int> get _defectStats {
-    final stats = {for (final key in _allDefectLabels) key: 0};
-    for (final review in _reviews.values) {
-      review.defects.forEach((key, value) {
-        if (value && stats.containsKey(key)) {
-          stats[key] = (stats[key] ?? 0) + 1;
-        }
-      });
-    }
-    return stats;
-  }
+  Map<String, int> get _defectStats =>
+      Auswertung.maengelStatistik(_reviews.values, _allDefectLabels);
 
   void _showMessage(String text) {
     if (!mounted) return;
@@ -1867,43 +1849,8 @@ class _BegehungPageState extends State<BegehungPage>
     );
   }
 
-  int _compareGardenNumbers(String a, String b) {
-    final pa = _parseGardenNumber(a);
-    final pb = _parseGardenNumber(b);
-
-    final numCompare = pa.number.compareTo(pb.number);
-    if (numCompare != 0) return numCompare;
-
-    final suffixCompare = pa.suffix.compareTo(pb.suffix);
-    if (suffixCompare != 0) return suffixCompare;
-
-    return a.compareTo(b);
-  }
-
-  _GardenNumberParts _parseGardenNumber(String input) {
-    final value = _normalizeGardenNumber(input);
-    final match = RegExp(r'^(\d+)\s*([A-ZÄÖÜ]*)$').firstMatch(value);
-
-    if (match != null) {
-      return _GardenNumberParts(
-        number: int.tryParse(match.group(1) ?? '') ?? 999999,
-        suffix: match.group(2) ?? '',
-      );
-    }
-
-    final fallback = RegExp(r'(\d+)').firstMatch(value);
-    if (fallback != null) {
-      return _GardenNumberParts(
-        number: int.tryParse(fallback.group(1) ?? '') ?? 999999,
-        suffix: value.replaceAll(RegExp(r'\d'), '').trim(),
-      );
-    }
-
-    return _GardenNumberParts(number: 999999, suffix: value);
-  }
-
   void _addOrSelectGarden() {
-    final input = _normalizeGardenNumber(_gardenInputController.text);
+    final input = gartennummerNormalisieren(_gardenInputController.text);
     if (input.isEmpty) return;
 
     setState(() {
@@ -2150,7 +2097,7 @@ class _BegehungPageState extends State<BegehungPage>
     _kopfTag = (data['kopfTag'] as String?) ?? '';
 
     final rawSelectedGarden = data['selectedGarden'];
-    _selectedGarden = _normalizeGardenNumber(
+    _selectedGarden = gartennummerNormalisieren(
       rawSelectedGarden == null ? '' : rawSelectedGarden.toString(),
     );
 
@@ -3321,7 +3268,7 @@ class _BegehungPageState extends State<BegehungPage>
       reviewMap['verein'] ??= backupMap['verein'];
 
       final review = GardenReview.fromJson(reviewMap);
-      final number = _normalizeGardenNumber(review.number);
+      final number = gartennummerNormalisieren(review.number);
       review.number = number;
 
       if (_reviews.containsKey(number)) {
@@ -4890,7 +4837,7 @@ class _BegehungPageState extends State<BegehungPage>
     );
     controller.dispose();
 
-    final cleaned = _normalizeGardenNumber(newNumber ?? '');
+    final cleaned = gartennummerNormalisieren(newNumber ?? '');
     if (cleaned.isEmpty || cleaned == _selectedGarden) return;
 
     if (_reviews.containsKey(cleaned)) {
@@ -5027,7 +4974,7 @@ class _BegehungPageState extends State<BegehungPage>
   Future<void> _createPdf() async {
     final reviews =
         _reviews.values.where((review) => review.hasContent).toList()
-          ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
+          ..sort((a, b) => gartennummernVergleichen(a.number, b.number));
     // Jede Begehung behält ihr Datum und ihren Prüfer; im Kopf steht der Tag
     // (oder von – bis) und die Liste der Prüfer.
     final dateText = _datumTextFuer(reviews);
@@ -6826,7 +6773,7 @@ class _BegehungPageState extends State<BegehungPage>
     final cloud = _kgv.istCloud;
     final reviews =
         _reviews.values.where((review) => review.hasContent).toList()
-          ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
+          ..sort((a, b) => gartennummernVergleichen(a.number, b.number));
     if (reviews.isEmpty) {
       _showMessage('Es sind noch keine Gärten mit Daten erfasst.');
       return;
@@ -7634,7 +7581,7 @@ class _BegehungPageState extends State<BegehungPage>
     try {
       final reviews =
           _reviews.values.where((review) => review.hasContent).toList()
-            ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
+            ..sort((a, b) => gartennummernVergleichen(a.number, b.number));
 
       if (reviews.isEmpty) {
         _showMessage('Es sind noch keine Gärten mit Daten erfasst.');
@@ -9540,7 +9487,7 @@ class _BegehungPageState extends State<BegehungPage>
   Widget _buildOverviewTab() {
     final reviews =
         _reviews.values.where((review) => review.hasContent).toList()
-          ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
+          ..sort((a, b) => gartennummernVergleichen(a.number, b.number));
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
@@ -9927,9 +9874,3 @@ class SignaturePainter extends CustomPainter {
   bool shouldRepaint(SignaturePainter oldDelegate) => true;
 }
 
-class _GardenNumberParts {
-  final int number;
-  final String suffix;
-
-  _GardenNumberParts({required this.number, required this.suffix});
-}
