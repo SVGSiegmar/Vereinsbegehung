@@ -445,6 +445,29 @@ class _BegehungPageState extends State<BegehungPage>
   Timer? _begehungZaehlTimer;
   Timer? _begehungAblageTimer;
 
+  // ------------------------------------------------------------------
+  // Begehungsjahr (10.12.2026): Jahreswechsel und „im Vorjahr nicht begangen“
+  // ------------------------------------------------------------------
+  static const String _begehungsjahrSeitSchluessel = 'begehungsjahr_seit_v1';
+  static const String _begangenJeJahrSchluessel = 'begangen_je_jahr_v1';
+  static const String _vorjahrOrdnerSchluessel = 'vorjahr_ordner_v1';
+
+  /// Jahr → Gartennummern (ohne Leerzeichen, groß), die in diesem Jahr
+  /// begangen (gespeichert) wurden. Wird beim Knopf „Neues Begehungsjahr
+  /// beginnen“ auf diesem Gerät gemerkt.
+  final Map<int, Set<String>> _begangenJeJahr = {};
+
+  /// Begonnen am (UTC, `yyyyMMddHHmmss`): Begehungen aus der Zeit davor werden
+  /// nicht mehr aus dem Datenordner übernommen.
+  String _begehungsjahrSeit = '';
+
+  /// Aus dem Datenordner gelesen: die im Vorjahr gespeicherten Gärten.
+  Set<String>? _vorjahrOrdnerBegangen;
+  int _vorjahrOrdnerJahr = 0;
+  int _vorjahrOrdnerAm = 0;
+  bool _vorjahrLaeuft = false;
+  bool _nurVorjahrNichtBegangen = false;
+
   Future<void> _geraeteKennungLaden() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -1013,12 +1036,18 @@ class _BegehungPageState extends State<BegehungPage>
         _fotosAbgelegt.clear();
         _begehungAbgelegtOrdner = _begehungOrtKennung;
       }
-      var neu = 0, schonDa = 0, belegt = 0, fehlerhaft = 0;
+      var neu = 0, schonDa = 0, belegt = 0, fehlerhaft = 0, fruehere = 0;
       for (final eintrag in fassungen.entries) {
         final id = eintrag.key;
         try {
           if (_reviews.values.any((r) => r.id == id)) {
             schonDa++;
+            continue;
+          }
+          // Begehungen aus früheren Jahren bleiben im Datenordner als Nachweis
+          // und werden nicht in das laufende Jahr übernommen.
+          if (!_begehungImLaufendenJahr(id)) {
+            fruehere++;
             continue;
           }
           // neueste Fassung wählen
@@ -1086,6 +1115,7 @@ class _BegehungPageState extends State<BegehungPage>
         if (schonDa > 0) '$schonDa schon vorhanden',
         if (belegt > 0) '$belegt übersprungen (Garten hier schon erfasst)',
         if (fehlerhaft > 0) '$fehlerhaft nicht lesbar',
+        if (fruehere > 0) '$fruehere aus früheren Jahren nicht übernommen',
       ].join(', ') + '.';
       if (!still) _showMessage(text);
     } catch (e) {
@@ -1777,6 +1807,7 @@ class _BegehungPageState extends State<BegehungPage>
       await _zuletztGespeichertLaden();
       await _protokollAbgelegtLaden();
       await _begehungAbgelegtLaden();
+      await _begehungsjahrLaden();
       await _cloudNachholen();
       await _kgvStatusAktualisieren();
       await _betriebsartPruefen();
@@ -1857,7 +1888,10 @@ class _BegehungPageState extends State<BegehungPage>
 
   List<String> get _filteredGardenNumbers {
     final query = _searchController.text.trim().toUpperCase();
-    final list = _gardenNumbers;
+    var list = _gardenNumbers;
+    if (_nurVorjahrNichtBegangen && _vorjahrDatenDa) {
+      list = list.where(_nichtImVorjahrBegangen).toList();
+    }
     if (query.isEmpty) return list;
     return list.where((g) => g.contains(query)).toList();
   }
@@ -4496,6 +4530,440 @@ class _BegehungPageState extends State<BegehungPage>
     _prueferSignatureDate = null;
 
     if (mounted) setState(() {});
+  }
+
+  // ------------------------------------------------------------------
+  // Begehungsjahr
+  // ------------------------------------------------------------------
+
+  int get _vorjahr => DateTime.now().year - 1;
+
+  /// Vergleichsschreibweise einer Gartennummer: „42 b“ und „42B“ sind gleich.
+  static String _vergleichsNummer(String nummer) =>
+      nummer.toUpperCase().replaceAll(RegExp(r'\s+'), '');
+
+  Future<void> _begehungsjahrLaden() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _begehungsjahrSeit = prefs.getString(_begehungsjahrSeitSchluessel) ?? '';
+      _begangenJeJahr.clear();
+      final roh = prefs.getString(_begangenJeJahrSchluessel);
+      if (roh != null && roh.isNotEmpty) {
+        final m = jsonDecode(roh);
+        if (m is Map) {
+          for (final e in m.entries) {
+            final jahr = int.tryParse(e.key.toString());
+            if (jahr == null || e.value is! List) continue;
+            _begangenJeJahr[jahr] = {
+              for (final n in e.value as List) n.toString(),
+            };
+          }
+        }
+      }
+      final ordner = prefs.getString(_vorjahrOrdnerSchluessel);
+      if (ordner != null && ordner.isNotEmpty) {
+        final m = jsonDecode(ordner);
+        if (m is Map) {
+          _vorjahrOrdnerJahr = (m['jahr'] as num?)?.toInt() ?? 0;
+          _vorjahrOrdnerAm = (m['am'] as num?)?.toInt() ?? 0;
+          _vorjahrOrdnerBegangen = {
+            for (final n in (m['nummern'] as List? ?? const [])) n.toString(),
+          };
+        }
+      }
+      if (mounted) setState(() {});
+    } catch (_) {}
+  }
+
+  Future<void> _begangenJeJahrSpeichern() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _begangenJeJahrSchluessel,
+        jsonEncode({
+          for (final e in _begangenJeJahr.entries)
+            '${e.key}': (e.value.toList()..sort()),
+        }),
+      );
+    } catch (_) {}
+  }
+
+  DateTime? _seitZeit() {
+    final z = _begehungsjahrSeit;
+    if (!RegExp(r'^\d{14}$').hasMatch(z)) return null;
+    return DateTime.utc(
+      int.parse(z.substring(0, 4)),
+      int.parse(z.substring(4, 6)),
+      int.parse(z.substring(6, 8)),
+      int.parse(z.substring(8, 10)),
+      int.parse(z.substring(10, 12)),
+      int.parse(z.substring(12, 14)),
+    );
+  }
+
+  /// Gehört die Begehung mit dieser Kennung zum laufenden Begehungsjahr? Nur
+  /// diese werden aus dem Datenordner übernommen; frühere Jahre bleiben dort
+  /// als Nachweis liegen. Die Kennung enthält die Anlegezeit
+  /// (`<Gerät>-<JJJJMMTTHHMMSS>-<Zufall>`); ohne lesbare Zeit gilt sie als
+  /// zugehörig. Grenze: 1. Januar des laufenden Jahres oder der Zeitpunkt von
+  /// „Neues Begehungsjahr beginnen“, je nachdem, was später ist.
+  bool _begehungImLaufendenJahr(String id) {
+    final t = id.split('-');
+    if (t.length < 2 || !RegExp(r'^\d{14}$').hasMatch(t[1])) return true;
+    final z = t[1];
+    final zeit = DateTime.utc(
+      int.parse(z.substring(0, 4)),
+      int.parse(z.substring(4, 6)),
+      int.parse(z.substring(6, 8)),
+      int.parse(z.substring(8, 10)),
+      int.parse(z.substring(10, 12)),
+      int.parse(z.substring(12, 14)),
+    );
+    var grenze = DateTime.utc(DateTime.now().year, 1, 1);
+    final seit = _seitZeit();
+    if (seit != null && seit.isAfter(grenze)) grenze = seit;
+    return !zeit.isBefore(grenze);
+  }
+
+  /// Gartennummern, die im [jahr] (Jahr der Anlegezeit der Begehung) im
+  /// Datenordner als gespeichert liegen. null, wenn der Ordner nicht
+  /// erreichbar ist; leer, wenn es für das Jahr nichts gibt.
+  Future<Set<String>?> _begangeneAusOrdnerLesen(int jahr) async {
+    if (!_begehungOrtDa) return null;
+    try {
+      if (!await _begehungOrtBereit(schreiben: false)) return null;
+      final ablage = _begehungAblage();
+      if (ablage == null) return null;
+      final dateien = await ablage.liste('${BegehungAblage.begehungen}/$jahr');
+      final nummern = <String>{};
+      for (final pfad in dateien) {
+        if (BegehungAblage.fassungAusPfad(pfad) == null) continue;
+        try {
+          final bytes = await ablage.lesen(pfad);
+          if (bytes == null) continue;
+          final m = jsonDecode(utf8.decode(bytes));
+          if (m is! Map || m['begehung'] is! Map) continue;
+          final b = m['begehung'] as Map;
+          final fertig =
+              b['status'] == GardenStatus.finished.name ||
+              (b['gespeichertAm'] ?? '').toString().isNotEmpty;
+          if (!fertig) continue;
+          final nr = _vergleichsNummer((b['number'] ?? '').toString());
+          if (nr.isNotEmpty) nummern.add(nr);
+        } catch (_) {}
+      }
+      return nummern;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Liest im Hintergrund, welche Gärten im Vorjahr begangen wurden (höchstens
+  /// alle 20 Stunden, ohne Verbindung gilt der gemerkte Stand).
+  Future<void> _vorjahrAktualisieren({bool erzwingen = false}) async {
+    if (_vorjahrLaeuft || !_begehungOrtDa) return;
+    final jahr = _vorjahr;
+    final jetzt = DateTime.now().millisecondsSinceEpoch;
+    if (!erzwingen &&
+        _vorjahrOrdnerJahr == jahr &&
+        jetzt - _vorjahrOrdnerAm < 20 * 3600 * 1000) {
+      return;
+    }
+    _vorjahrLaeuft = true;
+    try {
+      final nummern = await _begangeneAusOrdnerLesen(jahr);
+      if (nummern == null) return;
+      _vorjahrOrdnerBegangen = nummern;
+      _vorjahrOrdnerJahr = jahr;
+      _vorjahrOrdnerAm = jetzt;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _vorjahrOrdnerSchluessel,
+        jsonEncode({
+          'jahr': jahr,
+          'am': jetzt,
+          'nummern': nummern.toList()..sort(),
+        }),
+      );
+      if (mounted) setState(() {});
+    } catch (_) {
+    } finally {
+      _vorjahrLaeuft = false;
+    }
+  }
+
+  /// Im Vorjahr begangene Gärten: gemerkt beim Jahreswechsel, im Datenordner
+  /// gefunden oder hier gespeichert.
+  Set<String> get _begangenVorjahr {
+    final s = <String>{};
+    s.addAll(_begangenJeJahr[_vorjahr] ?? const <String>{});
+    if (_vorjahrOrdnerJahr == _vorjahr) {
+      s.addAll(_vorjahrOrdnerBegangen ?? const <String>{});
+    }
+    for (final r in _reviews.values) {
+      if (r.gesperrt && _datumVon(r).year == _vorjahr) {
+        s.add(_vergleichsNummer(r.number));
+      }
+    }
+    return s;
+  }
+
+  /// Ob es für das Vorjahr überhaupt Angaben gibt. Ohne sie wird nichts
+  /// gekennzeichnet (sonst würde im ersten Jahr jeder Garten markiert).
+  bool get _vorjahrDatenDa => _begangenVorjahr.isNotEmpty;
+
+  bool _nichtImVorjahrBegangen(String nummer) {
+    final s = _begangenVorjahr;
+    return s.isNotEmpty && !s.contains(_vergleichsNummer(nummer));
+  }
+
+  int get _vorjahrNichtBegangenAnzahl =>
+      _gardenNumbers.where(_nichtImVorjahrBegangen).length;
+
+  Widget _vorjahrLeiste() {
+    final n = _vorjahrNichtBegangenAnzahl;
+    final unvollstaendig = _gardenNumbers.length < _totalGardensCount;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              FilterChip(
+                avatar: const Icon(Icons.history_toggle_off, size: 16),
+                label: Text('Im Vorjahr nicht begangen ($n)'),
+                selected: _nurVorjahrNichtBegangen,
+                onSelected: (v) => setState(() => _nurVorjahrNichtBegangen = v),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.history_toggle_off,
+                    size: 16,
+                    color: Colors.deepOrange.shade700,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Garten im Vorjahr ($_vorjahr) nicht begangen',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          if (unvollstaendig)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'Es sind nicht alle Gärten angelegt (${_gardenNumbers.length} '
+                'von $_totalGardensCount). Mit „Verein und Gärten laden“ '
+                '(Einstellungen › Datenordner) erscheinen alle.',
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _vorjahrUebersichtKarte() {
+    final liste = _gardenNumbers.where(_nichtImVorjahrBegangen).toList();
+    final anzeige = liste.take(60).join(', ');
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.history_toggle_off),
+        title: Text(
+          'Im Vorjahr ($_vorjahr) nicht begangen: ${liste.length} von '
+          '${_gardenNumbers.length} Gärten',
+        ),
+        subtitle: liste.isEmpty
+            ? const Text('Alle angelegten Gärten wurden begangen.')
+            : Text(
+                liste.length > 60
+                    ? '$anzeige … (+${liste.length - 60})'
+                    : anzeige,
+              ),
+      ),
+    );
+  }
+
+  /// Einstellungen › Export und Programm › „Neues Begehungsjahr beginnen“:
+  /// legt zuerst alles im Datenordner ab, merkt, welche Gärten begangen
+  /// wurden, und leert dann die Gärten auf diesem Gerät. Im Datenordner wird
+  /// nichts gelöscht oder überschrieben.
+  Future<void> _neuesBegehungsjahrBeginnen() async {
+    final fertige = _fertigeGaerten;
+    if (fertige.isEmpty) {
+      _showMessage(
+        'Es gibt noch keine gespeicherten Gärten. Es ist nichts abzuschließen.',
+      );
+      return;
+    }
+    var jahr = _datumVon(fertige.first).year;
+    for (final r in fertige) {
+      final y = _datumVon(r).year;
+      if (y > jahr) jahr = y;
+    }
+    final inArbeit = _reviews.values
+        .where((r) => r.hasContent && !r.gesperrt)
+        .length;
+    final ort = _begehungOrtDa;
+    final erste = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Neues Begehungsjahr beginnen?'),
+        content: Text(
+          'Das Begehungsjahr $jahr wird abgeschlossen '
+          '(${fertige.length} gespeicherte ${fertige.length == 1 ? 'Garten' : 'Gärten'}).\n\n'
+          '${ort ? 'Zuerst werden alle Begehungen und Protokolle $_ablageWort abgelegt. ' : 'Es ist kein Datenordner verbunden; Sie sollten vorher eine Sicherung erstellen. '}'
+          'Danach werden alle Gärten auf diesem $_geraetWort geleert. '
+          'Verein, zusätzliche Standardfelder, Logo und Einstellungen bleiben. '
+          '${ort ? 'Im Datenordner wird nichts gelöscht; die Protokolle bleiben dort aufrufbar. ' : ''}'
+          'Gärten, die $jahr nicht begangen wurden, werden im neuen Jahr '
+          'gekennzeichnet.'
+          '${inArbeit > 0 ? '\n\nAchtung: ${inArbeit == 1 ? '1 Garten ist' : '$inArbeit Gärten sind'} noch in Bearbeitung (nicht gespeichert) und '
+              '${inArbeit == 1 ? 'geht' : 'gehen'} beim Leeren verloren.' : ''}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Weiter'),
+          ),
+        ],
+      ),
+    );
+    if (erste != true || !mounted) return;
+
+    if (!await _protokolleVorResetPruefen(neuesJahr: true)) return;
+    if (!mounted) return;
+
+    if (ort) {
+      if (!await _begehungOrtBereit()) {
+        _showMessage(
+          '${_speicherortName()} ist gerade nicht erreichbar. Das neue '
+          'Begehungsjahr lässt sich beginnen, sobald die Begehungen '
+          'abgelegt sind.',
+        );
+        return;
+      }
+      await _begehungenEinmalAbgleichen();
+      _begehungenZaehlen();
+      if (_begehungenOffen > 0) {
+        _showMessage(
+          '$_begehungenOffen ${_begehungenOffen == 1 ? 'Begehung liegt' : 'Begehungen liegen'} '
+          'noch nicht $_ablageWort. Bitte in einem Moment noch einmal '
+          'versuchen.',
+        );
+        return;
+      }
+    }
+    if (!mounted) return;
+
+    final sicherung = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Sicherung vorher erstellen?'),
+        content: Text(
+          ort
+              ? 'Die Begehungen liegen $_ablageWort. Eine Sicherung ist '
+                    'zusätzlich möglich.'
+              : 'Ohne Datenordner liegen die Begehungen nur auf diesem '
+                    '$_geraetWort. Bitte zuerst eine Sicherung erstellen.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(ort ? 'Ohne Sicherung weiter' : 'Trotzdem weiter'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Sicherung erstellen'),
+          ),
+        ],
+      ),
+    );
+    if (sicherung == null || !mounted) return;
+    if (sicherung) await _exportBackupZip();
+    if (!mounted) return;
+
+    final endgueltig = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Gärten jetzt leeren?'),
+        content: Text(
+          'Alle Gärten, Fotos und Mängel auf diesem $_geraetWort werden '
+          'geleert und das Begehungsjahr $jahr abgeschlossen.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.of(context).pop(true),
+            icon: const Icon(Icons.event_repeat),
+            label: const Text('Neues Jahr beginnen'),
+          ),
+        ],
+      ),
+    );
+    if (endgueltig != true || !mounted) return;
+
+    // Gemerkt: welche Gärten im abgeschlossenen Jahr begangen wurden (hier
+    // gespeichert und im Datenordner gefunden).
+    final begangen = <String>{
+      for (final r in _fertigeGaerten)
+        if (_datumVon(r).year == jahr) _vergleichsNummer(r.number),
+    };
+    final ausOrdner = await _begangeneAusOrdnerLesen(jahr);
+    if (ausOrdner != null) begangen.addAll(ausOrdner);
+    _begangenJeJahr[jahr] = {...?_begangenJeJahr[jahr], ...begangen};
+    await _begangenJeJahrSpeichern();
+
+    final prefs = await SharedPreferences.getInstance();
+    _begehungsjahrSeit = DateFormat(
+      'yyyyMMddHHmmss',
+    ).format(DateTime.now().toUtc());
+    await prefs.setString(_begehungsjahrSeitSchluessel, _begehungsjahrSeit);
+
+    _protokollAbgelegt.clear();
+    await prefs.remove(_protokollAbgelegtSchluessel);
+    _begehungAbgelegt.clear();
+    _fotosAbgelegt.clear();
+    await prefs.remove(_begehungAbgelegtSchluessel);
+    _begehungenOffen = 0;
+    for (final review in _reviews.values) {
+      review.remarkController.dispose();
+    }
+    _reviews.clear();
+    await _applyDefaultCustomFields(prefs);
+    _teilnehmerController.clear();
+    _searchController.clear();
+    _gardenInputController.clear();
+    _datum = DateTime.now();
+    _datumAlt = _datum;
+    _selectedGarden = '';
+    _nurVorjahrNichtBegangen = false;
+    if (mounted) setState(() {});
+    await _saveData();
+    unawaited(_vorjahrAktualisieren(erzwingen: true));
+    if (mounted) {
+      _showMessage(
+        'Begehungsjahr $jahr abgeschlossen (${begangen.length} '
+        '${begangen.length == 1 ? 'Garten' : 'Gärten'} begangen). '
+        'Gärten des Vereins mit „Verein und Gärten laden“ neu anlegen.',
+      );
+    }
   }
 
   Future<void> _meinNameLaden() async {
@@ -7655,6 +8123,7 @@ class _BegehungPageState extends State<BegehungPage>
         uebertragen += await _begehungenEinmalAbgleichen();
         uebertragen += await _protokolleEinmalAblegen();
       } while (_protokollNochmal && mounted);
+      if (_begehungOrtDa && mounted) unawaited(_vorjahrAktualisieren());
       // Nach einem Verbindungsabbruch: Was gewartet hat, ist übertragen.
       if (_nachOffline && !_verbindungGestoert && mounted) {
         uebertragen += _offlineUebertragen;
@@ -7697,7 +8166,11 @@ class _BegehungPageState extends State<BegehungPage>
   /// Vor „Alles zurücksetzen“: Liegen fertige Protokolle nur auf diesem
   /// Gerät? Dann zuerst Ablage im Datenordner anbieten, sonst deutlich
   /// warnen. true = weitermachen.
-  Future<bool> _protokolleVorResetPruefen() async {
+  Future<bool> _protokolleVorResetPruefen({bool neuesJahr = false}) async {
+    final vorher = neuesJahr
+        ? 'bevor die Gärten für das neue Begehungsjahr geleert werden'
+        : 'bevor alles zurückgesetzt wird';
+    final beim = neuesJahr ? 'beim Leeren der Gärten' : 'beim Zurücksetzen';
     List<GardenReview> offen() => _fertigeGaerten
         .where((review) => !_protokollImDatenordner(review))
         .toList();
@@ -7720,9 +8193,9 @@ class _BegehungPageState extends State<BegehungPage>
           content: Text(
             n == 1
                 ? '1 fertiges Protokoll liegt noch nicht $_ablageWort. '
-                      'Jetzt ablegen, bevor alles zurückgesetzt wird?'
+                      'Jetzt ablegen, $vorher?'
                 : '$n fertige Protokolle liegen noch nicht $_ablageWort. '
-                      'Jetzt ablegen, bevor alles zurückgesetzt wird?',
+                      'Jetzt ablegen, $vorher?',
           ),
           actions: [
             TextButton(
@@ -7773,7 +8246,7 @@ class _BegehungPageState extends State<BegehungPage>
         content: Text(
           '${rest == 1 ? '1 Protokoll liegt' : '$rest Protokolle liegen'} nur '
           'auf diesem $_geraetWort und '
-          '${rest == 1 ? 'geht' : 'gehen'} beim Zurücksetzen verloren.\n\n'
+          '${rest == 1 ? 'geht' : 'gehen'} $beim verloren.\n\n'
           '$grund Besser zuerst verbinden und ablegen, oder vorher unter '
           '„Einstellungen“ eine Sicherung erstellen.',
         ),
@@ -8943,6 +9416,11 @@ class _BegehungPageState extends State<BegehungPage>
                   icon: const Icon(Icons.system_update_alt),
                   label: const Text('Nach Updates suchen'),
                 ),
+              FilledButton.tonalIcon(
+                onPressed: _neuesBegehungsjahrBeginnen,
+                icon: const Icon(Icons.event_repeat),
+                label: const Text('Neues Begehungsjahr beginnen'),
+              ),
               OutlinedButton.icon(
                 onPressed: _confirmResetAllData,
                 style: OutlinedButton.styleFrom(
@@ -9866,6 +10344,12 @@ class _BegehungPageState extends State<BegehungPage>
                                 label: 'gespeicherte Fotos',
                                 icon: Icons.photo_camera_outlined,
                               ),
+                              if (_vorjahrDatenDa)
+                                metricCard(
+                                  value: '$_vorjahrNichtBegangenAnzahl',
+                                  label: 'im Vorjahr nicht begangen',
+                                  icon: Icons.history_toggle_off,
+                                ),
                             ],
                           );
                         },
@@ -9918,6 +10402,7 @@ class _BegehungPageState extends State<BegehungPage>
                         ),
                       ),
                       const SizedBox(height: 12),
+                      if (_vorjahrDatenDa) _vorjahrLeiste(),
                       if (_completedCount > 0) _protokollLegende(),
                       if (_gardenNumbers.isEmpty)
                         const Text('Noch keine Gärten angelegt.')
@@ -9977,6 +10462,17 @@ class _BegehungPageState extends State<BegehungPage>
                                           : FontWeight.normal,
                                     ),
                                   ),
+                                  if (!isFinished &&
+                                      _nichtImVorjahrBegangen(number)) ...[
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      Icons.history_toggle_off,
+                                      size: 16,
+                                      color: isSelected
+                                          ? scheme.onPrimary
+                                          : Colors.deepOrange.shade700,
+                                    ),
+                                  ],
                                   if (isFinished) ...[
                                     const SizedBox(width: 4),
                                     Icon(
@@ -10524,6 +11020,7 @@ class _BegehungPageState extends State<BegehungPage>
             ),
           ),
         const SizedBox(height: 12),
+        if (_vorjahrDatenDa) _vorjahrUebersichtKarte(),
         Card(
           child: ListTile(
             title: const Text('Gesamtübersicht der Anlage'),
