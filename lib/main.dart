@@ -25,6 +25,7 @@ import 'ablage_stand.dart';
 import 'app_config.dart';
 import 'auswertung.dart';
 import 'begehung_ablage.dart';
+import 'begehung_abgleich.dart';
 import 'begehungsjahr.dart';
 import 'gaerten_bestand.dart';
 import 'gartennummern.dart';
@@ -658,10 +659,10 @@ class _BegehungPageState extends State<BegehungPage>
       final offen = alle
           .where((r) => _begehungAbgelegt[r.id] != _begehungFingerabdruck(r))
           .toList();
-      final geraetFaellig =
-          _geraetAbgleichZeit == null ||
-          DateTime.now().difference(_geraetAbgleichZeit!) >
-              const Duration(minutes: 10);
+      final geraetFaellig = geraetAbgleichFaellig(
+        _geraetAbgleichZeit,
+        DateTime.now(),
+      );
       if (!await _begehungOrtBereit()) {
         _begehungAblageFehler = '';
         return 0;
@@ -737,13 +738,11 @@ class _BegehungPageState extends State<BegehungPage>
               .where((r) => _begehungAbgelegt[r.id] == _begehungFingerabdruck(r))
               .length;
           final prefs = await SharedPreferences.getInstance();
-          final merke = '${_begehungOrtKennung}|$_geraeteName';
+          final merke = geraeteMerke(_begehungOrtKennung, _geraeteName);
           final alt = prefs.getString(_geraeteNameAbgelegtSchluessel) ?? '';
-          final kennungVorsatz = '${_begehungOrtKennung}|';
-          if (alt.startsWith(kennungVorsatz) && alt != merke) {
-            await ablage.loeschen(
-              BegehungAblage.geraeteDatei(alt.substring(kennungVorsatz.length)),
-            );
+          final alterName = alteGeraeteDatei(alt, _begehungOrtKennung, merke);
+          if (alterName != null) {
+            await ablage.loeschen(BegehungAblage.geraeteDatei(alterName));
           }
           await ablage.geraeteAbgleichSchreiben(
             geraet: _geraeteName,
@@ -908,21 +907,17 @@ class _BegehungPageState extends State<BegehungPage>
             continue;
           }
           // neueste Fassung wählen
-          Map<String, dynamic>? beste;
-          var besteZeit = '';
+          final gelesen = <Map<String, dynamic>>[];
           for (final p in eintrag.value) {
             try {
               final bytes = await ablage.lesen(p);
               if (bytes == null) continue;
               final m = jsonDecode(utf8.decode(bytes));
               if (m is! Map || m['begehung'] is! Map) continue;
-              final zeit = (m['abgelegtAm'] ?? '').toString();
-              if (beste == null || zeit.compareTo(besteZeit) > 0) {
-                beste = Map<String, dynamic>.from(m);
-                besteZeit = zeit;
-              }
+              gelesen.add(Map<String, dynamic>.from(m));
             } catch (_) {}
           }
+          final beste = neuesteFassung(gelesen);
           if (beste == null) {
             fehlerhaft++;
             continue;
@@ -967,13 +962,13 @@ class _BegehungPageState extends State<BegehungPage>
       }
       _begehungenZaehlen();
       if (mounted) setState(() {});
-      text = [
-        neu == 1 ? '1 Begehung übernommen' : '$neu Begehungen übernommen',
-        if (schonDa > 0) '$schonDa schon vorhanden',
-        if (belegt > 0) '$belegt übersprungen (Garten hier schon erfasst)',
-        if (fehlerhaft > 0) '$fehlerhaft nicht lesbar',
-        if (fruehere > 0) '$fruehere aus früheren Jahren nicht übernommen',
-      ].join(', ') + '.';
+      text = uebernahmeText(
+        neu: neu,
+        schonDa: schonDa,
+        belegt: belegt,
+        fehlerhaft: fehlerhaft,
+        fruehere: fruehere,
+      );
       if (!still) _showMessage(text);
     } catch (e) {
       text = _kgv.istCloud

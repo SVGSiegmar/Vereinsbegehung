@@ -1,0 +1,61 @@
+/// Entscheidungen und Texte beim Abgleich der Begehungen mit dem Datenordner.
+/// Aus main.dart ausgelagert; das Lesen und Schreiben im Ordner bleibt dort.
+
+/// Wie oft die Datei dieses Geräts im Datenordner (Zahl der Begehungen,
+/// Zeitpunkt) erneuert wird, wenn sich sonst nichts geändert hat.
+const Duration geraetAbgleichIntervall = Duration(minutes: 10);
+
+/// Ist die Gerätedatei im Datenordner zu erneuern? Ja beim ersten Mal und
+/// danach, wenn der letzte Abgleich länger als [geraetAbgleichIntervall]
+/// zurückliegt.
+bool geraetAbgleichFaellig(DateTime? zuletzt, DateTime jetzt) =>
+    zuletzt == null || jetzt.difference(zuletzt) > geraetAbgleichIntervall;
+
+/// Merker „Speicherort | Gerätename“: unter welchem Namen dieses Gerät zuletzt
+/// in diesen Speicherort geschrieben hat.
+String geraeteMerke(String ortKennung, String geraeteName) =>
+    '$ortKennung|$geraeteName';
+
+/// Der Name, unter dem das Gerät früher im selben Speicherort stand und dessen
+/// Gerätedatei nach einer Umbenennung gelöscht wird. Null, wenn nichts zu
+/// löschen ist: kein Merker, anderer Speicherort oder derselbe Name.
+String? alteGeraeteDatei(String alterMerker, String ortKennung, String merke) {
+  final vorsatz = '$ortKennung|';
+  if (alterMerker.startsWith(vorsatz) && alterMerker != merke) {
+    return alterMerker.substring(vorsatz.length);
+  }
+  return null;
+}
+
+/// Die jüngste von mehreren Fassungen einer Begehung (Dokumente aus dem
+/// Datenordner, jedes mit `abgelegtAm` als Zeitangabe). Bei gleicher Zeit
+/// gilt die erste; ohne Fassung null.
+Map<String, dynamic>? neuesteFassung(Iterable<Map<String, dynamic>> fassungen) {
+  Map<String, dynamic>? beste;
+  var besteZeit = '';
+  for (final m in fassungen) {
+    final zeit = (m['abgelegtAm'] ?? '').toString();
+    if (beste == null || zeit.compareTo(besteZeit) > 0) {
+      beste = m;
+      besteZeit = zeit;
+    }
+  }
+  return beste;
+}
+
+/// Meldung nach „Begehungen aus dem Datenordner holen“.
+String uebernahmeText({
+  required int neu,
+  required int schonDa,
+  required int belegt,
+  required int fehlerhaft,
+  required int fruehere,
+}) =>
+    [
+      neu == 1 ? '1 Begehung übernommen' : '$neu Begehungen übernommen',
+      if (schonDa > 0) '$schonDa schon vorhanden',
+      if (belegt > 0) '$belegt übersprungen (Garten hier schon erfasst)',
+      if (fehlerhaft > 0) '$fehlerhaft nicht lesbar',
+      if (fruehere > 0) '$fruehere aus früheren Jahren nicht übernommen',
+    ].join(', ') +
+    '.';
