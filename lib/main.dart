@@ -27,6 +27,7 @@ import 'auswertung.dart';
 import 'begehung_ablage.dart';
 import 'begehungsjahr.dart';
 import 'gartennummern.dart';
+import 'kopf_unterschriften.dart';
 import 'geraete_identitaet.dart';
 import 'dialog_ordner.dart';
 import 'kgv_anbindung.dart';
@@ -366,13 +367,9 @@ class _BegehungPageState extends State<BegehungPage>
 
   DateTime _datum = DateTime.now();
   String _selectedGarden = '';
-  Uint8List? _vereinSignatureBytes;
-  String _vereinSignatureName = '';
-  DateTime? _vereinSignatureDate;
 
-  Uint8List? _prueferSignatureBytes;
-  String _prueferSignatureName = '';
-  DateTime? _prueferSignatureDate;
+  /// Unterschriften des Kopfbereichs (nur Sicherung und Zurücksetzen).
+  final KopfUnterschriften _kopfSign = KopfUnterschriften();
 
   final Map<String, GardenReview> _reviews = {};
   bool _isLoadingData = false;
@@ -2017,16 +2014,7 @@ class _BegehungPageState extends State<BegehungPage>
       'customFields': _customFields.map((f) => f.toJson()).toList(),
       'selectedGarden': _selectedGarden,
       'kopfTag': _kopfTag,
-      'vereinSignatureName': _vereinSignatureName,
-      'vereinSignatureDate': _vereinSignatureDate?.toIso8601String(),
-      'vereinSignaturePngBase64': _vereinSignatureBytes == null
-          ? null
-          : base64Encode(_vereinSignatureBytes!),
-      'prueferSignatureName': _prueferSignatureName,
-      'prueferSignatureDate': _prueferSignatureDate?.toIso8601String(),
-      'prueferSignaturePngBase64': _prueferSignatureBytes == null
-          ? null
-          : base64Encode(_prueferSignatureBytes!),
+      ..._kopfSign.zuSicherung(),
       'protocolSections': _protocolSections
           .map(
             (section) => {
@@ -2101,55 +2089,7 @@ class _BegehungPageState extends State<BegehungPage>
       rawSelectedGarden == null ? '' : rawSelectedGarden.toString(),
     );
 
-    _vereinSignatureName = (data['vereinSignatureName'] as String?) ?? '';
-    final vereinSignatureDateRaw = data['vereinSignatureDate'] as String?;
-    _vereinSignatureDate =
-        vereinSignatureDateRaw == null || vereinSignatureDateRaw.isEmpty
-        ? null
-        : DateTime.tryParse(vereinSignatureDateRaw);
-    final vereinSignatureBase64 = data['vereinSignaturePngBase64'] as String?;
-    if (vereinSignatureBase64 == null || vereinSignatureBase64.isEmpty) {
-      _vereinSignatureBytes = null;
-    } else {
-      try {
-        _vereinSignatureBytes = base64Decode(vereinSignatureBase64);
-      } catch (_) {
-        _vereinSignatureBytes = null;
-      }
-    }
-
-    _prueferSignatureName = (data['prueferSignatureName'] as String?) ?? '';
-    final prueferSignatureDateRaw = data['prueferSignatureDate'] as String?;
-    _prueferSignatureDate =
-        prueferSignatureDateRaw == null || prueferSignatureDateRaw.isEmpty
-        ? null
-        : DateTime.tryParse(prueferSignatureDateRaw);
-    final prueferSignatureBase64 = data['prueferSignaturePngBase64'] as String?;
-    if (prueferSignatureBase64 == null || prueferSignatureBase64.isEmpty) {
-      _prueferSignatureBytes = null;
-    } else {
-      try {
-        _prueferSignatureBytes = base64Decode(prueferSignatureBase64);
-      } catch (_) {
-        _prueferSignatureBytes = null;
-      }
-    }
-
-    // Rückwärtskompatibilität zu alten Backups mit nur einer Unterschrift.
-    final oldSignatureBase64 = data['signaturePngBase64'] as String?;
-    if (_prueferSignatureBytes == null &&
-        oldSignatureBase64 != null &&
-        oldSignatureBase64.isNotEmpty) {
-      try {
-        _prueferSignatureBytes = base64Decode(oldSignatureBase64);
-        _prueferSignatureName = (data['signatureName'] as String?) ?? '';
-        final oldSignatureDateRaw = data['signatureDate'] as String?;
-        _prueferSignatureDate =
-            oldSignatureDateRaw == null || oldSignatureDateRaw.isEmpty
-            ? null
-            : DateTime.tryParse(oldSignatureDateRaw);
-      } catch (_) {}
-    }
+    _kopfSign.ausSicherung(data);
 
     final protocolData = (data['protocolSections'] as List<dynamic>?) ?? [];
     for (var s = 0; s < _protocolSections.length; s++) {
@@ -4141,12 +4081,7 @@ class _BegehungPageState extends State<BegehungPage>
     _datum = DateTime.now();
     _datumAlt = _datum;
     _selectedGarden = '';
-    _vereinSignatureBytes = null;
-    _vereinSignatureName = '';
-    _vereinSignatureDate = null;
-    _prueferSignatureBytes = null;
-    _prueferSignatureName = '';
-    _prueferSignatureDate = null;
+    _kopfSign.leeren();
 
     if (mounted) setState(() {});
   }
