@@ -33,6 +33,7 @@ import 'nutzungsbedingungen.dart';
 import 'programm_stand.dart';
 import 'protokoll_pdf.dart';
 import 'schriftgroesse.dart';
+import 'sicherung_dateien.dart';
 import 'photo_support.dart';
 import 'update_pruefung.dart';
 import 'app_version.dart' as ver;
@@ -2402,125 +2403,11 @@ class _BegehungPageState extends State<BegehungPage>
 
   String _extensionFromPath(String path) => imageExtension(path);
 
-  String _safeFilePart(String value) {
-    return value.trim().replaceAll(RegExp(r'[^A-Z0-9a-z_-]+'), '_');
-  }
+  String _safeFilePart(String value) => sicheresDateiTeil(value);
 
   bool _isDataImage(String value) => isDataImage(value);
 
   Uint8List? _bytesFromDataImage(String value) => bytesFromDataImage(value);
-
-  Future<Uint8List?> _createBackupZipBytes({
-    required Map<String, List<String>> photoNamesByGarden,
-  }) async {
-    final archive = Archive();
-
-    for (final review in _reviews.values) {
-      final names = <String>[];
-      var index = 1;
-
-      for (final path in review.photos) {
-        Uint8List? bytes;
-
-        if (_isDataImage(path)) {
-          bytes = _bytesFromDataImage(path);
-        } else {
-          try {
-            final file = File(path);
-            if (!await file.exists()) continue;
-            bytes = await file.readAsBytes();
-          } catch (_) {
-            continue;
-          }
-        }
-
-        if (bytes == null) continue;
-
-        final ext = _extensionFromPath(path);
-        final relativeName =
-            'photos/garden_${_safeFilePart(review.number)}_$index$ext';
-        archive.addFile(ArchiveFile(relativeName, bytes.length, bytes));
-        names.add(relativeName);
-        index++;
-      }
-
-      photoNamesByGarden[review.number] = names;
-    }
-
-    final backupJson = const JsonEncoder.withIndent(
-      '  ',
-    ).convert(_buildBackupData(photoNamesByGarden: photoNamesByGarden));
-    final backupBytes = utf8.encode(backupJson);
-    archive.addFile(
-      ArchiveFile('backup.json', backupBytes.length, backupBytes),
-    );
-
-    final zipped = ZipEncoder().encode(archive);
-    return Uint8List.fromList(zipped);
-  }
-
-  /// Ordner „Backups“ in den Dokumenten der App: Jedes mit der App erstellte
-  /// Backup wird dort zusätzlich abgelegt, damit es in der Liste unter
-  /// „Einstellungen“ steht und sich teilen oder zusammenführen lässt. Der
-  /// Ordner bleibt auch bei „Alles zurücksetzen“ erhalten.
-  Future<Directory> _backupOrdner() async {
-    final docs = await getApplicationDocumentsDirectory();
-    final ordner = Directory('${docs.path}${Platform.pathSeparator}Backups');
-    if (!await ordner.exists()) await ordner.create(recursive: true);
-    return ordner;
-  }
-
-  /// Neue Sicherungen enden auf „.svgsicherung“ (verschlüsselt, gemeinsames
-  /// Verfahren aller Apps); ältere Sicherungen (ZIP) bleiben les- und
-  /// einspielbar.
-  static bool _istSicherungsDatei(String pfad) {
-    final p = pfad.toLowerCase();
-    return p.endsWith('.svgsicherung') || p.endsWith('.zip');
-  }
-
-  Future<List<File>> _backupsLaden() async {
-    final ordner = await _backupOrdner();
-    final dateien = <File>[];
-    await for (final e in ordner.list(followLinks: false)) {
-      if (e is File && _istSicherungsDatei(e.path)) dateien.add(e);
-    }
-    dateien.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
-    return dateien;
-  }
-
-  static String _dateiName(File datei) =>
-      datei.path.split(Platform.pathSeparator).last;
-
-  static String _groesseText(int bytes) {
-    if (bytes < 1024) return '$bytes Byte';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1).replaceAll('.', ',')} MB';
-  }
-
-  /// Legt die Sicherung im App-Ordner ab; gibt es den Namen schon, wird „_2“,
-  /// „_3“ … angehängt (nie überschreiben).
-  Future<File> _backupAblegen(Uint8List bytes, String name) async {
-    final ordner = await _backupOrdner();
-    return _dateiOhneUeberschreiben(ordner, name, bytes);
-  }
-
-  Future<File> _dateiOhneUeberschreiben(
-    Directory ordner,
-    String name,
-    Uint8List bytes,
-  ) async {
-    final punkt = name.lastIndexOf('.');
-    final basis = punkt > 0 ? name.substring(0, punkt) : name;
-    final endung = punkt > 0 ? name.substring(punkt) : '';
-    var ziel = File('${ordner.path}${Platform.pathSeparator}$basis$endung');
-    var nr = 2;
-    while (await ziel.exists()) {
-      ziel = File('${ordner.path}${Platform.pathSeparator}${basis}_$nr$endung');
-      nr++;
-    }
-    await ziel.writeAsBytes(bytes, flush: true);
-    return ziel;
-  }
 
   /// Ist ein Datenordner oder die SVGCloud verbunden, liegt die Sicherung
   /// zusätzlich unter backups/gartenbegehung/, mit demselben Namen und
@@ -2553,7 +2440,7 @@ class _BegehungPageState extends State<BegehungPage>
       final ordner = _kgv.ordner!;
       final ziel = Directory(ordner.pfad(['backups', 'gartenbegehung']));
       await ziel.create(recursive: true);
-      await _dateiOhneUeberschreiben(ziel, name, bytes);
+      await dateiOhneUeberschreiben(ziel, name, bytes);
       return (ort: 'Datenordner', grund: null);
     } catch (e) {
       return (ort: null, grund: cloud ? cloudFehlerText(e) : _fehlerKlartext(e));
@@ -3162,8 +3049,8 @@ class _BegehungPageState extends State<BegehungPage>
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(datei.path, mimeType: mime)],
-          subject: '${_dateiName(datei)} – ${GartenbegehungApp.appTitle}',
-          text: '${_dateiName(datei)} – ${GartenbegehungApp.appTitle}',
+          subject: '${dateiNameVon(datei)} – ${GartenbegehungApp.appTitle}',
+          text: '${dateiNameVon(datei)} – ${GartenbegehungApp.appTitle}',
           sharePositionOrigin: ursprung,
         ),
       );
@@ -3219,14 +3106,11 @@ class _BegehungPageState extends State<BegehungPage>
           : '$chosenName.svgsicherung';
 
       final photoNamesByGarden = <String, List<String>>{};
-      final zipped = await _createBackupZipBytes(
-        photoNamesByGarden: photoNamesByGarden,
+      final zipped = await sicherungZipBauen(
+        reviews: _reviews.values,
+        fotoNamen: photoNamesByGarden,
+        daten: () => _buildBackupData(photoNamesByGarden: photoNamesByGarden),
       );
-
-      if (zipped == null) {
-        _showMessage('Sicherung konnte nicht erstellt werden.');
-        return;
-      }
 
       // Gemeinsames Verfahren aller Apps (svg_datenordner SvgSicherung):
       // AES-256-GCM, Schlüssel aus dem Passwort.
@@ -3237,7 +3121,7 @@ class _BegehungPageState extends State<BegehungPage>
       );
       File? kopie;
       try {
-        kopie = await _backupAblegen(bytes, safeName);
+        kopie = await sicherungImAppOrdnerAblegen(bytes, safeName);
       } catch (_) {
         kopie = null;
       }
@@ -3250,7 +3134,7 @@ class _BegehungPageState extends State<BegehungPage>
       }
       final imDatenordner = await _sicherungInDatenordner(
         bytes,
-        _dateiName(kopie),
+        dateiNameVon(kopie),
       );
       if (!mounted) return;
       final ablage = kopie;
@@ -3259,7 +3143,7 @@ class _BegehungPageState extends State<BegehungPage>
         builder: (context) => AlertDialog(
           title: const Text('Sicherung erstellt'),
           content: Text(
-            '„${_dateiName(ablage)}“ (${_groesseText(bytes.length)}) steht jetzt '
+            '„${dateiNameVon(ablage)}“ (${groesseTextVon(bytes.length)}) steht jetzt '
             'unter „Einstellungen“ in der Liste „Sicherungen auf diesem Gerät“.'
             '${imDatenordner.ort != null ? '\n\nEine Kopie liegt auch in der Ablage „${imDatenordner.ort}“ (backups › gartenbegehung).' : (imDatenordner.grund != null ? '\n\nSicherung auf diesem Gerät gespeichert, aber nicht ${_kgv.istCloud ? 'in der SVGCloud' : 'im Datenordner'} abgelegt: ${imDatenordner.grund}' : '')}'
             '\n\nMöchtest du sie an ein anderes Gerät senden oder an einem Ort deiner '
@@ -3285,7 +3169,7 @@ class _BegehungPageState extends State<BegehungPage>
       if (aktion == 'teilen') {
         await _backupTeilen(ablage);
       } else if (aktion == 'speichern') {
-        await _backupSpeichernUnter(bytes, _dateiName(ablage));
+        await _backupSpeichernUnter(bytes, dateiNameVon(ablage));
       }
     } catch (e) {
       _showMessage('Fehler bei der Sicherung: $e');
@@ -3390,29 +3274,13 @@ class _BegehungPageState extends State<BegehungPage>
 
       final zipBytes = await _sicherungOeffnen(fileBytes);
       if (zipBytes == null) return;
-      final archive = ZipDecoder().decodeBytes(zipBytes);
-      ArchiveFile? jsonFile;
-      final photoData = <String, Uint8List>{};
-
-      for (final entry in archive) {
-        if (!entry.isFile) continue;
-        if (entry.name == 'backup.json') {
-          jsonFile = entry;
-        } else if (entry.name.startsWith('photos/')) {
-          photoData[entry.name] = Uint8List.fromList(
-            entry.content as List<int>,
-          );
-        }
-      }
-
-      if (jsonFile == null) {
+      final inhalt = sicherungZipLesen(zipBytes);
+      if (inhalt == null) {
         _showMessage('backup.json wurde in der ZIP-Datei nicht gefunden.');
         return;
       }
-
-      final backupMap =
-          jsonDecode(utf8.decode(jsonFile.content as List<int>))
-              as Map<String, dynamic>;
+      final backupMap = inhalt.daten;
+      final photoData = inhalt.fotos;
 
       // Sicherung einer anderen Ausgabe (z. B. Vereinsbegehung) nicht
       // einspielen. Ältere Sicherungen ohne Eintrag „app“ gelten als eigene.
@@ -3536,10 +3404,10 @@ class _BegehungPageState extends State<BegehungPage>
       try {
         final zipBytes = await _sicherungOeffnen(
           await datei.readAsBytes(),
-          name: _dateiName(datei),
+          name: dateiNameVon(datei),
         );
         if (zipBytes == null) {
-          fehler.add('${_dateiName(datei)}: nicht geöffnet');
+          fehler.add('${dateiNameVon(datei)}: nicht geöffnet');
           continue;
         }
         final r = await _mergeBackupDaten(zipBytes, overwriteDuplicates);
@@ -3547,7 +3415,7 @@ class _BegehungPageState extends State<BegehungPage>
         ueberschrieben += r.$2;
         uebersprungen += r.$3;
       } catch (e) {
-        fehler.add('${_dateiName(datei)}: $e');
+        fehler.add('${dateiNameVon(datei)}: $e');
       }
     }
     final zusammen = dateien.length - fehler.length;
@@ -3564,28 +3432,12 @@ class _BegehungPageState extends State<BegehungPage>
     Uint8List fileBytes,
     bool overwriteDuplicates,
   ) async {
-    final archive = ZipDecoder().decodeBytes(fileBytes);
-    ArchiveFile? jsonFile;
-    final photoData = <String, Uint8List>{};
-
-    for (final entry in archive) {
-      if (!entry.isFile) continue;
-      if (entry.name == 'backup.json') {
-        jsonFile = entry;
-      } else if (entry.name.startsWith('photos/')) {
-        photoData[entry.name] = Uint8List.fromList(
-          entry.content as List<int>,
-        );
-      }
-    }
-
-    if (jsonFile == null) {
+    final inhalt = sicherungZipLesen(fileBytes);
+    if (inhalt == null) {
       throw StateError('backup.json wurde in der ZIP-Datei nicht gefunden.');
     }
-
-    final backupMap =
-        jsonDecode(utf8.decode(jsonFile.content as List<int>))
-            as Map<String, dynamic>;
+    final backupMap = inhalt.daten;
+    final photoData = inhalt.fotos;
 
     final mergeDocs = await getApplicationDocumentsDirectory();
     final restoreDir = Directory(
@@ -6019,8 +5871,8 @@ class _BegehungPageState extends State<BegehungPage>
       }
       if (bilder.isEmpty) return null;
       bilder.sort((a, b) {
-        final ka = _dateiName(a).toLowerCase().startsWith('vereinslogo') ? 0 : 1;
-        final kb = _dateiName(b).toLowerCase().startsWith('vereinslogo') ? 0 : 1;
+        final ka = dateiNameVon(a).toLowerCase().startsWith('vereinslogo') ? 0 : 1;
+        final kb = dateiNameVon(b).toLowerCase().startsWith('vereinslogo') ? 0 : 1;
         return ka != kb ? ka.compareTo(kb) : a.path.compareTo(b.path);
       });
       for (final bild in bilder) {
@@ -8751,7 +8603,7 @@ class _BegehungPageState extends State<BegehungPage>
       builder: (context) => AlertDialog(
         title: const Text('Sicherung löschen?'),
         content: Text(
-          '„${_dateiName(datei)}“ wird von diesem Gerät gelöscht. '
+          '„${dateiNameVon(datei)}“ wird von diesem Gerät gelöscht. '
           'Kopien, die du woanders gespeichert oder verschickt hast, bleiben erhalten.',
         ),
         actions: [
@@ -8815,7 +8667,7 @@ class _BegehungPageState extends State<BegehungPage>
             const SizedBox(height: 8),
             FutureBuilder<List<File>>(
               key: ValueKey(_backupListeStand),
-              future: _backupsLaden(),
+              future: sicherungenLaden(),
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
                   return const Padding(
@@ -8855,10 +8707,10 @@ class _BegehungPageState extends State<BegehungPage>
                             }
                           }),
                         ),
-                        title: Text(_dateiName(datei)),
+                        title: Text(dateiNameVon(datei)),
                         subtitle: Text(
                           '${DateFormat('dd.MM.yyyy HH:mm').format(datei.lastModifiedSync())}'
-                          ' · ${_groesseText(datei.lengthSync())}',
+                          ' · ${groesseTextVon(datei.lengthSync())}',
                         ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -9032,7 +8884,7 @@ class _BegehungPageState extends State<BegehungPage>
       builder: (ctx) => AlertDialog(
         title: const Text('PDF löschen?'),
         content: Text(
-          '„${_dateiName(datei)}“ wird von diesem Gerät gelöscht. '
+          '„${dateiNameVon(datei)}“ wird von diesem Gerät gelöscht. '
           'Bereits geteilte oder an anderer Stelle gespeicherte Kopien '
           'bleiben erhalten.',
         ),
@@ -9095,14 +8947,14 @@ class _BegehungPageState extends State<BegehungPage>
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.picture_as_pdf_outlined),
-                  title: Text(_dateiName(datei)),
+                  title: Text(dateiNameVon(datei)),
                   subtitle: Text(
                     '${DateFormat('dd.MM.yyyy HH:mm').format(datei.lastModifiedSync())}'
-                    ' · ${_groesseText(datei.lengthSync())}',
+                    ' · ${groesseTextVon(datei.lengthSync())}',
                   ),
                   onTap: () => _dokumentOeffnen(
                     _AblageDokument(
-                      name: _dateiName(datei),
+                      name: dateiNameVon(datei),
                       ort: '',
                       datei: datei,
                     ),
