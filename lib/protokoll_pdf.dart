@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -24,8 +25,44 @@ pw.TextStyle pdfStil({double fontSize = 12, pw.FontWeight? fontWeight}) {
   );
 }
 
+pw.Font? _schriftNormal;
+pw.Font? _schriftFett;
+
+/// Lädt die eingebettete Schrift (Liberation Sans, Maße wie Helvetica/Arial;
+/// Lizenz: assets/fonts/LICENSE-LiberationSans.txt). Die PDF-Standardschrift
+/// kennt nur westeuropäische Zeichen: „ “ – € u. a. kämen als Kästchen heraus.
+/// Vor dem Bauen eines PDFs aufrufen; ohne geladene Schrift fällt das PDF auf
+/// die Standardschrift zurück.
+Future<void> pdfSchriftenLaden() async {
+  if (_schriftNormal != null && _schriftFett != null) return;
+  try {
+    final normal = await rootBundle.load('assets/fonts/LiberationSans-Regular.ttf');
+    final fett = await rootBundle.load('assets/fonts/LiberationSans-Bold.ttf');
+    _schriftNormal = pw.Font.ttf(normal);
+    _schriftFett = pw.Font.ttf(fett);
+  } catch (_) {
+    _schriftNormal = null;
+    _schriftFett = null;
+  }
+}
+
 /// Grundstil für alle PDF-Texte ohne eigene Größe.
 pw.ThemeData pdfTheme() {
+  final normal = _schriftNormal;
+  final fett = _schriftFett;
+  if (normal != null && fett != null) {
+    final mitSchrift = pw.ThemeData.withFont(
+      base: normal,
+      bold: fett,
+      italic: normal,
+      boldItalic: fett,
+    );
+    return mitSchrift.copyWith(
+      defaultTextStyle: mitSchrift.defaultTextStyle.copyWith(
+        fontSize: 12 * schriftFaktor.value,
+      ),
+    );
+  }
   return pw.ThemeData(
     defaultTextStyle: pw.TextStyle(fontSize: 12 * schriftFaktor.value),
   );

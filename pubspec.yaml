@@ -87,6 +87,9 @@ flutter:
     - assets/branding/app_symbol_d1.png
     - assets/handbuch/handbuch.md
     - assets/handbuch/bilder/
+    - assets/fonts/LiberationSans-Regular.ttf
+    - assets/fonts/LiberationSans-Bold.ttf
+    - assets/fonts/LICENSE-LiberationSans.txt
 
   # To add assets to your application, add an assets section, like this:
   # assets:

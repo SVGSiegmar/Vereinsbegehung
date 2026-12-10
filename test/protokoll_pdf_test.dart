@@ -4,6 +4,8 @@ import 'package:gartenbegehung_app/protokoll_pdf.dart';
 import 'package:gartenbegehung_app/schriftgroesse.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('Einzelgarten-PDF mit Mangel wird erzeugt', () async {
     final garten = GardenReview(number: '42 B');
     garten.defects['Garten verwildert'] = true;
@@ -93,6 +95,27 @@ void main() {
     final bytes = await gesamtprotokollPdf(daten).save();
 
     expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+  });
+
+  test('mit eingebetteter Schrift erscheinen „ “ und – ohne Kästchen', () async {
+    await pdfSchriftenLaden();
+    final garten = GardenReview(number: '5')..checkedWithoutDefects = true;
+    garten.remarkController.text = 'Laube – neu gestrichen, Kosten 120 €';
+
+    final pdf = einzelgartenPdf(
+      garten,
+      logoImage: null,
+      dateText: '13.06.2026',
+      verein: 'KGV „Sonnenblume“ e. V.',
+      teilnehmer: 'Heike Sommer',
+    );
+    final bytes = await pdf.save();
+    final text = String.fromCharCodes(bytes);
+
+    expect(text.startsWith('%PDF-'), isTrue);
+    // Die Schrift steckt im PDF (Name aus der Schriftdatei).
+    expect(text.contains('LiberationSans'), isTrue);
+    garten.remarkController.dispose();
   });
 
   test('die gewählte Schriftgröße gilt auch im PDF', () {

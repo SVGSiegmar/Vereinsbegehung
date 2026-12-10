@@ -5351,6 +5351,8 @@ class _BegehungPageState extends State<BegehungPage>
   /// Logo für die PDFs: Vereinslogo, wenn in den Einstellungen gewählt und
   /// vorhanden, sonst das Logo des Stadtverbands (Platzhalter).
   Future<pw.MemoryImage?> _loadPdfLogoImage() async {
+    // Jedes PDF holt zuerst das Logo; hier wird auch die Schrift geladen.
+    await pdfSchriftenLaden();
     try {
       if (_pdfLogoVerein && _vereinslogo != null) {
         return pw.MemoryImage(_vereinslogo!);
