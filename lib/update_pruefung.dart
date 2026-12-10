@@ -6,6 +6,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'app_config.dart';
+
 /// Update-Prüfung für die Windows- und die Android-Fassung.
 ///
 /// Fragt öffentlich und ohne Anmeldung die Website des Stadtverbands nach der
@@ -23,7 +25,7 @@ class UpdatePruefung {
   UpdatePruefung._();
 
   /// Nummer dieser App auf der Website des Stadtverbands.
-  static const String appNummer = '6381';
+  static String get appNummer => AppConfig.current.updateAppNummer;
 
   static const String _basisAdresse =
       'https://sv-gartenfreunde-halle.de/wp-json/svav/v1/version';
@@ -54,7 +56,7 @@ class UpdatePruefung {
   }
 
   /// Ob es auf dieser Plattform eine Update-Prüfung (und den Menüpunkt) gibt.
-  static bool get verfuegbar => plattform != null;
+  static bool get verfuegbar => plattform != null && appNummer.isNotEmpty;
 
   /// Teile einer Versionsnummer: „1.10.0+12“ und „1.2.3-beta“ werden zu
   /// [1, 10, 0] bzw. [1, 2, 3]. Ungültiges ergibt null.
@@ -132,7 +134,7 @@ class UpdatePruefung {
         // Plugins der Website blocken sonst gern.
         anfrage.headers.set(
           HttpHeaders.userAgentHeader,
-          'Gartenbegehung/${eigene ?? '?'} ($system)',
+          '${AppConfig.current.appTitle}/${eigene ?? '?'} ($system)',
         );
         anfrage.headers.set(HttpHeaders.acceptHeader, 'application/json');
         final antwort = await anfrage.close();
@@ -169,7 +171,7 @@ class UpdatePruefung {
         version: version.trim(),
         name: name is String && name.trim().isNotEmpty
             ? name.trim()
-            : 'Gartenbegehung',
+            : AppConfig.current.appTitle,
         pausiert: eintrag['pausiert'] == true,
         link: link is String ? link : null,
       );

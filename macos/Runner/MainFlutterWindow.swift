@@ -19,7 +19,7 @@ class MainFlutterWindow: NSWindow {
     self.minSize = NSSize(width: 900, height: 640)
 
     // Position und Groesse beim letzten Beenden merken und wiederherstellen.
-    let frameName = "GartenbegehungMainWindow"
+    let frameName = "VereinsbegehungMainWindow"
     if !self.setFrameUsingName(frameName) {
       // Erster Start: grosszuegige Standardgroesse, mittig auf dem Bildschirm.
       let visible = (self.screen ?? NSScreen.main)?.visibleFrame

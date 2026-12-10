@@ -5,10 +5,10 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = Gartenbegehung
+PRODUCT_NAME = Vereinsbegehung
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = de.sv-gartenfreunde-halle.gartenbegehung
+PRODUCT_BUNDLE_IDENTIFIER = de.sv-gartenfreunde-halle.vereinsbegehung
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = © 2026 Stadtverband der Gartenfreunde Halle/Saale e.V. Alle Rechte vorbehalten.

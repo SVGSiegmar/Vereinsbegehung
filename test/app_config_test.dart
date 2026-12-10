@@ -2,19 +2,33 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gartenbegehung_app/app_config.dart';
 
 void main() {
-  test('Halle-Vereinsfassung verwendet nur das Halle-Branding', () {
+  test('Vereinsbegehung ist die Ausgabe des Stadtverbands mit Punkten', () {
     final brand = AppConfig.current;
 
-    expect(brand.profile, 'halle_vereine');
-    expect(brand.appTitle, 'Gartenbegehung');
+    expect(brand.profile, 'vereinsbegehung');
+    expect(brand.appTitle, 'Vereinsbegehung');
     expect(brand.organizationName,
         'Stadtverband der Gartenfreunde Halle/Saale e. V.');
     expect(brand.logoAsset, 'assets/branding/halle_saale.png');
-    expect(brand.includeClubRating, isFalse);
-    expect(brand.sicherungsKennung, 'gartenbegehung');
+    expect(brand.includeClubRating, isTrue);
+    expect(brand.verbandsAusgabe, isTrue);
+    expect(brand.nutzer, 'Stadtverband');
+    expect(brand.sicherungsKennung, 'vereinsbegehung');
+    expect(brand.storageKey, isNot('gartenbegehung_halle_vereine_data'));
+    expect(brand.updateAppNummer, isEmpty);
   });
 
-  test('das Paket bleibt unabhängig von externen Profilnamen', () {
-    expect(AppConfig.forProfile('halle_vereine').profile, 'halle_vereine');
+  test('die Gartenbegehung bleibt unverändert beschreibbar', () {
+    final garten = AppConfig.forProfile('halle_vereine');
+    expect(garten.appTitle, 'Gartenbegehung');
+    expect(garten.includeClubRating, isFalse);
+    expect(garten.verbandsAusgabe, isFalse);
+    expect(garten.nutzer, 'Verein');
+    expect(garten.sicherungsKennung, 'gartenbegehung');
+    expect(garten.updateAppNummer, '6381');
+  });
+
+  test('unbekannte Profilnamen ergeben die Vereinsbegehung', () {
+    expect(AppConfig.forProfile('irgendwas').profile, 'vereinsbegehung');
   });
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Erzeugt alle App-Symbole aus den drei Vorlagen in tool/icons/ (Symbol D1).
+"""Erzeugt alle App-Symbole aus den drei Vorlagen in tool/icons/ (Vereinsbegehung: Symbol V1; die D1-Vorlagen gehören zur Gartenbegehung).
 
 Aufruf im Projektordner:  python3 tool/icons/make_icons.py
 Voraussetzung: Pillow (pip install pillow)
@@ -35,7 +35,8 @@ def replace_same_size(pattern, src, rgb=False):
         n += 1
     print(f'{pattern}: {n} Dateien')
 
-ios, mac, tile = master('symbol_d1_ios_1024.png').convert('RGB'), master('symbol_d1_macos_1024.png').convert('RGBA'), master('symbol_d1_tile_1024.png').convert('RGBA')
+# Vereinsbegehung: Symbol V1 (Klemmbrett mit Punktebalken und Stern)
+ios, mac, tile = master('symbol_v1_ios_1024.png').convert('RGB'), master('symbol_v1_macos_1024.png').convert('RGBA'), master('symbol_v1_tile_1024.png').convert('RGBA')
 replace_same_size('ios/Runner/Assets.xcassets/AppIcon.appiconset/*.png', ios, rgb=True)
 replace_same_size('macos/Runner/Assets.xcassets/AppIcon.appiconset/*.png', mac)
 replace_same_size('android/app/src/main/res/mipmap-*/ic_launcher.png', tile)

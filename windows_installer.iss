@@ -1,4 +1,4 @@
-﻿; Gartenbegehung - Windows-Installer (Inno Setup 6)
+﻿; Vereinsbegehung - Windows-Installer (Inno Setup 6)
 ; Liegt im Projektordner. Alle Pfade sind relativ zu dieser Datei.
 ;
 ; Bau ueber GitHub Actions (Workflow "Build Release"): Die Version kommt dort
@@ -8,14 +8,14 @@
 ;   flutter pub get
 ;   flutter build windows --release
 ; Dann diese Datei mit Inno Setup oeffnen und "Compile" (oder: iscc windows_installer.iss).
-; Ergebnis: installer\Gartenbegehung_Setup_<Version>_<x64|arm64>.exe
+; Ergebnis: installer\Vereinsbegehung_Setup_<Version>_<x64|arm64>.exe
 
-#define MyAppName "Gartenbegehung"
+#define MyAppName "Vereinsbegehung"
 #ifndef MyAppVersion
   #define MyAppVersion "4.1.0"
 #endif
 #define MyAppPublisher "Stadtverband der Gartenfreunde Halle/Saale e.V."
-#define MyAppExeName "gartenbegehung_app.exe"
+#define MyAppExeName "vereinsbegehung.exe"
 ; Erkennt selbst, ob ein ARM-Build oder ein x64-Build (Intel/AMD) vorliegt.
 #if DirExists(AddBackslash(SourcePath) + "build\windows\arm64\runner\Release")
   #define MyArch "arm64"
@@ -27,8 +27,8 @@
 [Setup]
 ; WICHTIG: Die AppId bleibt fuer diese App unveraendert, damit sich Updates
 ; direkt ueber eine vorhandene Installation legen. Sie ist bewusst NICHT die
-; der Kleingartenverwaltung.
-AppId={{2DF839B7-C956-4781-80A8-25947E87885E}
+; der Kleingartenverwaltung und nicht die der Gartenbegehung.
+AppId={{38D51A34-D02C-41D9-B7FF-0A53270B9BDF}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
@@ -41,7 +41,7 @@ DisableProgramGroupPage=yes
 DirExistsWarning=no
 PrivilegesRequired=admin
 OutputDir={#SourcePath}installer
-OutputBaseFilename=Gartenbegehung_Setup_{#MyAppVersion}_{#MyArch}
+OutputBaseFilename=Vereinsbegehung_Setup_{#MyAppVersion}_{#MyArch}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -84,7 +84,7 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{#MyAppName} starten"; Flags: n
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if (CurUninstallStep = usPostUninstall) and (not UninstallSilent) then
-    MsgBox('Das Programm wurde entfernt. Ihre Vereinsdaten wurden NICHT gelöscht.' + #13#10 + #13#10 +
+    MsgBox('Das Programm wurde entfernt. Ihre Daten wurden NICHT gelöscht.' + #13#10 + #13#10 +
       'Gemeinsamer Datenordner (NAS, FRITZ!Box, Cloud-Ordner): bleibt unverändert.' + #13#10 + #13#10 +
       'Einstellungen und lokal gespeicherte Daten dieses Programms liegen unter' + #13#10 +
       ExpandConstant('{userappdata}') + ' im Ordner des Programms bzw. des Stadtverbands.' + #13#10 +

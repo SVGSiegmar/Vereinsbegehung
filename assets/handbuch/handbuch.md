@@ -1,3 +1,14 @@
+# Handbuch Vereinsbegehung
+
+## Vereinsbegehung: was anders ist als in der Gartenbegehung
+- Die Vereinsbegehung ist die Ausgabe der Gartenbegehung für den Stadtverband. Der Stadtverband begeht einen Verein nach dem anderen und bewertet ihn mit dem **Punkteprotokoll** (Seite „Punkteprotokoll“ in der Seitenleiste, zusammen 100 Punkte in vier Abschnitten: Außenbereich 5, Innenbereich 25, kleingärtnerische Nutzung 40, Vorstandsarbeit und Vereinsaktivitäten 30). Die Mängel einzelner Gärten werden wie in der Gartenbegehung erfasst.
+- Ablauf je Verein: unter Einstellungen › Begangener Verein den Namen eintragen, Gärten und Punkte erfassen, das Gesamtprotokoll als PDF erstellen (es enthält das Punkteprotokoll und die Gesamtpunktzahl), eine Sicherung erstellen und danach mit „Alles zurücksetzen“ für den nächsten Verein neu beginnen.
+- Die Daten liegen immer nur auf diesem Gerät („Nur auf diesem Gerät“). Einen gemeinsamen Datenordner oder die SVGCloud eines Vereins gibt es hier nicht, ebenso kein Vereinslogo (die PDFs tragen immer das Logo des Stadtverbands), kein „Neues Begehungsjahr“ und keine Markierung „im Vorjahr nicht begangen“.
+- Gartenbegehung und Vereinsbegehung können auf demselben Gerät nebeneinander installiert sein. Ihre Daten und Sicherungen sind getrennt: Eine Sicherung der Gartenbegehung lässt sich in der Vereinsbegehung nicht einspielen und umgekehrt.
+- Die folgenden Abschnitte stammen aus dem Handbuch der Gartenbegehung. Was dort über Datenordner, SVGCloud, Vereinslogo und Begehungsjahr steht, gilt für die Vereinsbegehung nicht.
+
+---
+
 # Handbuch Gartenbegehung
 
 Die Gartenbegehung hält fest, welche Mängel bei einer Begehung auf den Parzellen eines Kleingartenvereins gefunden wurden, und erzeugt daraus ein Protokoll als PDF. Sie arbeitet auch ohne Internet: Kamera, Speicherung und PDF laufen auf dem Gerät.

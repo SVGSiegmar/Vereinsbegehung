@@ -304,7 +304,7 @@ class _BegehungPageState extends State<BegehungPage>
   final TextEditingController _gardenInputController = TextEditingController();
 
   // 4.2.0: gemeinsamer Datenordner der Kleingartenverwaltung (pro Gerät)
-  final KgvAnbindung _kgv = KgvAnbindung(app: 'Gartenbegehung');
+  final KgvAnbindung _kgv = KgvAnbindung(app: AppConfig.current.appTitle);
   String _kgvVereinsname = '';
   String _kgvFehler = '';
 
@@ -987,7 +987,7 @@ class _BegehungPageState extends State<BegehungPage>
 
   Gesamtsicherung _gesamtsicherung() => Gesamtsicherung(
     _gesamtsicherungOrdner!,
-    app: 'Gartenbegehung',
+    app: AppConfig.current.appTitle,
     appVersion: GartenbegehungApp.appVersion,
     benutzer: _meinName,
     vereinsname: _vereinController.text.trim(),
@@ -1199,7 +1199,7 @@ class _BegehungPageState extends State<BegehungPage>
     final eigenerDokumenteOrdner =
         Platform.isIOS || Platform.isAndroid || Platform.isMacOS;
     return GeraetLeeren(
-      app: 'Gartenbegehung',
+      app: AppConfig.current.appTitle,
       appVersion: GartenbegehungApp.appVersion,
       datenbereich: [
         await getApplicationSupportDirectory(),
@@ -2188,7 +2188,7 @@ class _BegehungPageState extends State<BegehungPage>
   Future<LokalerStand> _stand() async {
     return _lokalerStandObj ??= LokalerStand(
       await getApplicationSupportDirectory(),
-      app: 'Gartenbegehung',
+      app: AppConfig.current.appTitle,
     );
   }
 
@@ -2781,7 +2781,7 @@ class _BegehungPageState extends State<BegehungPage>
       final bytes = await SvgSicherung.verschluesseln(
         zipped,
         passwort,
-        app: 'Gartenbegehung',
+        app: AppConfig.current.appTitle,
       );
       File? kopie;
       try {
@@ -4019,9 +4019,12 @@ class _BegehungPageState extends State<BegehungPage>
 
   /// Ob es für das Vorjahr überhaupt Angaben gibt. Ohne sie wird nichts
   /// gekennzeichnet (sonst würde im ersten Jahr jeder Garten markiert).
-  bool get _vorjahrDatenDa => _begangenVorjahr.isNotEmpty;
+  bool get _vorjahrDatenDa =>
+      !AppConfig.current.verbandsAusgabe && _begangenVorjahr.isNotEmpty;
 
   bool _nichtImVorjahrBegangen(String nummer) {
+    // Vereinsbegehung: Gartennummern verschiedener Vereine nicht vergleichen.
+    if (AppConfig.current.verbandsAusgabe) return false;
     final s = _begangenVorjahr;
     return s.isNotEmpty && !s.contains(Begehungsjahr.vergleichsNummer(nummer));
   }
@@ -5030,12 +5033,12 @@ class _BegehungPageState extends State<BegehungPage>
               vereinDatei: await _kgv.cloud.daten('daten/verein.json'),
               speicher: _kgv.cloud.verbindung,
             )
-          : SvgVereinsdatenImOrdner(_kgv.ordner!, app: 'Gartenbegehung');
+          : SvgVereinsdatenImOrdner(_kgv.ordner!, app: AppConfig.current.appTitle);
       final prefs = await SharedPreferences.getInstance();
       const schluessel = 'vereinsdaten_abgleich_v1';
       final erledigt = prefs.getString(schluessel) == _kgv.ablageKennung;
       final von = [
-        'Gartenbegehung',
+        AppConfig.current.appTitle,
         if (_meinName.trim().isNotEmpty) _meinName.trim(),
       ].join(' · ');
       var stand = await SvgVereinsdatenAbgleich.pruefen(
@@ -5049,7 +5052,7 @@ class _BegehungPageState extends State<BegehungPage>
         if (!mounted) return;
         final wahl = await zeigeVereinsdatenAbgleich(
           context,
-          appName: 'Gartenbegehung',
+          appName: AppConfig.current.appTitle,
           bezeichnung: SvgVereinsdaten.bezeichnung,
           felder: stand.felder,
           gemeinsam: stand.werte,
@@ -5439,7 +5442,7 @@ class _BegehungPageState extends State<BegehungPage>
     anlegen: (name) async => (await VereinsPruefung.anlegen(
       ordner,
       vereinsname: name,
-      app: 'Gartenbegehung',
+      app: AppConfig.current.appTitle,
     )).kennung,
   );
 
@@ -5740,6 +5743,11 @@ class _BegehungPageState extends State<BegehungPage>
     }
     if (!mounted) return;
     setState(() => _betriebsart = art);
+    // Vereinsbegehung: immer „Nur auf diesem Gerät“, keine Auswahl.
+    if (AppConfig.current.verbandsAusgabe && art != 'lokal') {
+      await _betriebsartWechseln('lokal');
+      return;
+    }
     if (art.isEmpty) await _betriebsartErsterStart();
   }
 
@@ -7697,21 +7705,28 @@ class _BegehungPageState extends State<BegehungPage>
   Widget _buildEinstellungenSeite() {
     return SvgEinstellungenSeite(
       titel: 'Einstellungen',
-      untertitel: 'Verein, Name, Sicherungen und Speicherort an einer Stelle.',
+      untertitel: AppConfig.current.verbandsAusgabe
+          ? 'Begangener Verein, Name und Sicherungen an einer Stelle.'
+          : 'Verein, Name, Sicherungen und Speicherort an einer Stelle.',
       speicherSchluessel: 'gartenbegehung',
-      oeffneBereich: 'ordner',
+      oeffneBereich: AppConfig.current.verbandsAusgabe ? 'verein' : 'ordner',
       sprung: _speicherortSprung,
       bereiche: [
         SvgEinstellungsBereich(
           id: 'verein',
-          titel: 'Vereinsdaten',
-          untertitel: 'Logo auf den PDFs und Angaben zum Verein',
+          titel: AppConfig.current.verbandsAusgabe ? 'Begangener Verein' : 'Vereinsdaten',
+          untertitel: AppConfig.current.verbandsAusgabe
+              ? 'Name des Vereins, der begangen wird'
+              : 'Logo auf den PDFs und Angaben zum Verein',
           symbol: Icons.home_work_outlined,
           inhalt: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildLogoKarte(),
-              const SizedBox(height: 8),
+              // Vereinsbegehung: PDFs tragen immer das Logo des Stadtverbands.
+              if (!AppConfig.current.verbandsAusgabe) ...[
+                _buildLogoKarte(),
+                const SizedBox(height: 8),
+              ],
               _buildVereinsangabenKarte(),
             ],
           ),
@@ -7745,7 +7760,9 @@ class _BegehungPageState extends State<BegehungPage>
                   icon: const Icon(Icons.system_update_alt),
                   label: const Text('Nach Updates suchen'),
                 ),
-              FilledButton.tonalIcon(
+              // Vereinsbegehung: ein Verein nach dem anderen, kein Jahreswechsel.
+              if (!AppConfig.current.verbandsAusgabe)
+                FilledButton.tonalIcon(
                 onPressed: _neuesBegehungsjahrBeginnen,
                 icon: const Icon(Icons.event_repeat),
                 label: const Text('Neues Begehungsjahr beginnen'),
@@ -7820,7 +7837,9 @@ class _BegehungPageState extends State<BegehungPage>
 
           ),
         ),
-        SvgEinstellungsBereich(
+        // Vereinsbegehung: kein gemeinsamer Datenordner eines Vereins.
+        if (!AppConfig.current.verbandsAusgabe)
+          SvgEinstellungsBereich(
           id: 'ordner',
           titel: 'Ordnerwahl',
           untertitel: 'Betriebsart und Datenordner wählen, laden, abgleichen',
@@ -8493,7 +8512,9 @@ class _BegehungPageState extends State<BegehungPage>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Neues Feld (gilt für den ganzen Verein)',
+            AppConfig.current.verbandsAusgabe
+                ? 'Neues Feld (gilt für alle Begehungen)'
+                : 'Neues Feld (gilt für den ganzen Verein)',
             style: Theme.of(context).textTheme.titleSmall,
           ),
           const SizedBox(height: 8),
@@ -8511,7 +8532,11 @@ class _BegehungPageState extends State<BegehungPage>
             controlAffinity: ListTileControlAffinity.leading,
             contentPadding: EdgeInsets.zero,
             value: _newFieldIsDefault,
-            title: const Text('Als Standard für diesen Verein merken'),
+            title: Text(
+              AppConfig.current.verbandsAusgabe
+                  ? 'Als Standard für alle Vereine merken'
+                  : 'Als Standard für diesen Verein merken',
+            ),
             onChanged: (value) =>
                 setState(() => _newFieldIsDefault = value ?? false),
           ),

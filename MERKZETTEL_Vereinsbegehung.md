@@ -1,0 +1,44 @@
+# Vereinsbegehung – Merkzettel
+
+Aktiver Arbeitsordner (Mac): `/Users/siegmarebert/X-Code-Projekte/Vereinsbegehung/Vereinsbegehung/`
+Repo: github.com/SVGSiegmar/Vereinsbegehung (Remote `origin`), Gartenbegehung als Remote `upstream`.
+`MERKZETTEL.md` ist der Merkzettel der Gartenbegehung und kommt bei jeder Übernahme mit; dieser Zettel gilt nur für die Vereinsbegehung.
+
+## Entscheidungen (10.12.2026, Siegmar)
+
+- Eigenes Repo „Vereinsbegehung“, abgezweigt von der Gartenbegehung (Stand 65523ca, 4.3.2+51, Historie erhalten). Änderungen der Gartenbegehung kommen per `git merge upstream/main`.
+- Grundlage ist die aktuelle Gartenbegehung, nicht der Stand 4.0.0 von Andreas (ZIP `Gartenbegehung_Halle-Saale_Quellcode_Xcode.zip`). Das Punkteprotokoll dort (4 Abschnitte, 100 Punkte) ist inhaltlich gleich mit dem in der Gartenbegehung, dort nur abgeschaltet.
+- Ablauf: ein Verein nach dem anderen (erfassen, PDF, Sicherung, „Alles zurücksetzen“). Keine Vereinsliste in der App.
+- Plattformen: Windows, macOS, iPad/iPhone, Android (Tabletts des Stadtverbands).
+- Die App spricht den Stadtverband als Nutzer an, nicht einen Verein.
+
+## Was gegenüber der Gartenbegehung geändert ist (10.12.2026; NICHT kompiliert, NICHT getestet)
+
+- `lib/app_config.dart`: zwei Ausgaben in einer Datei, gewählt über `APP_PROFILE` (Standard hier `vereinsbegehung`). Neu in `AppBrand`: `verbandsAusgabe`, `updateAppNummer`, `nutzer`. Vereinsbegehung: Titel „Vereinsbegehung“, `storageKey` `vereinsbegehung_data`, Sicherungskennung `vereinsbegehung`, `includeClubRating: true`, keine Update-Prüfung.
+- Schalter `verbandsAusgabe` in `lib/main.dart`: Betriebsart immer „Nur auf diesem Gerät“ ohne Auswahl beim ersten Start; Einstellungsbereich „Ordnerwahl“ ausgeblendet; „Vereinsdaten“ heißt „Begangener Verein“ ohne Logo-Karte; „Neues Begehungsjahr beginnen“ ausgeblendet; Markierung „im Vorjahr nicht begangen“ aus; Zusatzfelder „gilt für alle Begehungen“ / „Als Standard für alle Vereine merken“.
+- `lib/vereinslogo.dart`: PDFs immer mit Logo des Stadtverbands.
+- App-Name statt fest „Gartenbegehung“: Datenordner-/Gesamtsicherungs-Kennung (`app:`), Geräte-Datei (`BegehungAblage.geraeteApp`), Verschlüsselung der Sicherung, PDF-Überschriften („Protokoll zur Vereinsbegehung“), User-Agent der Update-Prüfung.
+- `lib/update_pruefung.dart`: App-Nummer aus `AppConfig`; leer = keine Prüfung und kein Menüpunkt. Sobald die Vereinsbegehung auf der Website einen Eintrag hat, die Nummer in `app_config.dart` eintragen.
+- `lib/nutzungsbedingungen.dart`: App-Name, Zweck und Nutzer („Der Stadtverband ist …“) aus `AppConfig`; Abschnitt 3 für die Verbandsausgabe: interne Nutzung des Stadtverbands, keine Weitergabe an Vereine. Rechteinhaber war schon der Stadtverband. Text vom Vorstand freigeben lassen.
+- Kennungen: iOS/macOS `de.sv-gartenfreunde-halle.vereinsbegehung` (auch RunnerTests), macOS `PRODUCT_NAME = Vereinsbegehung`, Info.plist-Texte; Android `applicationId` `de.sv_gartenfreunde_halle.vereinsbegehung`, Name „Vereinsbegehung“, APK `Vereinsbegehung.apk`; Android-`namespace` bleibt `de.andre.klemmstein.gartenbegehung` (unsichtbar, nur Paketname von MainActivity).
+- Windows: Installer-AppId `{38D51A34-D02C-41D9-B7FF-0A53270B9BDF}`, `vereinsbegehung.exe`, `Vereinsbegehung_Setup_<Version>_<Arch>.exe`; der Workflow benennt nach `flutter create` EXE, Produktname und Firma um (sonst teilen sich beide Apps auf einem PC die Einstellungen).
+- App-Symbol **V1**: wie D1, aber Punktebalken statt Häkchen und Stern statt Häkchen-Abzeichen (`tool/icons/symbol_v1_*`, `make_icons.py` nimmt jetzt V1). `assets/branding/app_symbol_d1.png` enthält V1 (Dateiname bleibt, damit der Code gleich bleibt).
+- Handbuch: Vorspann „Vereinsbegehung: was anders ist“ vor dem Handbuch der Gartenbegehung.
+- Version `1.0.0+1`.
+
+## Zu prüfen am Mac (vor dem ersten Push)
+
+1. `flutter pub get`, `flutter analyze`, `flutter test`, `flutter run -d macos`.
+2. Erster Start: keine Frage „Wo sollen die Daten liegen?“, Marke „Nur auf diesem Gerät“.
+3. Seitenleiste mit „Punkteprotokoll“; Punkte vergeben; Gesamtprotokoll-PDF enthält „Punkteprotokoll Verein“ und „Gesamtpunktzahl Verein: x / 100“, Überschrift „Protokoll zur Vereinsbegehung“, Logo des Stadtverbands.
+4. Einstellungen: kein Bereich „Ordnerwahl“, „Begangener Verein“ ohne Logo, kein „Neues Begehungsjahr“.
+5. Sicherung erstellen und einspielen; eine Sicherung der Gartenbegehung muss abgelehnt werden.
+6. Gartenbegehung und Vereinsbegehung gleichzeitig auf dem Mac: getrennte Daten.
+7. Nutzungsbedingungen lesen (Stadtverband als Nutzer).
+
+## Offen
+
+- Apple: App-ID `de.sv-gartenfreunde-halle.vereinsbegehung` im Developer-Portal und App in App Store Connect anlegen (Custom App / Apple Business Manager wie die Gartenbegehung).
+- GitHub: Repo anlegen, Secrets für die Android-Signierung eintragen.
+- Website: Eintrag für die Update-Prüfung (Android/Windows) und Download-Bereich.
+- Später (Stufe 2): Ablage der Begehungen je Verein (Archiv/Datenordner des Verbands), eigenes Handbuch, Kopfzeile wie Kleingartenverwaltung (kommt über die Gartenbegehung).

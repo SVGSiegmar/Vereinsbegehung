@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Gartenbegehung</string>
+	<string>Vereinsbegehung</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>gartenbegehung_halle_vereine</string>
+	<string>vereinsbegehung</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -29,11 +29,11 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Die App benötigt Zugriff auf die Kamera, um Fotos für die Gartenbegehung aufzunehmen.</string>
+	<string>Die App benötigt Zugriff auf die Kamera, um Fotos für die Vereinsbegehung aufzunehmen.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Die App benötigt Zugriff auf die Fotomediathek, um Fotos für die Gartenbegehung auszuwählen.</string>
+	<string>Die App benötigt Zugriff auf die Fotomediathek, um Fotos für die Vereinsbegehung auszuwählen.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Die App kann Fotos der Gartenbegehung im Fotoalbum speichern.</string>
+	<string>Die App kann Fotos der Vereinsbegehung im Fotoalbum speichern.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

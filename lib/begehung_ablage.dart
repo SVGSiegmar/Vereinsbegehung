@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:intl/intl.dart';
 import 'package:svg_datenordner/svg_datenordner.dart';
 
+import 'app_config.dart';
 import 'modelle.dart';
 import 'photo_support.dart';
 import 'svgcloud_anbindung.dart';
@@ -37,7 +38,7 @@ class BegehungAblage {
   static const String begehungen = 'begehungen';
   static const String einstellungen = 'daten/gartenbegehung/einstellungen.json';
   static const String logoOrdner = 'logos';
-  static const String geraeteApp = 'Gartenbegehung';
+  static String get geraeteApp => AppConfig.current.appTitle;
 
   /// Ablageorte der ersten Fassung (4.3.2, vor der Abstimmung mit Datensync).
   /// Nur noch zum Verschieben.

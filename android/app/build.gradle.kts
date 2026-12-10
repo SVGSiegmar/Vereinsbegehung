@@ -38,20 +38,20 @@ android {
     }
 
     defaultConfig {
-        applicationId = "de.andre.klemmstein.gartenbegehung"
+        applicationId = "de.sv_gartenfreunde_halle.vereinsbegehung"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        manifestPlaceholders["appName"] = "Gartenbegehung"
+        manifestPlaceholders["appName"] = "Vereinsbegehung"
     }
 
     flavorDimensions += "brand"
     productFlavors {
         create("halleVereine") {
             dimension = "brand"
-            applicationId = "de.andre.klemmstein.gartenbegehung.hallevereine"
-            manifestPlaceholders["appName"] = "Gartenbegehung"
+            applicationId = "de.sv_gartenfreunde_halle.vereinsbegehung"
+            manifestPlaceholders["appName"] = "Vereinsbegehung"
         }
     }
 
@@ -93,5 +93,5 @@ fun exportSelectedApk(taskName: String, flavor: String, apkName: String) {
 exportSelectedApk(
     "assembleHalleVereineRelease",
     "halleVereine",
-    "Gartenbegehung.apk",
+    "Vereinsbegehung.apk",
 )

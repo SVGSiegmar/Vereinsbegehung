@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'app_config.dart';
+
 /// Einheitliche „Nutzungsbedingungen und rechtliche Hinweise“ der vier Apps
 /// des Stadtverbands (Quelle: Lizenztext_einheitlich_Entwurf.md, Stand
 /// 26.11.2026). Der Text ist fest in die App eingebaut und wird nie aus dem
@@ -13,15 +15,19 @@ class Nutzungsbedingungen {
   Nutzungsbedingungen._();
 
   static const String ueberschrift = 'Nutzungsbedingungen und rechtliche Hinweise';
-  static const String appName = 'Gartenbegehung';
+  static String get appName => AppConfig.current.appTitle;
+  static bool get _verband => AppConfig.current.verbandsAusgabe;
+  static String get _nutzer => AppConfig.current.nutzer;
   static const String rechteinhaber =
       'Stadtverband der Gartenfreunde Halle/Saale e. V.';
   static const String entwicklung =
       'Andreas Klemmstein, Stephanie Schelenz und Siegmar Ebert';
   static const String standDatum = '26.11.2026';
 
-  static const String zweck =
-      'der Erfassung, Dokumentation und Auswertung von Gartenbegehungen';
+  static String get zweck => _verband
+      ? 'der Erfassung, Dokumentation und Punktebewertung von '
+          'Vereinsbegehungen'
+      : 'der Erfassung, Dokumentation und Auswertung von Gartenbegehungen';
   static const String zusatzAbschnitt4 =
       'Das gilt besonders für Bewertungen, Fotos, Namen, Unterschriften und '
       'Bemerkungen.';
@@ -56,15 +62,23 @@ class Nutzungsbedingungen {
         NutzungsAbschnitt('2. Geltungsbereich und Zweck', [
           NutzungsAbsatz(
             'Diese Bedingungen gelten für die Nutzung von „$appName“. Die '
-            'Anwendung unterstützt Kleingartenvereine bei $zweck. Sie ist ein '
-            'Arbeits- und Dokumentationswerkzeug für die interne Vereinsarbeit '
+            'Anwendung unterstützt ${_verband ? 'den Stadtverband' : 'Kleingartenvereine'} '
+            'bei $zweck. Sie ist ein Arbeits- und Dokumentationswerkzeug für '
+            'die interne ${_verband ? 'Verbandsarbeit' : 'Vereinsarbeit'} '
             'und ersetzt keine rechtliche, steuerliche oder fachliche Beratung '
             'und keine verbindliche Entscheidung eines Vereins, Verbandes oder '
             'Vorstands.',
           ),
         ]),
         NutzungsAbschnitt('3. Nutzungsrecht und Lizenz', [
-          if (apple)
+          if (_verband)
+            const NutzungsAbsatz(
+              'Die Anwendung ist für die interne Arbeit des Stadtverbands '
+              'bestimmt. Sie wird nur auf Geräten des Stadtverbands oder von '
+              'ihm beauftragten Personen genutzt und nicht an Vereine '
+              'weitergegeben.',
+            )
+          else if (apple)
             const NutzungsAbsatz(
               'Der berechtigte Verein erhält ein einfaches, nicht übertragbares '
               'Nutzungsrecht für die eigene Vereinsarbeit. Die Anwendung wird '
@@ -89,9 +103,9 @@ class Nutzungsbedingungen {
         ]),
         NutzungsAbschnitt('4. Verantwortung für Eingaben und PDF-Dokumente', [
           NutzungsAbsatz(
-            'Der Verein ist für alle eingegebenen Daten verantwortlich. '
+            'Der $_nutzer ist für alle eingegebenen Daten verantwortlich. '
             '$zusatzAbschnitt4 PDF-Dateien und andere Ausgaben werden aus den '
-            'eingegebenen Daten erzeugt; der Verein ist für ihre inhaltliche '
+            'eingegebenen Daten erzeugt; der $_nutzer ist für ihre inhaltliche '
             'Richtigkeit, die Freigabe und die sichere Weitergabe '
             'verantwortlich. Alle Angaben sind vor dem Speichern, vor dem '
             'Erstellen von PDFs und vor der Weitergabe sorgfältig zu prüfen. '
@@ -107,14 +121,14 @@ class Nutzungsbedingungen {
             fett: 'Digitale Kenntnisnahmen und Unterschriften. ',
           ),
         ]),
-        const NutzungsAbschnitt('5. Datenschutz und Speicherort', [
+        NutzungsAbschnitt('5. Datenschutz und Speicherort', [
           NutzungsAbsatz(
             'Personen- und Vereinsdaten werden auf dem Gerät oder in einem vom '
-            'Verein gewählten gemeinsamen Datenordner (z. B. NAS oder '
+            '$_nutzer gewählten gemeinsamen Datenordner (z. B. NAS oder '
             'Cloud-Ordner) gespeichert, den die Apps des Stadtverbands '
             'gemeinsam nutzen können. Eine Weitergabe an andere erfolgt nur '
             'durch eine vom Nutzer ausgelöste Funktion, etwa beim Teilen eines '
-            'Backups oder PDFs. Der Verein ist für Zugriffsrechte, '
+            'Backups oder PDFs. Der $_nutzer ist für Zugriffsrechte, '
             'Einwilligungen, Information der Betroffenen, Aufbewahrung, '
             'Löschfristen und die Einhaltung des Datenschutzrechts '
             'verantwortlich. Es dürfen nur Daten erfasst werden, die für den '
@@ -130,14 +144,15 @@ class Nutzungsbedingungen {
             'richten Sie an den Stadtverband (siehe Impressum).',
           ),
         ]),
-        const NutzungsAbschnitt('7. Datensicherung', [
+        NutzungsAbschnitt('7. Datensicherung', [
           NutzungsAbsatz(
-            'Der Verein muss regelmäßig vollständige Sicherungen erstellen und '
+            'Der $_nutzer muss regelmäßig vollständige Sicherungen erstellen und '
             'getrennt vom Gerät aufbewahren, besonders vor Updates, '
             'Gerätewechseln und Deinstallationen; eine Sicherung sollte '
             'testweise geprüft werden. Wiederherstellungspasswörter, Backups, '
             'PDF-Ausdrucke und Belege sind sicher aufzubewahren, zum Beispiel '
-            'in einem Tresor oder verschlossenen Vereinsordner.',
+            'in einem Tresor oder verschlossenen '
+            '${_verband ? 'Aktenschrank' : 'Vereinsordner'}.',
           ),
         ]),
         const NutzungsAbschnitt('8. Verfügbarkeit, Updates und Haftung', [
@@ -152,11 +167,11 @@ class Nutzungsbedingungen {
             'zwingende gesetzliche Ansprüche bleibt unberührt.',
           ),
         ]),
-        const NutzungsAbschnitt('9. Fremde Dokumente und Kennzeichen', [
+        NutzungsAbschnitt('9. Fremde Dokumente und Kennzeichen', [
           NutzungsAbsatz(
             'Rechte an hochgeladenen Satzungen, Ordnungen, Formularen, Logos, '
             'Fotos und Versicherungsunterlagen verbleiben bei den jeweiligen '
-            'Rechteinhabern. Der Verein muss die erforderlichen Nutzungsrechte '
+            'Rechteinhabern. Der $_nutzer muss die erforderlichen Nutzungsrechte '
             'selbst sicherstellen.',
           ),
         ]),

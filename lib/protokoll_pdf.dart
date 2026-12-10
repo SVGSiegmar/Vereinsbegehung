@@ -323,7 +323,7 @@ pw.Document einzelgartenPdf(
                     ),
                     pw.SizedBox(height: 4),
                     pw.Text(
-                      'Protokoll zur Gartenbegehung - Einzelgarten',
+                      'Protokoll zur ${AppConfig.current.appTitle} - Einzelgarten',
                       style: pdfStil(fontSize: 12),
                     ),
                   ],
@@ -708,7 +708,7 @@ pw.Document gesamtprotokollPdf(GesamtprotokollDaten d) {
                     ),
                     pw.SizedBox(height: 4),
                     pw.Text(
-                      'Protokoll zur Gartenbegehung',
+                      'Protokoll zur ${AppConfig.current.appTitle}',
                       style: pdfStil(fontSize: 12),
                     ),
                   ],

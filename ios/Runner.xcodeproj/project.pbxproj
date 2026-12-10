@@ -382,7 +382,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "de.sv-gartenfreunde-halle.gartenbegehung";
+				PRODUCT_BUNDLE_IDENTIFIER = "de.sv-gartenfreunde-halle.vereinsbegehung";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -519,7 +519,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "de.sv-gartenfreunde-halle.gartenbegehung";
+				PRODUCT_BUNDLE_IDENTIFIER = "de.sv-gartenfreunde-halle.vereinsbegehung";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -546,7 +546,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "de.sv-gartenfreunde-halle.gartenbegehung";
+				PRODUCT_BUNDLE_IDENTIFIER = "de.sv-gartenfreunde-halle.vereinsbegehung";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;

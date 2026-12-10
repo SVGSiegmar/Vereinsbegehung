@@ -53,13 +53,13 @@ jobs:
           find build/app/outputs -iname "*.apk" -exec ls -la {} \;
           VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
           APK=$(find build/app/outputs -iname "*.apk" | head -1)
-          cp "$APK" "Gartenbegehung_${VERSION}.apk"
+          cp "$APK" "Vereinsbegehung_${VERSION}.apk"
 
       - name: APK als Artefakt hochladen
         uses: actions/upload-artifact@v5
         with:
           name: Android-APK
-          path: Gartenbegehung_*.apk
+          path: Vereinsbegehung_*.apk
           retention-days: 90
 
   build-windows:
@@ -89,6 +89,18 @@ jobs:
         run: |
           Copy-Item tool\windows\app_icon.ico windows\runner\resources\app_icon.ico -Force
 
+      - name: Programmname der Vereinsbegehung setzen
+        # flutter create benennt die EXE nach dem Paketnamen (gartenbegehung_app).
+        # Die Vereinsbegehung braucht einen eigenen Namen, sonst teilen sich
+        # beide Apps auf demselben PC Einstellungen und Datenordner
+        # (%APPDATA%\<Firma>\<Produktname>).
+        run: |
+          foreach ($f in @("windows\CMakeLists.txt", "windows\runner\Runner.rc", "windows\runner\main.cpp")) {
+            (Get-Content $f -Raw) -replace 'gartenbegehung_app', 'vereinsbegehung' | Set-Content $f -NoNewline
+          }
+          (Get-Content windows\runner\Runner.rc -Raw) -replace '"com\.example"', '"Stadtverband der Gartenfreunde Halle Saale e.V."' | Set-Content windows\runner\Runner.rc -NoNewline
+          Select-String -Path windows\runner\Runner.rc -Pattern 'CompanyName|ProductName|OriginalFilename'
+
       - name: Abhängigkeiten laden
         run: flutter pub get
 
@@ -110,9 +122,9 @@ jobs:
 
       - name: Windows-Installer bauen
         run: |
-          if (!(Test-Path "build/windows/x64/runner/Release/gartenbegehung_app.exe")) {
+          if (!(Test-Path "build/windows/x64/runner/Release/vereinsbegehung.exe")) {
             Get-ChildItem "build/windows/x64/runner/Release"
-            throw "gartenbegehung_app.exe nicht gefunden - EXE-Name in windows_installer.iss pruefen"
+            throw "vereinsbegehung.exe nicht gefunden - EXE-Name in windows_installer.iss pruefen"
           }
           $version = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9]+\.[0-9]+\.[0-9]+)').Matches[0].Groups[1].Value
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$version" windows_installer.iss

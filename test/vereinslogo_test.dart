@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gartenbegehung_app/app_config.dart';
 import 'package:gartenbegehung_app/vereinslogo.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,7 +19,8 @@ void main() {
   test('Anzeige: Vereinslogo, sonst Stadtverband; ohne Vereinsauswahl immer Stadtverband', () {
     final logo = Vereinslogo()
       ..verband = Uint8List.fromList([1])
-      ..bytes = Uint8List.fromList([2]);
+      ..bytes = Uint8List.fromList([2])
+      ..pdfVerein = true;
 
     expect(logo.anzeige, [2]);
     logo.bytes = null;
@@ -45,11 +47,11 @@ void main() {
     expect(neu.datenordnerAus, isTrue);
   });
 
-  test('Ohne gespeicherte Einstellungen tragen PDFs das Vereinslogo', () async {
+  test('Ohne gespeicherte Einstellungen: Gartenbegehung mit Vereinslogo, Vereinsbegehung immer mit Verbandslogo', () async {
     final logo = Vereinslogo();
     await logo.einstellungenLaden();
 
-    expect(logo.pdfVerein, isTrue);
+    expect(logo.pdfVerein, !AppConfig.current.verbandsAusgabe);
     expect(logo.datenordnerAus, isFalse);
   });
 

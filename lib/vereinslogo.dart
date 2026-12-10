@@ -30,7 +30,7 @@ class Vereinslogo {
 
   /// true: PDFs tragen das Vereinslogo; false: Logo des Stadtverbands
   /// (Platzhalter). Nur auf diesem Gerät gespeichert.
-  bool pdfVerein = true;
+  bool pdfVerein = !AppConfig.current.verbandsAusgabe;
 
   /// true = das Logo aus dem Ordner „logos“ im Datenordner wird bewusst nicht
   /// verwendet (die Datei dort gehört der Verwaltung und wird nie gelöscht).
@@ -57,7 +57,8 @@ class Vereinslogo {
     } catch (_) {}
     try {
       final prefs = await SharedPreferences.getInstance();
-      pdfVerein = prefs.getBool(pdfLogoVereinSchluessel) ?? true;
+      pdfVerein = !AppConfig.current.verbandsAusgabe &&
+          (prefs.getBool(pdfLogoVereinSchluessel) ?? true);
       datenordnerAus = prefs.getBool(datenordnerAusSchluessel) ?? false;
     } catch (_) {}
   }
