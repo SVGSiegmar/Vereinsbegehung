@@ -24,6 +24,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'app_config.dart';
 import 'begehung_ablage.dart';
+import 'begehungsjahr.dart';
 import 'dialog_ordner.dart';
 import 'kgv_anbindung.dart';
 import 'modelle.dart';
@@ -430,24 +431,8 @@ class _BegehungPageState extends State<BegehungPage>
   // ------------------------------------------------------------------
   // Begehungsjahr (10.12.2026): Jahreswechsel und „im Vorjahr nicht begangen“
   // ------------------------------------------------------------------
-  static const String _begehungsjahrSeitSchluessel = 'begehungsjahr_seit_v1';
-  static const String _begangenJeJahrSchluessel = 'begangen_je_jahr_v1';
-  static const String _vorjahrOrdnerSchluessel = 'vorjahr_ordner_v1';
-
-  /// Jahr → Gartennummern (ohne Leerzeichen, groß), die in diesem Jahr
-  /// begangen (gespeichert) wurden. Wird beim Knopf „Neues Begehungsjahr
-  /// beginnen“ auf diesem Gerät gemerkt.
-  final Map<int, Set<String>> _begangenJeJahr = {};
-
-  /// Begonnen am (UTC, `yyyyMMddHHmmss`): Begehungen aus der Zeit davor werden
-  /// nicht mehr aus dem Datenordner übernommen.
-  String _begehungsjahrSeit = '';
-
-  /// Aus dem Datenordner gelesen: die im Vorjahr gespeicherten Gärten.
-  Set<String>? _vorjahrOrdnerBegangen;
-  int _vorjahrOrdnerJahr = 0;
-  int _vorjahrOrdnerAm = 0;
-  bool _vorjahrLaeuft = false;
+  /// Zustand des Begehungsjahres und des Vorjahres (siehe begehungsjahr.dart).
+  final Begehungsjahr _bj = Begehungsjahr();
   bool _nurVorjahrNichtBegangen = false;
 
   Future<void> _geraeteKennungLaden() async {
@@ -4312,177 +4297,44 @@ class _BegehungPageState extends State<BegehungPage>
   // Begehungsjahr
   // ------------------------------------------------------------------
 
-  int get _vorjahr => DateTime.now().year - 1;
-
-  /// Vergleichsschreibweise einer Gartennummer: „42 b“ und „42B“ sind gleich.
-  static String _vergleichsNummer(String nummer) =>
-      nummer.toUpperCase().replaceAll(RegExp(r'\s+'), '');
+  int get _vorjahr => Begehungsjahr.vorjahrVon(DateTime.now());
 
   Future<void> _begehungsjahrLaden() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      _begehungsjahrSeit = prefs.getString(_begehungsjahrSeitSchluessel) ?? '';
-      _begangenJeJahr.clear();
-      final roh = prefs.getString(_begangenJeJahrSchluessel);
-      if (roh != null && roh.isNotEmpty) {
-        final m = jsonDecode(roh);
-        if (m is Map) {
-          for (final e in m.entries) {
-            final jahr = int.tryParse(e.key.toString());
-            if (jahr == null || e.value is! List) continue;
-            _begangenJeJahr[jahr] = {
-              for (final n in e.value as List) n.toString(),
-            };
-          }
-        }
-      }
-      final ordner = prefs.getString(_vorjahrOrdnerSchluessel);
-      if (ordner != null && ordner.isNotEmpty) {
-        final m = jsonDecode(ordner);
-        if (m is Map) {
-          _vorjahrOrdnerJahr = (m['jahr'] as num?)?.toInt() ?? 0;
-          _vorjahrOrdnerAm = (m['am'] as num?)?.toInt() ?? 0;
-          _vorjahrOrdnerBegangen = {
-            for (final n in (m['nummern'] as List? ?? const [])) n.toString(),
-          };
-        }
-      }
-      if (mounted) setState(() {});
-    } catch (_) {}
+    await _bj.laden();
+    if (mounted) setState(() {});
   }
 
-  Future<void> _begangenJeJahrSpeichern() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _begangenJeJahrSchluessel,
-        jsonEncode({
-          for (final e in _begangenJeJahr.entries)
-            '${e.key}': (e.value.toList()..sort()),
-        }),
-      );
-    } catch (_) {}
-  }
+  /// Gehört die Begehung mit dieser Kennung zum laufenden Begehungsjahr?
+  bool _begehungImLaufendenJahr(String id) => _bj.imLaufendenJahr(id);
 
-  DateTime? _seitZeit() {
-    final z = _begehungsjahrSeit;
-    if (!RegExp(r'^\d{14}$').hasMatch(z)) return null;
-    return DateTime.utc(
-      int.parse(z.substring(0, 4)),
-      int.parse(z.substring(4, 6)),
-      int.parse(z.substring(6, 8)),
-      int.parse(z.substring(8, 10)),
-      int.parse(z.substring(10, 12)),
-      int.parse(z.substring(12, 14)),
-    );
-  }
-
-  /// Gehört die Begehung mit dieser Kennung zum laufenden Begehungsjahr? Nur
-  /// diese werden aus dem Datenordner übernommen; frühere Jahre bleiben dort
-  /// als Nachweis liegen. Die Kennung enthält die Anlegezeit
-  /// (`<Gerät>-<JJJJMMTTHHMMSS>-<Zufall>`); ohne lesbare Zeit gilt sie als
-  /// zugehörig. Grenze: 1. Januar des laufenden Jahres oder der Zeitpunkt von
-  /// „Neues Begehungsjahr beginnen“, je nachdem, was später ist.
-  bool _begehungImLaufendenJahr(String id) {
-    final t = id.split('-');
-    if (t.length < 2 || !RegExp(r'^\d{14}$').hasMatch(t[1])) return true;
-    final z = t[1];
-    final zeit = DateTime.utc(
-      int.parse(z.substring(0, 4)),
-      int.parse(z.substring(4, 6)),
-      int.parse(z.substring(6, 8)),
-      int.parse(z.substring(8, 10)),
-      int.parse(z.substring(10, 12)),
-      int.parse(z.substring(12, 14)),
-    );
-    var grenze = DateTime.utc(DateTime.now().year, 1, 1);
-    final seit = _seitZeit();
-    if (seit != null && seit.isAfter(grenze)) grenze = seit;
-    return !zeit.isBefore(grenze);
-  }
-
-  /// Gartennummern, die im [jahr] (Jahr der Anlegezeit der Begehung) im
-  /// Datenordner als gespeichert liegen. null, wenn der Ordner nicht
-  /// erreichbar ist; leer, wenn es für das Jahr nichts gibt.
+  /// Gartennummern, die im [jahr] im Datenordner als gespeichert liegen.
+  /// null, wenn der Ordner nicht erreichbar ist.
   Future<Set<String>?> _begangeneAusOrdnerLesen(int jahr) async {
     if (!_begehungOrtDa) return null;
     try {
       if (!await _begehungOrtBereit(schreiben: false)) return null;
       final ablage = _begehungAblage();
       if (ablage == null) return null;
-      final dateien = await ablage.liste('${BegehungAblage.begehungen}/$jahr');
-      final nummern = <String>{};
-      for (final pfad in dateien) {
-        if (BegehungAblage.fassungAusPfad(pfad) == null) continue;
-        try {
-          final bytes = await ablage.lesen(pfad);
-          if (bytes == null) continue;
-          final m = jsonDecode(utf8.decode(bytes));
-          if (m is! Map || m['begehung'] is! Map) continue;
-          final b = m['begehung'] as Map;
-          final fertig =
-              b['status'] == GardenStatus.finished.name ||
-              (b['gespeichertAm'] ?? '').toString().isNotEmpty;
-          if (!fertig) continue;
-          final nr = _vergleichsNummer((b['number'] ?? '').toString());
-          if (nr.isNotEmpty) nummern.add(nr);
-        } catch (_) {}
-      }
-      return nummern;
+      return await Begehungsjahr.begangeneAusAblage(ablage, jahr);
     } catch (_) {
       return null;
     }
   }
 
-  /// Liest im Hintergrund, welche Gärten im Vorjahr begangen wurden (höchstens
-  /// alle 20 Stunden, ohne Verbindung gilt der gemerkte Stand).
+  /// Liest im Hintergrund, welche Gärten im Vorjahr begangen wurden.
   Future<void> _vorjahrAktualisieren({bool erzwingen = false}) async {
-    if (_vorjahrLaeuft || !_begehungOrtDa) return;
-    final jahr = _vorjahr;
-    final jetzt = DateTime.now().millisecondsSinceEpoch;
-    if (!erzwingen &&
-        _vorjahrOrdnerJahr == jahr &&
-        jetzt - _vorjahrOrdnerAm < 20 * 3600 * 1000) {
-      return;
-    }
-    _vorjahrLaeuft = true;
-    try {
-      final nummern = await _begangeneAusOrdnerLesen(jahr);
-      if (nummern == null) return;
-      _vorjahrOrdnerBegangen = nummern;
-      _vorjahrOrdnerJahr = jahr;
-      _vorjahrOrdnerAm = jetzt;
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _vorjahrOrdnerSchluessel,
-        jsonEncode({
-          'jahr': jahr,
-          'am': jetzt,
-          'nummern': nummern.toList()..sort(),
-        }),
-      );
-      if (mounted) setState(() {});
-    } catch (_) {
-    } finally {
-      _vorjahrLaeuft = false;
-    }
+    if (!_begehungOrtDa) return;
+    final geaendert = await _bj.aktualisieren(
+      lesen: _begangeneAusOrdnerLesen,
+      erzwingen: erzwingen,
+    );
+    if (geaendert && mounted) setState(() {});
   }
 
   /// Im Vorjahr begangene Gärten: gemerkt beim Jahreswechsel, im Datenordner
   /// gefunden oder hier gespeichert.
-  Set<String> get _begangenVorjahr {
-    final s = <String>{};
-    s.addAll(_begangenJeJahr[_vorjahr] ?? const <String>{});
-    if (_vorjahrOrdnerJahr == _vorjahr) {
-      s.addAll(_vorjahrOrdnerBegangen ?? const <String>{});
-    }
-    for (final r in _reviews.values) {
-      if (r.gesperrt && _datumVon(r).year == _vorjahr) {
-        s.add(_vergleichsNummer(r.number));
-      }
-    }
-    return s;
-  }
+  Set<String> get _begangenVorjahr =>
+      _bj.begangenVorjahr(_reviews.values, _datumVon);
 
   /// Ob es für das Vorjahr überhaupt Angaben gibt. Ohne sie wird nichts
   /// gekennzeichnet (sonst würde im ersten Jahr jeder Garten markiert).
@@ -4490,7 +4342,7 @@ class _BegehungPageState extends State<BegehungPage>
 
   bool _nichtImVorjahrBegangen(String nummer) {
     final s = _begangenVorjahr;
-    return s.isNotEmpty && !s.contains(_vergleichsNummer(nummer));
+    return s.isNotEmpty && !s.contains(Begehungsjahr.vergleichsNummer(nummer));
   }
 
   int get _vorjahrNichtBegangenAnzahl =>
@@ -4699,18 +4551,13 @@ class _BegehungPageState extends State<BegehungPage>
     // gespeichert und im Datenordner gefunden).
     final begangen = <String>{
       for (final r in _fertigeGaerten)
-        if (_datumVon(r).year == jahr) _vergleichsNummer(r.number),
+        if (_datumVon(r).year == jahr) Begehungsjahr.vergleichsNummer(r.number),
     };
     final ausOrdner = await _begangeneAusOrdnerLesen(jahr);
     if (ausOrdner != null) begangen.addAll(ausOrdner);
-    _begangenJeJahr[jahr] = {...?_begangenJeJahr[jahr], ...begangen};
-    await _begangenJeJahrSpeichern();
+    await _bj.abschliessen(jahr: jahr, begangen: begangen);
 
     final prefs = await SharedPreferences.getInstance();
-    _begehungsjahrSeit = DateFormat(
-      'yyyyMMddHHmmss',
-    ).format(DateTime.now().toUtc());
-    await prefs.setString(_begehungsjahrSeitSchluessel, _begehungsjahrSeit);
 
     _protokollAbgelegt.clear();
     await prefs.remove(_protokollAbgelegtSchluessel);
