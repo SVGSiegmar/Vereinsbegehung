@@ -549,7 +549,7 @@ PdfColor _maengelFarbe(double percent) {
   return PdfColor(0.4, 0.73, 0.42);
 }
 
-pw.Widget _maengelDiagramm(d) {
+pw.Widget _maengelDiagramm(GesamtprotokollDaten d) {
   if (d.gesamtzahl <= 0) {
     return pw.Container(
       padding: const pw.EdgeInsets.all(10),
