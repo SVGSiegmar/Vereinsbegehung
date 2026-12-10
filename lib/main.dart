@@ -40,6 +40,7 @@ import 'programm_stand.dart';
 import 'protokoll_pdf.dart';
 import 'schriftgroesse.dart';
 import 'sicherung_dateien.dart';
+import 'sicherung_daten.dart';
 import 'verbindungs_lage.dart';
 import 'vereinslogo.dart';
 import 'zusatzfelder.dart';
@@ -1961,41 +1962,20 @@ class _BegehungPageState extends State<BegehungPage>
     Map<String, List<String>>? photoNamesByGarden,
   }) {
     _begehungStempeln();
-    return {
-      'app': AppConfig.current.sicherungsKennung,
-      'datum': _datum.toIso8601String(),
-      'verein': _vereinController.text,
-      'teilnehmer': _teilnehmerController.text,
-      'gesamtGaerten': _totalGardensCount,
-      'customFields': _customFields.map((f) => f.toJson()).toList(),
-      'selectedGarden': _selectedGarden,
-      'kopfTag': _kopfTag,
-      ..._kopfSign.zuSicherung(),
-      'protocolSections': _protocolSections
-          .map(
-            (section) => {
-              'title': section.title,
-              'maxPoints': section.maxPoints,
-              'items': section.items
-                  .map(
-                    (item) => {
-                      'label': item.label,
-                      'maxPoints': item.maxPoints,
-                      'currentPoints': item.currentPoints,
-                    },
-                  )
-                  .toList(),
-            },
-          )
-          .toList(),
-      'reviews': _reviews.values.map((review) {
-        final json = review.toJson();
-        if (photoNamesByGarden != null) {
-          json['photos'] = photoNamesByGarden[review.number] ?? <String>[];
-        }
-        return json;
-      }).toList(),
-    };
+    return sicherungDatenBauen(
+      app: AppConfig.current.sicherungsKennung,
+      datum: _datum,
+      verein: _vereinController.text,
+      teilnehmer: _teilnehmerController.text,
+      gesamtGaerten: _totalGardensCount,
+      zusatzfelder: _customFields,
+      ausgewaehlterGarten: _selectedGarden,
+      kopfTag: _kopfTag,
+      kopfUnterschriften: _kopfSign,
+      protokoll: _protocolSections,
+      gaerten: _reviews.values,
+      fotoNamen: photoNamesByGarden,
+    );
   }
 
   void _applyBackupData(Map<String, dynamic> data, {required bool clearFirst}) {
@@ -2006,6 +1986,8 @@ class _BegehungPageState extends State<BegehungPage>
 
     _zusatz.ausSicherung(data['customFields'] as List<dynamic>? ?? []);
 
+    final kopf = SicherungKopfdaten.lesen(data);
+
     // Bereits erfasste Begehungen behalten ihre Angaben, bevor die Werte
     // oben durch die der Sicherung ersetzt werden.
     _begehungStempeln(
@@ -2014,47 +1996,25 @@ class _BegehungPageState extends State<BegehungPage>
       datum: _datumAlt,
     );
     _kopfOhneStempel = true;
-    _vereinController.text = (data['verein'] as String?) ?? '';
-    _teilnehmerController.text = (data['teilnehmer'] as String?) ?? '';
+    _vereinController.text = kopf.verein;
+    _teilnehmerController.text = kopf.teilnehmer;
     _kopfOhneStempel = false;
 
-    final gesamtGaertenRaw = data['gesamtGaerten'];
-    final gesamtGaerten =
-        (int.tryParse(gesamtGaertenRaw?.toString() ?? '') ?? 0).clamp(0, 700);
-    _gesamtGaertenController.text = gesamtGaerten == 0 ? '' : '$gesamtGaerten';
+    _gesamtGaertenController.text =
+        kopf.gesamtGaerten == 0 ? '' : '${kopf.gesamtGaerten}';
 
-    final savedDate = data['datum'] as String?;
-    if (savedDate != null && savedDate.isNotEmpty) {
-      _datum = DateTime.tryParse(savedDate) ?? _datum;
-    }
+    if (kopf.datum != null) _datum = kopf.datum!;
     _vereinAlt = _vereinController.text.trim();
     _teilnehmerAlt = _teilnehmerController.text.trim();
     _datumAlt = _datum;
-    _kopfTag = (data['kopfTag'] as String?) ?? '';
-
-    final rawSelectedGarden = data['selectedGarden'];
-    _selectedGarden = gartennummerEinheitlich(
-      rawSelectedGarden == null ? '' : rawSelectedGarden.toString(),
-    );
+    _kopfTag = kopf.kopfTag;
+    _selectedGarden = kopf.ausgewaehlterGarten;
 
     _kopfSign.ausSicherung(data);
 
-    final protocolData = (data['protocolSections'] as List<dynamic>?) ?? [];
-    for (var s = 0; s < _protocolSections.length; s++) {
-      if (s >= protocolData.length) break;
-      final sectionMap = protocolData[s] as Map<String, dynamic>;
-      final itemData = (sectionMap['items'] as List<dynamic>?) ?? [];
-      for (var i = 0; i < _protocolSections[s].items.length; i++) {
-        if (i >= itemData.length) break;
-        final itemMap = itemData[i] as Map<String, dynamic>;
-        _protocolSections[s].items[i].currentPoints =
-            (itemMap['currentPoints'] as num?)?.toInt() ?? 0;
-      }
-    }
+    protokollPunkteLesen(data, _protocolSections);
 
-    final reviewsData = (data['reviews'] as List<dynamic>?) ?? [];
-    for (final entry in reviewsData) {
-      final review = GardenReview.fromJson(entry as Map<String, dynamic>);
+    for (final review in gaertenAusSicherung(data)) {
       review.remarkController.addListener(_saveData);
       _reviews[review.number] = review;
     }
