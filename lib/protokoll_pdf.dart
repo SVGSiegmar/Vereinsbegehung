@@ -609,7 +609,7 @@ pw.Widget _maengelDiagramm(d) {
                   child: pw.Row(
                     children: [
                       pw.Container(
-                        width: 400 * (percent.clamp(0, 100) / 100),
+                        width: 400.0 * percent.clamp(0, 100).toDouble() / 100,
                         height: 14,
                         color: barColor,
                       ),
