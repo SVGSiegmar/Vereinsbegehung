@@ -8,7 +8,7 @@ void main() {
     expect(brand.profile, 'halle_vereine');
     expect(brand.appTitle, 'Gartenbegehung');
     expect(brand.organizationName,
-        'Stadtverband der Gartenfreunde Halle/Saale e.V.');
+        'Stadtverband der Gartenfreunde Halle/Saale e. V.');
     expect(brand.logoAsset, 'assets/branding/halle_saale.png');
     expect(brand.includeClubRating, isFalse);
     expect(brand.sicherungsKennung, 'gartenbegehung');
