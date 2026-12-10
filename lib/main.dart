@@ -35,6 +35,7 @@ import 'programm_stand.dart';
 import 'protokoll_pdf.dart';
 import 'schriftgroesse.dart';
 import 'sicherung_dateien.dart';
+import 'vereinslogo.dart';
 import 'photo_support.dart';
 import 'update_pruefung.dart';
 import 'app_version.dart' as ver;
@@ -344,23 +345,15 @@ class _BegehungPageState extends State<BegehungPage>
   final ValueNotifier<DateTime?> _zuletztGespeichert =
       ValueNotifier<DateTime?>(null);
   static const String _zuletztGespeichertSchluessel = 'zuletzt_gespeichert_ms';
-  Uint8List? _vereinslogo;
 
-  /// Logo des Stadtverbands (für die Seitenleiste, wenn „Stadtverband“
-  /// gewählt ist).
-  Uint8List? _verbandLogo;
-
-  /// Woher das Vereinslogo stammt: 'eigene' (in den Einstellungen gewählt),
-  /// 'datenordner' (Ordner „logos“) oder null (keins vorhanden).
-  String? _vereinslogoQuelle;
-
-  /// true: PDFs tragen das Vereinslogo; false: Logo des Stadtverbands
-  /// (Platzhalter). Nur auf diesem Gerät gespeichert.
-  bool _pdfLogoVerein = true;
-
-  /// true = das Logo aus dem Ordner „logos“ im Datenordner wird bewusst nicht
-  /// verwendet (die Datei dort gehört der Verwaltung und wird nie gelöscht).
-  bool _datenordnerLogoAus = false;
+  /// Vereinslogo, Logo des Stadtverbands und Logo-Einstellungen (siehe
+  /// vereinslogo.dart).
+  final Vereinslogo _logo = Vereinslogo();
+  Uint8List? get _vereinslogo => _logo.bytes;
+  Uint8List? get _verbandLogo => _logo.verband;
+  String? get _vereinslogoQuelle => _logo.quelle;
+  bool get _pdfLogoVerein => _logo.pdfVerein;
+  bool get _datenordnerLogoAus => _logo.datenordnerAus;
   bool _kgvBusy = false;
 
   /// true, sobald „Gerät leeren“ ausgeführt wurde: bis zum Neustart wird nichts
@@ -859,8 +852,8 @@ class _BegehungPageState extends State<BegehungPage>
   /// dort schon liegendes Logo (z. B. von der Kleingartenverwaltung) wird nie
   /// überschrieben.
   Future<void> _logoAbgleichen(BegehungAblage ablage) async {
-    for (final e in _logoEndungen) {
-      final datei = await _eigenesLogoDatei(e);
+    for (final e in Vereinslogo.endungen) {
+      final datei = await _logo.eigeneDatei(e);
       if (!await datei.exists()) continue;
       final marke = '${_begehungOrtKennung}|${await datei.length()}';
       if (_logoAbgelegtMarke == marke) return;
@@ -2553,8 +2546,8 @@ class _BegehungPageState extends State<BegehungPage>
   Future<bool> _lokaleKopieLeer() async {
     if (_reviews.values.any((r) => r.hasContent)) return false;
     if (_customFields.isNotEmpty) return false;
-    for (final e in _logoEndungen) {
-      final f = await _eigenesLogoDatei(e);
+    for (final e in Vereinslogo.endungen) {
+      final f = await _logo.eigeneDatei(e);
       if (await f.exists()) return false;
     }
     return true;
@@ -2780,9 +2773,9 @@ class _BegehungPageState extends State<BegehungPage>
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_customFieldDefaultsKey);
       _customFields.clear();
-      for (final e in _logoEndungen) {
+      for (final e in Vereinslogo.endungen) {
         try {
-          final f = await _eigenesLogoDatei(e);
+          final f = await _logo.eigeneDatei(e);
           if (await f.exists()) await f.delete();
         } catch (_) {}
       }
@@ -5290,7 +5283,7 @@ class _BegehungPageState extends State<BegehungPage>
         dialogDatenordner = (!_kgv.istCloud && _kgv.ordner != null)
             ? _kgv.pfad
             : null;
-        _vereinslogo = logo;
+        _logo.bytes = logo;
         _ordnerPfadController.text = _kgv.ordner != null ? _kgv.pfad : '';
       });
     }
@@ -5541,109 +5534,28 @@ class _BegehungPageState extends State<BegehungPage>
     await _datenordnerUebernehmen(pfad);
   }
 
-  static const List<String> _logoEndungen = ['.png', '.jpg', '.jpeg'];
-
-  Future<File> _eigenesLogoDatei(String endung) async {
-    final docs = await getApplicationDocumentsDirectory();
-    final ordner = Directory('${docs.path}${Platform.pathSeparator}Vereinslogo');
-    if (!await ordner.exists()) await ordner.create(recursive: true);
-    return File('${ordner.path}${Platform.pathSeparator}vereinslogo$endung');
-  }
-
   Future<void> _logoEinstellungLaden() async {
-    try {
-      final b = await rootBundle.load(AppConfig.current.logoAsset);
-      _verbandLogo = b.buffer.asUint8List();
-    } catch (_) {}
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      _pdfLogoVerein = prefs.getBool('pdfLogoVerein') ?? true;
-      _datenordnerLogoAus = prefs.getBool('logoDatenordnerAus') ?? false;
-    } catch (_) {}
+    await _logo.einstellungenLaden();
     final logo = await _vereinslogoLaden();
-    if (mounted) setState(() => _vereinslogo = logo);
+    if (mounted) setState(() => _logo.bytes = logo);
   }
 
-  /// Vereinslogo: zuerst die in den Einstellungen gewählte Datei, sonst ein
-  /// Bild aus `<Datenordner>/logos/` (bevorzugt „vereinslogo.*“). PDF
-  /// unterstützt nur png und jpg. Setzt `_vereinslogoQuelle`.
-  Future<Uint8List?> _vereinslogoLaden() async {
-    _vereinslogoQuelle = null;
-    try {
-      for (final e in _logoEndungen) {
-        final f = await _eigenesLogoDatei(e);
-        if (await f.exists()) {
-          final bytes = await f.readAsBytes();
-          if (await _bildGueltig(bytes)) {
-            _vereinslogoQuelle = 'eigene';
-            return bytes;
-          }
-        }
-      }
-      if (_datenordnerLogoAus) return null;
-      if (_kgv.istCloud) {
-        final bytes = await _kgv.cloud.logoLaden();
-        if (bytes != null && await _bildGueltig(bytes)) {
-          _vereinslogoQuelle = 'datenordner';
-          return bytes;
-        }
-        return null;
-      }
-      final ordner = _kgv.ordner;
-      if (ordner == null) return null;
-      final logos = Directory('${ordner.wurzel}${Platform.pathSeparator}logos');
-      if (!await logos.exists()) return null;
-      final bilder = <File>[];
-      await for (final e in logos.list(followLinks: false)) {
-        final n = e.path.toLowerCase();
-        if (e is File && _logoEndungen.any(n.endsWith)) bilder.add(e);
-      }
-      if (bilder.isEmpty) return null;
-      bilder.sort((a, b) {
-        final ka = dateiNameVon(a).toLowerCase().startsWith('vereinslogo') ? 0 : 1;
-        final kb = dateiNameVon(b).toLowerCase().startsWith('vereinslogo') ? 0 : 1;
-        return ka != kb ? ka.compareTo(kb) : a.path.compareTo(b.path);
-      });
-      for (final bild in bilder) {
-        final bytes = await bild.readAsBytes();
-        if (await _bildGueltig(bytes)) {
-          _vereinslogoQuelle = 'datenordner';
-          return bytes;
-        }
-      }
-      return null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// Ein beschädigtes Bild darf weder die Seitenleiste noch ein PDF stören.
-  Future<bool> _bildGueltig(Uint8List bytes) async {
-    try {
-      final codec = await ui.instantiateImageCodec(bytes);
-      codec.dispose();
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
+  /// Ermittelt das Vereinslogo (siehe `Vereinslogo.laden`); setzt
+  /// `_vereinslogoQuelle`.
+  Future<Uint8List?> _vereinslogoLaden() => _logo.laden(
+    cloudLogo: _kgv.istCloud ? () => _kgv.cloud.logoLaden() : null,
+    ordnerWurzel: _kgv.istCloud ? null : _kgv.ordner?.wurzel,
+  );
 
   Future<void> _datenordnerLogoAusSetzen(bool aus) async {
-    _datenordnerLogoAus = aus;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('logoDatenordnerAus', aus);
-    } catch (_) {}
+    await _logo.datenordnerAusSpeichern(aus);
     final logo = await _vereinslogoLaden();
-    if (mounted) setState(() => _vereinslogo = logo);
+    if (mounted) setState(() => _logo.bytes = logo);
   }
 
   Future<void> _pdfLogoVereinSetzen(bool verein) async {
-    setState(() => _pdfLogoVerein = verein);
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('pdfLogoVerein', verein);
-    } catch (_) {}
+    setState(() => _logo.pdfVerein = verein);
+    await _logo.pdfVereinSpeichern(verein);
   }
 
   Future<void> _eigenesLogoWaehlen() async {
@@ -5660,18 +5572,11 @@ class _BegehungPageState extends State<BegehungPage>
       final bytes = await datei.readAsBytes();
       final name = datei.name.toLowerCase();
       final endung = name.endsWith('.png') ? '.png' : '.jpg';
-      // Bild prüfen, bevor es gespeichert wird.
-      final codec = await ui.instantiateImageCodec(bytes);
-      codec.dispose();
-      for (final e in _logoEndungen) {
-        final alt = await _eigenesLogoDatei(e);
-        if (await alt.exists()) await alt.delete();
-      }
-      final ziel = await _eigenesLogoDatei(endung);
-      await ziel.writeAsBytes(bytes, flush: true);
+      // Das Bild wird vor dem Speichern geprüft.
+      await _logo.eigenesSpeichern(bytes, endung);
       final logo = await _vereinslogoLaden();
       if (!mounted) return;
-      setState(() => _vereinslogo = logo);
+      setState(() => _logo.bytes = logo);
       await _pdfLogoVereinSetzen(true);
       _showMessage('Vereinslogo gespeichert. Die PDFs tragen jetzt dieses Logo.');
     } catch (e) {
@@ -5680,15 +5585,10 @@ class _BegehungPageState extends State<BegehungPage>
   }
 
   Future<void> _eigenesLogoEntfernen() async {
-    try {
-      for (final e in _logoEndungen) {
-        final f = await _eigenesLogoDatei(e);
-        if (await f.exists()) await f.delete();
-      }
-    } catch (_) {}
+    await _logo.eigenesEntfernen();
     final logo = await _vereinslogoLaden();
     if (!mounted) return;
-    setState(() => _vereinslogo = logo);
+    setState(() => _logo.bytes = logo);
     _showMessage(
       logo == null
           ? 'Das Vereinslogo ist entfernt. Die PDFs tragen wieder das Logo '
@@ -6239,7 +6139,7 @@ class _BegehungPageState extends State<BegehungPage>
     await _kgv.setzen(path);
     // Wechsel von der SVGCloud auf einen Ordner: Zugang auf diesem Gerät löschen.
     if (warCloud) await _kgv.cloud.entkoppeln();
-    _datenordnerLogoAus = false;
+    _logo.datenordnerAus = false;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('logoDatenordnerAus');
@@ -6638,7 +6538,7 @@ class _BegehungPageState extends State<BegehungPage>
         return;
       }
       await _kgv.setzenCloud();
-      _datenordnerLogoAus = false;
+      _logo.datenordnerAus = false;
       try {
         final prefs = await SharedPreferences.getInstance();
         await prefs.remove('logoDatenordnerAus');
@@ -7987,7 +7887,7 @@ class _BegehungPageState extends State<BegehungPage>
         'assets/branding/app_symbol_d1.png',
         fit: BoxFit.cover,
       ),
-      vereinslogo: _pdfLogoVerein ? (_vereinslogo ?? _verbandLogo) : _verbandLogo,
+      vereinslogo: _logo.anzeige,
       menue: [
         for (final e in eintraege)
           SvgSeitenleistenEintrag(
