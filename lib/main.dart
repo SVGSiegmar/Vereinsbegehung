@@ -28,6 +28,7 @@ import 'begehung_ablage.dart';
 import 'begehungsjahr.dart';
 import 'gaerten_bestand.dart';
 import 'gartennummern.dart';
+import 'jahresabschluss.dart';
 import 'kopf_unterschriften.dart';
 import 'geraete_identitaet.dart';
 import 'dialog_ordner.dart';
@@ -4111,20 +4112,14 @@ class _BegehungPageState extends State<BegehungPage>
   /// nichts gelöscht oder überschrieben.
   Future<void> _neuesBegehungsjahrBeginnen() async {
     final fertige = _fertigeGaerten;
-    if (fertige.isEmpty) {
+    final jahr = abschlussJahr(fertige, _datumVon);
+    if (jahr == null) {
       _showMessage(
         'Es gibt noch keine gespeicherten Gärten. Es ist nichts abzuschließen.',
       );
       return;
     }
-    var jahr = _datumVon(fertige.first).year;
-    for (final r in fertige) {
-      final y = _datumVon(r).year;
-      if (y > jahr) jahr = y;
-    }
-    final inArbeit = _reviews.values
-        .where((r) => r.hasContent && !r.gesperrt)
-        .length;
+    final inArbeit = gaertenInArbeit(_reviews.values);
     final ort = _begehungOrtDa;
     final erste = await showDialog<bool>(
       context: context,
@@ -4234,12 +4229,13 @@ class _BegehungPageState extends State<BegehungPage>
 
     // Gemerkt: welche Gärten im abgeschlossenen Jahr begangen wurden (hier
     // gespeichert und im Datenordner gefunden).
-    final begangen = <String>{
-      for (final r in _fertigeGaerten)
-        if (_datumVon(r).year == jahr) Begehungsjahr.vergleichsNummer(r.number),
-    };
     final ausOrdner = await _begangeneAusOrdnerLesen(jahr);
-    if (ausOrdner != null) begangen.addAll(ausOrdner);
+    final begangen = begangeneImJahr(
+      _fertigeGaerten,
+      jahr,
+      _datumVon,
+      ausOrdner: ausOrdner,
+    );
     await _bj.abschliessen(jahr: jahr, begangen: begangen);
 
     final prefs = await SharedPreferences.getInstance();
