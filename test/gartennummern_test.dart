@@ -3,10 +3,10 @@ import 'package:gartenbegehung_app/gartennummern.dart';
 
 void main() {
   test('Schreibweise: ohne Rand-Leerzeichen, groß, ein Leerzeichen', () {
-    expect(gartennummerNormalisieren(' 42  b '), '42 B');
-    expect(gartennummerNormalisieren('7'), '7');
-    expect(gartennummerNormalisieren('10a'), '10A');
-    expect(gartennummerNormalisieren(''), '');
+    expect(gartennummerEinheitlich(' 42  b '), '42 B');
+    expect(gartennummerEinheitlich('7'), '7');
+    expect(gartennummerEinheitlich('10a'), '10A');
+    expect(gartennummerEinheitlich(''), '');
   });
 
   test('Vergleichsschreibweise: „42 b“ und „42B“ sind gleich', () {

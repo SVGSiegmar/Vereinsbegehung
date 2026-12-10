@@ -382,12 +382,12 @@ class _BegehungPageState extends State<BegehungPage>
   /// Gemerkter Stand der Ablage im Datenordner (Fingerabdrücke der Begehungen
   /// und Protokolle, abgelegte Fotos); siehe ablage_stand.dart. Protokolle
   /// fertiger Gärten werden seit 4.2.3, Begehungen seit 4.3.2 abgelegt.
-  final AblageStand _stand = AblageStand();
-  Map<String, String> get _protokollAbgelegt => _stand.protokolle;
-  Map<String, String> get _begehungAbgelegt => _stand.begehungen;
-  Set<String> get _fotosAbgelegt => _stand.fotos;
-  String get _protokollAbgelegtOrdner => _stand.protokollOrdner;
-  String get _begehungAbgelegtOrdner => _stand.begehungOrdner;
+  final AblageStand _ablageStand = AblageStand();
+  Map<String, String> get _protokollAbgelegt => _ablageStand.protokolle;
+  Map<String, String> get _begehungAbgelegt => _ablageStand.begehungen;
+  Set<String> get _fotosAbgelegt => _ablageStand.fotos;
+  String get _protokollAbgelegtOrdner => _ablageStand.protokollOrdner;
+  String get _begehungAbgelegtOrdner => _ablageStand.begehungOrdner;
 
   // ------------------------------------------------------------------
   // Begehungen im Datenordner (ab 4.3.2)
@@ -480,7 +480,7 @@ class _BegehungPageState extends State<BegehungPage>
   String _begehungFingerabdruck(GardenReview r) =>
       begehungFingerabdruck(r, _geraeteId);
 
-  bool _begehungImOrdner(GardenReview r) => _stand.begehungImOrdner(
+  bool _begehungImOrdner(GardenReview r) => _ablageStand.begehungImOrdner(
     r,
     ortDa: _begehungOrtDa,
     ortKennung: _begehungOrtKennung,
@@ -565,9 +565,9 @@ class _BegehungPageState extends State<BegehungPage>
     });
   }
 
-  Future<void> _begehungAbgelegtLaden() => _stand.begehungLaden();
+  Future<void> _begehungAbgelegtLaden() => _ablageStand.begehungLaden();
 
-  Future<void> _begehungAbgelegtSpeichern() => _stand.begehungSpeichern();
+  Future<void> _begehungAbgelegtSpeichern() => _ablageStand.begehungSpeichern();
 
   /// Prüfsumme der Begehungsdatei (steht als `pruefsumme` in jeder Fassung).
   String _fassungPruefsumme(Map<String, dynamic> dok) =>
@@ -649,7 +649,7 @@ class _BegehungPageState extends State<BegehungPage>
       if (_begehungAbgelegtOrdner != _begehungOrtKennung) {
         _begehungAbgelegt.clear();
         _fotosAbgelegt.clear();
-        _stand.begehungOrdner = _begehungOrtKennung;
+        _ablageStand.begehungOrdner = _begehungOrtKennung;
         _logoAbgelegtMarke = '';
       }
       final alle = _begehungenMitInhalt;
@@ -889,7 +889,7 @@ class _BegehungPageState extends State<BegehungPage>
       if (_begehungAbgelegtOrdner != _begehungOrtKennung) {
         _begehungAbgelegt.clear();
         _fotosAbgelegt.clear();
-        _stand.begehungOrdner = _begehungOrtKennung;
+        _ablageStand.begehungOrdner = _begehungOrtKennung;
       }
       var neu = 0, schonDa = 0, belegt = 0, fehlerhaft = 0, fruehere = 0;
       for (final eintrag in fassungen.entries) {
@@ -926,7 +926,7 @@ class _BegehungPageState extends State<BegehungPage>
             continue;
           }
           final b = Map<String, dynamic>.from(beste['begehung'] as Map);
-          final nummer = gartennummerNormalisieren((b['number'] ?? '').toString());
+          final nummer = gartennummerEinheitlich((b['number'] ?? '').toString());
           if (nummer.isEmpty) continue;
           final lokal = _reviews[nummer];
           if (lokal != null && lokal.hasContent) {
@@ -1720,7 +1720,7 @@ class _BegehungPageState extends State<BegehungPage>
   }
 
   GardenReview _ensureReview(String number) {
-    final cleaned = gartennummerNormalisieren(number);
+    final cleaned = gartennummerEinheitlich(number);
     final review = _reviews.putIfAbsent(
       cleaned,
       () => GardenReview(number: cleaned)
@@ -1825,7 +1825,7 @@ class _BegehungPageState extends State<BegehungPage>
   }
 
   void _addOrSelectGarden() {
-    final input = gartennummerNormalisieren(_gardenInputController.text);
+    final input = gartennummerEinheitlich(_gardenInputController.text);
     if (input.isEmpty) return;
 
     setState(() {
@@ -2033,7 +2033,7 @@ class _BegehungPageState extends State<BegehungPage>
     _kopfTag = (data['kopfTag'] as String?) ?? '';
 
     final rawSelectedGarden = data['selectedGarden'];
-    _selectedGarden = gartennummerNormalisieren(
+    _selectedGarden = gartennummerEinheitlich(
       rawSelectedGarden == null ? '' : rawSelectedGarden.toString(),
     );
 
@@ -3144,7 +3144,7 @@ class _BegehungPageState extends State<BegehungPage>
       reviewMap['verein'] ??= backupMap['verein'];
 
       final review = GardenReview.fromJson(reviewMap);
-      final number = gartennummerNormalisieren(review.number);
+      final number = gartennummerEinheitlich(review.number);
       review.number = number;
 
       if (_reviews.containsKey(number)) {
@@ -3993,7 +3993,7 @@ class _BegehungPageState extends State<BegehungPage>
   Future<void> _resetAllData() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(GartenbegehungApp.storageKey);
-    await _stand.alleVergessen(prefs);
+    await _ablageStand.alleVergessen(prefs);
     _begehungenOffen = 0;
 
     _gaerten.verwerfen();
@@ -4284,7 +4284,7 @@ class _BegehungPageState extends State<BegehungPage>
 
     final prefs = await SharedPreferences.getInstance();
 
-    await _stand.alleVergessen(prefs);
+    await _ablageStand.alleVergessen(prefs);
     _begehungenOffen = 0;
     _gaerten.verwerfen();
     await _applyDefaultCustomFields(prefs);
@@ -4701,7 +4701,7 @@ class _BegehungPageState extends State<BegehungPage>
     );
     controller.dispose();
 
-    final cleaned = gartennummerNormalisieren(newNumber ?? '');
+    final cleaned = gartennummerEinheitlich(newNumber ?? '');
     if (cleaned.isEmpty || cleaned == _selectedGarden) return;
 
     if (_reviews.containsKey(cleaned)) {
@@ -6436,7 +6436,7 @@ class _BegehungPageState extends State<BegehungPage>
     if (ergebnis != null &&
         ergebnis.fehlerfrei &&
         _protokollAbgelegtOrdner == alt.wurzel) {
-      _stand.protokollOrdner = _kgv.ablageKennung;
+      _ablageStand.protokollOrdner = _kgv.ablageKennung;
       await _protokollAbgelegtSpeichern();
       if (mounted) setState(() {});
     }
@@ -6537,7 +6537,7 @@ class _BegehungPageState extends State<BegehungPage>
 
   /// true = das aktuelle Protokoll dieses Gartens liegt im verbundenen
   /// Datenordner.
-  bool _protokollImDatenordner(GardenReview review) => _stand.protokollImOrdner(
+  bool _protokollImDatenordner(GardenReview review) => _ablageStand.protokollImOrdner(
     review,
     verbunden: _kgv.aktiv,
     ablageKennung: _kgv.ablageKennung,
@@ -6551,9 +6551,9 @@ class _BegehungPageState extends State<BegehungPage>
   String get _geraetWort =>
       (Platform.isIOS || Platform.isAndroid) ? 'Tablet' : 'Gerät';
 
-  Future<void> _protokollAbgelegtLaden() => _stand.protokollLaden();
+  Future<void> _protokollAbgelegtLaden() => _ablageStand.protokollLaden();
 
-  Future<void> _protokollAbgelegtSpeichern() => _stand.protokollSpeichern();
+  Future<void> _protokollAbgelegtSpeichern() => _ablageStand.protokollSpeichern();
 
   /// Schreibt die Protokolle [reviews] nach
   /// dokumente/Begehung/Parzelle <Nr>/Begehung_<Nr>_<JJJJ-MM-TT>.pdf (ohne
@@ -6580,7 +6580,7 @@ class _BegehungPageState extends State<BegehungPage>
     );
     if (_protokollAbgelegtOrdner != _kgv.ablageKennung) {
       _protokollAbgelegt.clear();
-      _stand.protokollOrdner = _kgv.ablageKennung;
+      _ablageStand.protokollOrdner = _kgv.ablageKennung;
     }
     var anzahl = 0;
     Object? letzterFehler;

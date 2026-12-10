@@ -3,7 +3,7 @@
 
 /// Einheitliche Schreibweise: ohne Rand-Leerzeichen, groß, mehrere
 /// Leerzeichen zu einem („42  b“ → „42 B“).
-String gartennummerNormalisieren(String value) {
+String gartennummerEinheitlich(String value) {
   return value.trim().toUpperCase().replaceAll(RegExp(r'\s+'), ' ');
 }
 
@@ -36,7 +36,7 @@ class _Teile {
 }
 
 _Teile _zerlegen(String input) {
-  final value = gartennummerNormalisieren(input);
+  final value = gartennummerEinheitlich(input);
   final match = RegExp(r'^(\d+)\s*([A-ZÄÖÜ]*)$').firstMatch(value);
 
   if (match != null) {
