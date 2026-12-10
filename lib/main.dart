@@ -26,6 +26,7 @@ import 'app_config.dart';
 import 'auswertung.dart';
 import 'begehung_ablage.dart';
 import 'begehungsjahr.dart';
+import 'gaerten_bestand.dart';
 import 'gartennummern.dart';
 import 'kopf_unterschriften.dart';
 import 'geraete_identitaet.dart';
@@ -373,7 +374,8 @@ class _BegehungPageState extends State<BegehungPage>
   /// Unterschriften des Kopfbereichs (nur Sicherung und Zurücksetzen).
   final KopfUnterschriften _kopfSign = KopfUnterschriften();
 
-  final Map<String, GardenReview> _reviews = {};
+  final GaertenBestand _gaerten = GaertenBestand();
+  Map<String, GardenReview> get _reviews => _gaerten.reviews;
   bool _isLoadingData = false;
 
   /// Gemerkter Stand der Ablage im Datenordner (Fingerabdrücke der Begehungen
@@ -1728,11 +1730,7 @@ class _BegehungPageState extends State<BegehungPage>
     return review;
   }
 
-  List<String> get _gardenNumbers {
-    final list = _reviews.keys.toList();
-    list.sort(gartennummernVergleichen);
-    return list;
-  }
+  List<String> get _gardenNumbers => _gaerten.nummern;
 
   List<String> get _filteredGardenNumbers {
     final query = _searchController.text.trim().toUpperCase();
@@ -1744,18 +1742,11 @@ class _BegehungPageState extends State<BegehungPage>
     return list.where((g) => g.contains(query)).toList();
   }
 
-  int get _completedCount => _reviews.values
-      .where((review) => review.status == GardenStatus.finished)
-      .length;
+  int get _completedCount => _gaerten.fertigeAnzahl;
 
-  List<GardenReview> get _fertigeGaerten =>
-      _reviews.values
-          .where((review) => review.status == GardenStatus.finished)
-          .toList()
-        ..sort((a, b) => gartennummernVergleichen(a.number, b.number));
+  List<GardenReview> get _fertigeGaerten => _gaerten.fertige;
 
-  int get _photoCount =>
-      _reviews.values.fold(0, (sum, review) => sum + review.photos.length);
+  int get _photoCount => _gaerten.fotoAnzahl;
 
   int get _protocolTotal =>
       _protocolSections.fold(0, (sum, section) => sum + section.totalPoints);
@@ -2008,10 +1999,7 @@ class _BegehungPageState extends State<BegehungPage>
 
   void _applyBackupData(Map<String, dynamic> data, {required bool clearFirst}) {
     if (clearFirst) {
-      for (final review in _reviews.values) {
-        review.remarkController.dispose();
-      }
-      _reviews.clear();
+      _gaerten.verwerfen();
       _customFields.clear();
     }
 
@@ -4007,11 +3995,7 @@ class _BegehungPageState extends State<BegehungPage>
     await _stand.alleVergessen(prefs);
     _begehungenOffen = 0;
 
-    for (final review in _reviews.values) {
-      review.remarkController.dispose();
-    }
-
-    _reviews.clear();
+    _gaerten.verwerfen();
 
     for (final section in _protocolSections) {
       for (final item in section.items) {
@@ -4301,10 +4285,7 @@ class _BegehungPageState extends State<BegehungPage>
 
     await _stand.alleVergessen(prefs);
     _begehungenOffen = 0;
-    for (final review in _reviews.values) {
-      review.remarkController.dispose();
-    }
-    _reviews.clear();
+    _gaerten.verwerfen();
     await _applyDefaultCustomFields(prefs);
     _teilnehmerController.clear();
     _searchController.clear();
