@@ -92,13 +92,15 @@ void main() {
   });
 
   test('Aus den Gärten: unbekannte angehakte Mängel werden Felder', () {
-    final garten = GardenReview(number: '1')
-      ..defects['Garten verwildert'] = true
-      ..defects['Wespennest'] = true;
+    final garten = GardenReview(number: '1');
+    // Die festen Mängel bringt jeder neue Garten schon mit.
+    final standard = garten.defects.keys.toList();
+    garten.defects['Garten verwildert'] = true;
+    garten.defects['Wespennest'] = true;
     final z = Zusatzfelder(vorgabenSchluessel: _schluessel);
 
-    z.ausGaertenErgaenzen([garten], ['Garten verwildert']);
-    z.ausGaertenErgaenzen([garten], ['Garten verwildert']);
+    z.ausGaertenErgaenzen([garten], standard);
+    z.ausGaertenErgaenzen([garten], standard);
 
     expect(z.felder.map((f) => f.label), ['Wespennest']);
     expect(z.felder.single.isDefault, isFalse);
