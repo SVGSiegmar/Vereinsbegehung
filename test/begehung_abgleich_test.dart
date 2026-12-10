@@ -131,4 +131,38 @@ void main() {
       );
     });
   });
+
+  group('zurueckspielenGeraetHinweis', () {
+    test('Ohne Begehungen auf dem Gerät gibt es keinen Hinweis', () {
+      expect(
+        zurueckspielenGeraetHinweis(begehungen: 0, geraetWort: 'Gerät', ablageWort: 'im Datenordner'),
+        '',
+      );
+    });
+
+    test('Mehrere Begehungen: bleiben, werden wieder abgelegt, Weg zurück', () {
+      final t = zurueckspielenGeraetHinweis(
+        begehungen: 3,
+        geraetWort: 'Gerät',
+        ablageWort: 'im Datenordner',
+      );
+
+      expect(t, contains('Auf diesem Gerät liegen 3 Begehungen. Sie gehören nicht zur Gesamtsicherung'));
+      expect(t, contains('werden danach wieder im Datenordner abgelegt'));
+      expect(t, contains('Beginn des Begehungsjahres'));
+      expect(t, contains('„Gerät leeren …“'));
+    });
+
+    test('Eine Begehung steht im Singular, Tablet und SVGCloud werden eingesetzt', () {
+      final t = zurueckspielenGeraetHinweis(
+        begehungen: 1,
+        geraetWort: 'Tablet',
+        ablageWort: 'in der SVGCloud',
+      );
+
+      expect(t, contains('Auf diesem Tablet liegt 1 Begehung. Sie gehört nicht zur Gesamtsicherung'));
+      expect(t, contains('Sie bleibt beim Zurückspielen unverändert und wird danach wieder in der SVGCloud abgelegt'));
+      expect(t, contains('Soll auch das Tablet den Stand der Sicherung bekommen'));
+    });
+  });
 }

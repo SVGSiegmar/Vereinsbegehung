@@ -1394,7 +1394,15 @@ class _BegehungPageState extends State<BegehungPage>
       }
       if (!await _gesamtsicherungFrage(
         titel: GesamtsicherungTexte.zurueckspielen,
-        text: '${bericht.text}\n\n${GesamtsicherungTexte.zurueckspielenWarnung}',
+        text: [
+          bericht.text,
+          GesamtsicherungTexte.zurueckspielenWarnung,
+          zurueckspielenGeraetHinweis(
+            begehungen: _begehungenMitInhalt.length,
+            geraetWort: _geraetWort,
+            ablageWort: _ablageWort,
+          ),
+        ].where((t) => t.isNotEmpty).join('\n\n'),
         ja: GesamtsicherungTexte.zurueckspielenKnopf,
         rot: true,
       )) {
@@ -4114,23 +4122,47 @@ class _BegehungPageState extends State<BegehungPage>
       );
       return;
     }
-    final inArbeit = gaertenInArbeit(_reviews.values);
+    final inArbeitNummern = gaertenInArbeitNummern(_reviews.values);
     final ort = _begehungOrtDa;
+    // Vorschau: die Zahlen stehen vor der ersten Rückfrage. Ist ein
+    // Datenordner verbunden, wird er dafür gelesen (wie später beim Abschluss).
+    _begehungenZaehlen();
+    final ausOrdnerVorschau = ort ? await _begangeneAusOrdnerLesen(jahr) : null;
+    if (!mounted) return;
+    final vorschau = jahresabschlussVorschau(
+      jahr: jahr,
+      gespeichert: fertige.length,
+      imJahrBegangen: begangeneImJahr(
+        fertige,
+        jahr,
+        _datumVon,
+        ausOrdner: ausOrdnerVorschau,
+      ).length,
+      inArbeit: inArbeitNummern,
+      gesamtGaerten: _totalGardensCount,
+      datenordner: ort,
+      ordnerGelesen: !ort || ausOrdnerVorschau != null,
+      nochNichtImOrdner: _begehungenOffen,
+      ablageWort: _ablageWort,
+      geraetWort: _geraetWort,
+    );
     final erste = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Neues Begehungsjahr beginnen?'),
-        content: Text(
-          'Das Begehungsjahr $jahr wird abgeschlossen '
-          '(${fertige.length} gespeicherte ${fertige.length == 1 ? 'Garten' : 'Gärten'}).\n\n'
-          '${ort ? 'Zuerst werden alle Begehungen und Protokolle $_ablageWort abgelegt. ' : 'Es ist kein Datenordner verbunden; Sie sollten vorher eine Sicherung erstellen. '}'
-          'Danach werden alle Gärten auf diesem $_geraetWort geleert. '
-          'Verein, zusätzliche Standardfelder, Logo und Einstellungen bleiben. '
-          '${ort ? 'Im Datenordner wird nichts gelöscht; die Protokolle bleiben dort aufrufbar. ' : ''}'
-          'Gärten, die $jahr nicht begangen wurden, werden im neuen Jahr '
-          'gekennzeichnet.'
-          '${inArbeit > 0 ? '\n\nAchtung: ${inArbeit == 1 ? '1 Garten ist' : '$inArbeit Gärten sind'} noch in Bearbeitung (nicht gespeichert) und '
-              '${inArbeit == 1 ? 'geht' : 'gehen'} beim Leeren verloren.' : ''}',
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Vorschau',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              Text(vorschau),
+            ],
+          ),
         ),
         actions: [
           TextButton(
