@@ -32,15 +32,11 @@ import 'svgcloud_anbindung.dart';
 import 'handbuch_seite.dart';
 import 'nutzungsbedingungen.dart';
 import 'programm_stand.dart';
+import 'protokoll_pdf.dart';
+import 'schriftgroesse.dart';
 import 'photo_support.dart';
 import 'update_pruefung.dart';
 import 'app_version.dart' as ver;
-
-/// Schriftgröße der Oberfläche (Faktor; nur auf diesem Gerät gespeichert,
-/// bleibt bei „Alles zurücksetzen“ erhalten). Wie in den anderen Apps.
-final ValueNotifier<double> _schriftFaktor = ValueNotifier<double>(
-  Platform.isMacOS ? 1.1 : 1.0,
-);
 
 // ---- Betriebsart (gemeinsame Festlegung aller Apps, 26.11.2026) ----
 // 'svgcloud' = gemeinsamer Datenordner beim Stadtverband (SVGCloud), 'ordner' =
@@ -166,23 +162,8 @@ class BetriebsartKacheln extends StatelessWidget {
   }
 }
 
-/// Textstil für PDFs: die gewählte Schriftgröße (70–140 %) gilt auch dort.
-pw.TextStyle _pdfStil({double fontSize = 12, pw.FontWeight? fontWeight}) {
-  return pw.TextStyle(
-    fontSize: fontSize * _schriftFaktor.value,
-    fontWeight: fontWeight,
-  );
-}
-
-/// Grundstil für alle PDF-Texte ohne eigene Größe.
-pw.ThemeData _pdfTheme() {
-  return pw.ThemeData(
-    defaultTextStyle: pw.TextStyle(fontSize: 12 * _schriftFaktor.value),
-  );
-}
-
 Future<void> _schriftFaktorSetzen(double faktor) async {
-  _schriftFaktor.value = faktor.clamp(0.7, 1.4);
+  schriftFaktor.value = faktor.clamp(0.7, 1.4);
   try {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setDouble('schriftFaktor', faktor);
@@ -194,8 +175,8 @@ Future<void> main() async {
   await ver.loadAppVersion();
   try {
     final prefs = await SharedPreferences.getInstance();
-    _schriftFaktor.value =
-        (prefs.getDouble('schriftFaktor') ?? _schriftFaktor.value).clamp(
+    schriftFaktor.value =
+        (prefs.getDouble('schriftFaktor') ?? schriftFaktor.value).clamp(
           0.7,
           1.4,
         );
@@ -218,7 +199,7 @@ class GartenbegehungApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<double>(
-      valueListenable: _schriftFaktor,
+      valueListenable: schriftFaktor,
       builder: (context, faktor, _) => _appMitFaktor(faktor),
     );
   }
@@ -5550,12 +5531,12 @@ class _BegehungPageState extends State<BegehungPage>
         children: [
           pw.Text(
             'Diagramm der Mängel in Abhängigkeit der Gesamtanzahl der Gärten',
-            style: _pdfStil(fontWeight: pw.FontWeight.bold),
+            style: pdfStil(fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 4),
           pw.Text(
             'Grundlage: $_totalGardensCount Gärten = 100 %',
-            style: _pdfStil(fontSize: 9),
+            style: pdfStil(fontSize: 9),
           ),
           pw.SizedBox(height: 10),
           ...stats.map((entry) {
@@ -5569,7 +5550,7 @@ class _BegehungPageState extends State<BegehungPage>
                 children: [
                   pw.Text(
                     '${entry.key}: ${entry.value} von $_totalGardensCount Gärten (${_prozentDe(percent)} %)',
-                    style: _pdfStil(fontSize: 9),
+                    style: pdfStil(fontSize: 9),
                   ),
                   pw.SizedBox(height: 3),
                   pw.Container(
@@ -5595,7 +5576,7 @@ class _BegehungPageState extends State<BegehungPage>
           pw.SizedBox(height: 6),
           pw.Text(
             'Farblogik: ab 30 % gelb, ab 50 % gelb/rot, über 75 % rot',
-            style: _pdfStil(fontSize: 8),
+            style: pdfStil(fontSize: 8),
           ),
         ],
       ),
@@ -5603,7 +5584,7 @@ class _BegehungPageState extends State<BegehungPage>
   }
 
   Future<void> _createPdf() async {
-    final pdf = pw.Document(theme: _pdfTheme());
+    final pdf = pw.Document(theme: pdfTheme());
     final reviews =
         _reviews.values.where((review) => review.hasContent).toList()
           ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
@@ -5638,7 +5619,7 @@ class _BegehungPageState extends State<BegehungPage>
                     children: [
                       pw.Text(
                         GartenbegehungApp.appTitle,
-                        style: _pdfStil(
+                        style: pdfStil(
                           fontSize: 16,
                           fontWeight: pw.FontWeight.bold,
                         ),
@@ -5646,12 +5627,12 @@ class _BegehungPageState extends State<BegehungPage>
                       pw.SizedBox(height: 4),
                       pw.Text(
                         GartenbegehungApp.organizationName,
-                        style: _pdfStil(fontSize: 10),
+                        style: pdfStil(fontSize: 10),
                       ),
                       pw.SizedBox(height: 4),
                       pw.Text(
                         'Protokoll zur Gartenbegehung',
-                        style: _pdfStil(fontSize: 12),
+                        style: pdfStil(fontSize: 12),
                       ),
                     ],
                   ),
@@ -5667,7 +5648,7 @@ class _BegehungPageState extends State<BegehungPage>
                     children: [
                       pw.Text(
                         'Datum',
-                        style: _pdfStil(fontWeight: pw.FontWeight.bold),
+                        style: pdfStil(fontWeight: pw.FontWeight.bold),
                       ),
                       pw.Text(dateText),
                     ],
@@ -5685,7 +5666,7 @@ class _BegehungPageState extends State<BegehungPage>
               children: [
                 pw.Text(
                   'Grunddaten',
-                  style: _pdfStil(
+                  style: pdfStil(
                     fontSize: 13,
                     fontWeight: pw.FontWeight.bold,
                   ),
@@ -5698,20 +5679,20 @@ class _BegehungPageState extends State<BegehungPage>
                     1: const pw.FlexColumnWidth(5),
                   },
                   children: [
-                    _pdfRow('Kleingartenverein', _vereinTextFuer(reviews)),
-                    _pdfRow('Teilnehmer / Prüfer', teilnehmerText),
-                    _pdfRow('Anzahl bewerteter Gärten', '${reviews.length}'),
-                    _pdfRow('Gesamtzahl der Gärten', '$_totalGardensCount'),
-                    _pdfRow(
+                    pdfRow('Kleingartenverein', _vereinTextFuer(reviews)),
+                    pdfRow('Teilnehmer / Prüfer', teilnehmerText),
+                    pdfRow('Anzahl bewerteter Gärten', '${reviews.length}'),
+                    pdfRow('Gesamtzahl der Gärten', '$_totalGardensCount'),
+                    pdfRow(
                       'Gärten mit Mängeln',
                       '$_gardensWithDefects (${_prozentDe(_defectPercent)} %)',
                     ),
-                    _pdfRow(
+                    pdfRow(
                       'Gärten ohne Mängel',
                       '$_gardensWithoutDefects (${_prozentDe(_ohneMaengelAnzeige)} %)',
                     ),
                     if (AppConfig.current.includeClubRating)
-                      _pdfRow(
+                      pdfRow(
                         'Gesamtpunktzahl Verein',
                         '$_protocolTotal / 100',
                       ),
@@ -5724,7 +5705,7 @@ class _BegehungPageState extends State<BegehungPage>
             pw.SizedBox(height: 18),
             pw.Text(
               'Punkteprotokoll Verein',
-              style: _pdfStil(fontSize: 14, fontWeight: pw.FontWeight.bold),
+              style: pdfStil(fontSize: 14, fontWeight: pw.FontWeight.bold),
             ),
             pw.SizedBox(height: 8),
             ..._protocolSections.map((section) {
@@ -5739,7 +5720,7 @@ class _BegehungPageState extends State<BegehungPage>
                       decoration: pw.BoxDecoration(border: pw.Border.all()),
                       child: pw.Text(
                         section.title,
-                        style: _pdfStil(fontWeight: pw.FontWeight.bold),
+                        style: pdfStil(fontWeight: pw.FontWeight.bold),
                       ),
                     ),
                     pw.Table(
@@ -5752,25 +5733,25 @@ class _BegehungPageState extends State<BegehungPage>
                       children: [
                         pw.TableRow(
                           children: [
-                            _pdfHeaderCell('Bewertungspunkt'),
-                            _pdfHeaderCell('Soll'),
-                            _pdfHeaderCell('Ist'),
+                            pdfHeaderCell('Bewertungspunkt'),
+                            pdfHeaderCell('Soll'),
+                            pdfHeaderCell('Ist'),
                           ],
                         ),
                         ...section.items.map(
                           (item) => pw.TableRow(
                             children: [
-                              _pdfCell(item.label),
-                              _pdfCell('0-${item.maxPoints}'),
-                              _pdfCell('${item.currentPoints}'),
+                              pdfCell(item.label),
+                              pdfCell('0-${item.maxPoints}'),
+                              pdfCell('${item.currentPoints}'),
                             ],
                           ),
                         ),
                         pw.TableRow(
                           children: [
-                            _pdfHeaderCell('Abschnittssumme'),
-                            _pdfHeaderCell('0-${section.maxPoints}'),
-                            _pdfHeaderCell('${section.totalPoints}'),
+                            pdfHeaderCell('Abschnittssumme'),
+                            pdfHeaderCell('0-${section.maxPoints}'),
+                            pdfHeaderCell('${section.totalPoints}'),
                           ],
                         ),
                       ],
@@ -5786,7 +5767,7 @@ class _BegehungPageState extends State<BegehungPage>
               decoration: pw.BoxDecoration(border: pw.Border.all()),
               child: pw.Text(
                 'Gesamtpunktzahl Verein: $_protocolTotal / 100',
-                style: _pdfStil(
+                style: pdfStil(
                   fontSize: 12,
                   fontWeight: pw.FontWeight.bold,
                 ),
@@ -5796,7 +5777,7 @@ class _BegehungPageState extends State<BegehungPage>
           pw.SizedBox(height: 20),
           pw.Text(
             'Gartenbegehung je Parzelle',
-            style: _pdfStil(fontSize: 14, fontWeight: pw.FontWeight.bold),
+            style: pdfStil(fontSize: 14, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 8),
           pw.Container(
@@ -5807,7 +5788,7 @@ class _BegehungPageState extends State<BegehungPage>
               children: [
                 pw.Text(
                   'Gesamtübersicht der Anlage',
-                  style: _pdfStil(fontWeight: pw.FontWeight.bold),
+                  style: pdfStil(fontWeight: pw.FontWeight.bold),
                 ),
                 pw.SizedBox(height: 6),
                 pw.Text(
@@ -5842,7 +5823,7 @@ class _BegehungPageState extends State<BegehungPage>
                     children: [
                       pw.Text(
                         'Garten ${review.number}',
-                        style: _pdfStil(
+                        style: pdfStil(
                           fontSize: 13,
                           fontWeight: pw.FontWeight.bold,
                         ),
@@ -5858,19 +5839,19 @@ class _BegehungPageState extends State<BegehungPage>
                       1: const pw.FlexColumnWidth(6),
                     },
                     children: [
-                      _pdfRow(
+                      pdfRow(
                         'Begehung am',
                         _datumText(_datumVon(review)),
                       ),
-                      _pdfRow(
+                      pdfRow(
                         'Teilnehmer / Prüfer',
                         _teilnehmerVon(review).isEmpty
                             ? '-'
                             : _teilnehmerVon(review),
                       ),
                       if ((review.erfasstVon ?? '').isNotEmpty)
-                        _pdfRow('Erfasst von', review.erfasstVon!),
-                      _pdfRow(
+                        pdfRow('Erfasst von', review.erfasstVon!),
+                      pdfRow(
                         'Mängel',
                         activeDefects.isEmpty
                             ? (review.checkedWithoutDefects
@@ -5878,20 +5859,20 @@ class _BegehungPageState extends State<BegehungPage>
                                   : 'keine Auswahl')
                             : activeDefects.join(', '),
                       ),
-                      _pdfRow(
+                      pdfRow(
                         'Bemerkung',
                         review.remarkController.text.trim().isEmpty
                             ? '-'
                             : review.remarkController.text.trim(),
                       ),
-                      _pdfRow('Anzahl Fotos', '${review.photos.length}'),
+                      pdfRow('Anzahl Fotos', '${review.photos.length}'),
                     ],
                   ),
                   if (photoWidgets.isNotEmpty) ...[
                     pw.SizedBox(height: 8),
                     pw.Text(
                       'Fotos',
-                      style: _pdfStil(fontWeight: pw.FontWeight.bold),
+                      style: pdfStil(fontWeight: pw.FontWeight.bold),
                     ),
                     pw.SizedBox(height: 6),
                     pw.Wrap(spacing: 8, runSpacing: 8, children: photoWidgets),
@@ -5909,16 +5890,16 @@ class _BegehungPageState extends State<BegehungPage>
             children: [
               pw.Text(
                 'Rechte: Stadtverband der Gartenfreunde Halle/Saale e. V.',
-                style: _pdfStil(fontSize: 8),
+                style: pdfStil(fontSize: 8),
               ),
               pw.Text(
                 'Entwicklung: ${Nutzungsbedingungen.entwicklung} ${GartenbegehungApp.appVersion}',
-                style: _pdfStil(fontSize: 8),
+                style: pdfStil(fontSize: 8),
               ),
               pw.SizedBox(height: 2),
               pw.Text(
                 'Seite ${context.pageNumber} / ${context.pagesCount}',
-                style: _pdfStil(fontSize: 9),
+                style: pdfStil(fontSize: 9),
               ),
             ],
           ),
@@ -5944,6 +5925,20 @@ class _BegehungPageState extends State<BegehungPage>
 
   /// Logo für die PDFs: Vereinslogo, wenn in den Einstellungen gewählt und
   /// vorhanden, sonst das Logo des Stadtverbands (Platzhalter).
+  pw.Document _buildGardenPdfDocument(
+    GardenReview review, {
+    required pw.MemoryImage? logoImage,
+    required String dateText,
+  }) {
+    return einzelgartenPdf(
+      review,
+      logoImage: logoImage,
+      dateText: dateText,
+      verein: _vereinVon(review),
+      teilnehmer: _teilnehmerVon(review),
+    );
+  }
+
   Future<pw.MemoryImage?> _loadPdfLogoImage() async {
     try {
       if (_pdfLogoVerein && _vereinslogo != null) {
@@ -5956,261 +5951,6 @@ class _BegehungPageState extends State<BegehungPage>
     } catch (_) {
       return null;
     }
-  }
-
-  pw.Document _buildGardenPdfDocument(
-    GardenReview review, {
-    required pw.MemoryImage? logoImage,
-    required String dateText,
-  }) {
-    final pdf = pw.Document(theme: _pdfTheme());
-    final activeDefects = review.defects.entries
-        .where((entry) => entry.value)
-        .map((entry) => entry.key)
-        .toList();
-
-    final photoWidgets = review.photos
-        .map(buildPdfPhotoWidget)
-        .whereType<pw.Widget>()
-        .toList();
-
-    pdf.addPage(
-      pw.MultiPage(
-        margin: const pw.EdgeInsets.all(24),
-        build: (context) => [
-          pw.Container(
-            padding: const pw.EdgeInsets.only(bottom: 12),
-            decoration: const pw.BoxDecoration(
-              border: pw.Border(bottom: pw.BorderSide(width: 1)),
-            ),
-            child: pw.Row(
-              crossAxisAlignment: pw.CrossAxisAlignment.center,
-              children: [
-                if (logoImage != null)
-                  pw.Image(logoImage, width: 56, height: 56),
-                if (logoImage != null) pw.SizedBox(width: 12),
-                pw.Expanded(
-                  child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(
-                        GartenbegehungApp.appTitle,
-                        style: _pdfStil(
-                          fontSize: 16,
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                      pw.SizedBox(height: 4),
-                      pw.Text(
-                        GartenbegehungApp.organizationName,
-                        style: _pdfStil(fontSize: 10),
-                      ),
-                      pw.SizedBox(height: 4),
-                      pw.Text(
-                        'Protokoll zur Gartenbegehung - Einzelgarten',
-                        style: _pdfStil(fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
-                pw.Container(
-                  padding: const pw.EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  decoration: pw.BoxDecoration(border: pw.Border.all()),
-                  child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(
-                        'Datum',
-                        style: _pdfStil(fontWeight: pw.FontWeight.bold),
-                      ),
-                      pw.Text(dateText),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          pw.SizedBox(height: 16),
-          pw.Container(
-            padding: const pw.EdgeInsets.all(10),
-            decoration: pw.BoxDecoration(border: pw.Border.all()),
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Text(
-                  'Grunddaten',
-                  style: _pdfStil(
-                    fontSize: 13,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-                pw.SizedBox(height: 8),
-                pw.Table(
-                  border: pw.TableBorder.all(),
-                  columnWidths: {
-                    0: const pw.FlexColumnWidth(2),
-                    1: const pw.FlexColumnWidth(5),
-                  },
-                  children: [
-                    _pdfRow(
-                      'Kleingartenverein',
-                      _vereinVon(review).isEmpty ? '-' : _vereinVon(review),
-                    ),
-                    _pdfRow(
-                      'Teilnehmer / Prüfer',
-                      _teilnehmerVon(review).isEmpty
-                          ? '-'
-                          : _teilnehmerVon(review),
-                    ),
-                    if ((review.erfasstVon ?? '').isNotEmpty)
-                      _pdfRow('Erfasst von', review.erfasstVon!),
-                    _pdfRow('Garten', review.number),
-                    _pdfRow('Status', review.statusLabel),
-                    if (review.gespeichertAm != null)
-                      _pdfRow(
-                        'Gespeichert am',
-                        DateFormat('dd.MM.yyyy HH:mm').format(review.gespeichertAm!),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          pw.SizedBox(height: 18),
-          pw.Container(
-            padding: const pw.EdgeInsets.all(10),
-            decoration: pw.BoxDecoration(border: pw.Border.all()),
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Text(
-                  'Garten ${review.number}',
-                  style: _pdfStil(
-                    fontSize: 13,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-                pw.SizedBox(height: 8),
-                pw.Text(
-                  'Mängel',
-                  style: _pdfStil(
-                    fontSize: 11,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-                pw.SizedBox(height: 4),
-                if (activeDefects.isEmpty)
-                  pw.Text(
-                    review.checkedWithoutDefects
-                        ? 'ohne Mängel geprüft'
-                        : 'keine Auswahl',
-                    style: _pdfStil(fontSize: 10),
-                  )
-                else
-                  pw.Table(
-                    border: pw.TableBorder.all(),
-                    columnWidths: review.recheckEnabled
-                        ? {
-                            0: const pw.FlexColumnWidth(6),
-                            1: const pw.FlexColumnWidth(2),
-                          }
-                        : {0: const pw.FlexColumnWidth(1)},
-                    children: [
-                      if (review.recheckEnabled)
-                        pw.TableRow(
-                          decoration: const pw.BoxDecoration(
-                            color: PdfColors.grey200,
-                          ),
-                          children: [
-                            _pdfHeaderCell('Mangel'),
-                            _pdfHeaderCell('Nachkontrolle'),
-                          ],
-                        ),
-                      for (final defect in activeDefects)
-                        pw.TableRow(
-                          children: [
-                            _pdfCell(defect),
-                            if (review.recheckEnabled)
-                              _pdfCheckCell(
-                                review.fixedDefects.contains(defect),
-                              ),
-                          ],
-                        ),
-                    ],
-                  ),
-                if (review.recheckEnabled && review.recheckDate != null) ...[
-                  pw.SizedBox(height: 4),
-                  pw.Text(
-                    'Letzte Nachkontrolle: ${DateFormat('dd.MM.yyyy').format(review.recheckDate!)}',
-                    style: _pdfStil(fontSize: 9),
-                  ),
-                ],
-                pw.SizedBox(height: 10),
-                pw.Table(
-                  border: pw.TableBorder.all(),
-                  columnWidths: {
-                    0: const pw.FlexColumnWidth(2),
-                    1: const pw.FlexColumnWidth(6),
-                  },
-                  children: [
-                    _pdfRow(
-                      'Bemerkung',
-                      review.remarkController.text.trim().isEmpty
-                          ? '-'
-                          : review.remarkController.text.trim(),
-                    ),
-                    _pdfRow('Anzahl Fotos', '${review.photos.length}'),
-                  ],
-                ),
-                if (photoWidgets.isNotEmpty) ...[
-                  pw.SizedBox(height: 8),
-                  pw.Text(
-                    'Fotos',
-                    style: _pdfStil(fontWeight: pw.FontWeight.bold),
-                  ),
-                  pw.SizedBox(height: 6),
-                  pw.Wrap(spacing: 8, runSpacing: 8, children: photoWidgets),
-                ],
-              ],
-            ),
-          ),
-          pw.SizedBox(height: 24),
-          _pdfUnterschriftenBlock(
-            'Digitale Kenntnisnahme',
-            review.unterschriften,
-          ),
-          for (final n in review.nachkontrollen.where((n) => n.gespeichert))
-            ..._pdfNachkontrolle(review, n),
-        ],
-        footer: (context) => pw.Container(
-          alignment: pw.Alignment.centerRight,
-          margin: const pw.EdgeInsets.only(top: 10),
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.end,
-            children: [
-              pw.Text(
-                'Rechte: Stadtverband der Gartenfreunde Halle/Saale e. V.',
-                style: _pdfStil(fontSize: 8),
-              ),
-              pw.Text(
-                'Entwicklung: ${Nutzungsbedingungen.entwicklung} ${GartenbegehungApp.appVersion}',
-                style: _pdfStil(fontSize: 8),
-              ),
-              pw.SizedBox(height: 2),
-              pw.Text(
-                'Seite ${context.pageNumber} / ${context.pagesCount}',
-                style: _pdfStil(fontSize: 9),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    return pdf;
   }
 
   // ------------------------------------------------- Kleingartenverwaltung
@@ -8937,210 +8677,6 @@ class _BegehungPageState extends State<BegehungPage>
     }
   }
 
-  pw.TableRow _pdfRow(String label, String value) {
-    return pw.TableRow(children: [_pdfHeaderCell(label), _pdfCell(value)]);
-  }
-
-  pw.Widget _pdfHeaderCell(String text) {
-    return pw.Container(
-      padding: const pw.EdgeInsets.all(6),
-      child: pw.Text(
-        text,
-        style: _pdfStil(fontWeight: pw.FontWeight.bold, fontSize: 10),
-      ),
-    );
-  }
-
-  pw.Widget _pdfCheckCell(bool checked) {
-    return pw.Container(
-      padding: const pw.EdgeInsets.all(6),
-      child: pw.Row(
-        children: [
-          pw.Container(
-            width: 10,
-            height: 10,
-            decoration: pw.BoxDecoration(border: pw.Border.all()),
-            child: checked
-                ? pw.Center(
-                    child: pw.Container(
-                      width: 6,
-                      height: 6,
-                      color: PdfColors.black,
-                    ),
-                  )
-                : null,
-          ),
-          pw.SizedBox(width: 6),
-          pw.Text(
-            checked ? 'behoben' : 'offen',
-            style: _pdfStil(fontSize: 10),
-          ),
-        ],
-      ),
-    );
-  }
-
-  pw.Widget _pdfCell(String text) {
-    return pw.Container(
-      padding: const pw.EdgeInsets.all(6),
-      child: pw.Text(text, style: _pdfStil(fontSize: 10)),
-    );
-  }
-
-  /// Kasten mit den beiden Unterschriften eines Dokuments.
-  pw.Widget _pdfUnterschriftenBlock(String titel, Unterschriften u) {
-    return pw.Container(
-      width: double.infinity,
-      padding: const pw.EdgeInsets.all(10),
-      decoration: pw.BoxDecoration(border: pw.Border.all()),
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          pw.Text(titel, style: _pdfStil(fontWeight: pw.FontWeight.bold)),
-          pw.SizedBox(height: 6),
-          pw.Text(
-            'Mit den folgenden Unterschriften wird bestätigt, dass das Protokoll zur Kenntnis genommen wurde. Diese digitalen Unterschriften ersetzen keine qualifizierte elektronische Signatur und keine gesetzlich vorgeschriebene Schriftform.',
-            style: _pdfStil(fontSize: 9),
-          ),
-          pw.SizedBox(height: 12),
-          pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              _signatureBox(
-                title: 'Unterschrift Verein',
-                role: 'Vertreter Verein',
-                signatureBytes: u.vereinPng,
-                name: u.vereinName,
-                date: u.vereinZeit,
-              ),
-              _signatureBox(
-                title: 'Unterschrift Prüfer / Teilnehmer',
-                role: 'Vertreter Prüfer / Teilnehmer',
-                signatureBytes: u.prueferPng,
-                name: u.prueferName,
-                date: u.prueferZeit,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Eine gespeicherte Nachkontrolle im Einzelgarten-PDF.
-  List<pw.Widget> _pdfNachkontrolle(GardenReview review, Nachkontrolle n) {
-    final nummer = review.nachkontrollen.where((x) => x.gespeichert).toList().indexOf(n) + 1;
-    return [
-      pw.SizedBox(height: 18),
-      pw.Container(
-        width: double.infinity,
-        padding: const pw.EdgeInsets.all(10),
-        decoration: pw.BoxDecoration(border: pw.Border.all()),
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Text(
-              'Nachkontrolle $nummer',
-              style: _pdfStil(fontSize: 13, fontWeight: pw.FontWeight.bold),
-            ),
-            pw.SizedBox(height: 8),
-            pw.Table(
-              border: pw.TableBorder.all(),
-              columnWidths: {
-                0: const pw.FlexColumnWidth(2),
-                1: const pw.FlexColumnWidth(5),
-              },
-              children: [
-                _pdfRow('Datum', _datumText(n.datum)),
-                _pdfRow('Prüfer', n.pruefer.isEmpty ? '-' : n.pruefer),
-                _pdfRow(
-                  'Behoben',
-                  n.behoben.isEmpty ? 'nichts als behoben abgehakt' : n.behoben.join(', '),
-                ),
-                if (n.gespeichertAm != null)
-                  _pdfRow(
-                    'Gespeichert am',
-                    DateFormat('dd.MM.yyyy HH:mm').format(n.gespeichertAm!),
-                  ),
-              ],
-            ),
-            pw.SizedBox(height: 12),
-            pw.Row(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                _signatureBox(
-                  title: 'Unterschrift Verein',
-                  role: 'Vertreter Verein',
-                  signatureBytes: n.unterschriften.vereinPng,
-                  name: n.unterschriften.vereinName,
-                  date: n.unterschriften.vereinZeit,
-                ),
-                _signatureBox(
-                  title: 'Unterschrift Prüfer / Teilnehmer',
-                  role: 'Vertreter Prüfer / Teilnehmer',
-                  signatureBytes: n.unterschriften.prueferPng,
-                  name: n.unterschriften.prueferName,
-                  date: n.unterschriften.prueferZeit,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    ];
-  }
-
-  pw.Widget _signatureBox({
-    required String title,
-    required String role,
-    required Uint8List? signatureBytes,
-    required String name,
-    required DateTime? date,
-  }) {
-    return pw.SizedBox(
-      width: 245,
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          pw.Text(
-            title,
-            style: _pdfStil(fontSize: 10, fontWeight: pw.FontWeight.bold),
-          ),
-          pw.SizedBox(height: 6),
-          pw.Container(
-            height: 70,
-            width: double.infinity,
-            alignment: pw.Alignment.bottomLeft,
-            child: signatureBytes == null
-                ? pw.SizedBox()
-                : pw.Image(
-                    pw.MemoryImage(signatureBytes),
-                    fit: pw.BoxFit.contain,
-                  ),
-          ),
-          pw.Container(
-            height: 1,
-            color: PdfColors.black,
-            width: double.infinity,
-          ),
-          pw.SizedBox(height: 4),
-          pw.Text(role, style: _pdfStil(fontSize: 9)),
-          pw.SizedBox(height: 2),
-          pw.Text(
-            'Name: ${name.isEmpty ? '-' : name}',
-            style: _pdfStil(fontSize: 8),
-          ),
-          pw.Text(
-            'Datum/Zeit: ${date == null ? '-' : DateFormat('dd.MM.yyyy HH:mm').format(date)}',
-            style: _pdfStil(fontSize: 8),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final selectedReview = _selectedGarden.isEmpty
@@ -9162,7 +8698,7 @@ class _BegehungPageState extends State<BegehungPage>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 ValueListenableBuilder<double>(
-                  valueListenable: _schriftFaktor,
+                  valueListenable: schriftFaktor,
                   builder: (context, faktor, _) => SvgKopfzeile(
                     speicherort: _buildSpeicherortMarke(kompakt: kompakt),
                     schriftFaktor: faktor,
