@@ -165,3 +165,41 @@ SicherungZipInhalt? sicherungZipLesen(Uint8List zipBytes) {
           as Map<String, dynamic>;
   return SicherungZipInhalt(daten, fotos);
 }
+
+/// Ordner in den Dokumenten der App für wiederhergestellte Fotos (wird
+/// angelegt, wenn er fehlt).
+Future<Directory> fotoZielordner(String name) async {
+  final docs = await getApplicationDocumentsDirectory();
+  final ordner = Directory('${docs.path}${Platform.pathSeparator}$name');
+  if (!await ordner.exists()) await ordner.create(recursive: true);
+  return ordner;
+}
+
+/// Schreibt die Fotos einer gesicherten Begehung in [ordner] und ersetzt
+/// `photos` in [reviewMap] durch die neuen Dateipfade. Fotos, die im ZIP
+/// fehlen, entfallen. Mit [mitZeitstempel] bekommt jede Datei einen Vorsatz
+/// (beim Zusammenführen, damit nichts mit vorhandenen Dateien kollidiert).
+Future<void> fotosEintragen(
+  Map<String, dynamic> reviewMap,
+  Map<String, Uint8List> fotos,
+  Directory ordner, {
+  bool mitZeitstempel = false,
+}) async {
+  final restoredPaths = <String>[];
+  final photoNames = (reviewMap['photos'] as List<dynamic>? ?? []).map(
+    (e) => e.toString(),
+  );
+
+  for (final name in photoNames) {
+    final bytes = fotos[name];
+    if (bytes == null) continue;
+    final kurz = name.split('/').last;
+    final filename = mitZeitstempel
+        ? 'merge_${DateTime.now().microsecondsSinceEpoch}_$kurz'
+        : kurz;
+    final outFile = File('${ordner.path}${Platform.pathSeparator}$filename');
+    await outFile.writeAsBytes(bytes, flush: true);
+    restoredPaths.add(outFile.path);
+  }
+  reviewMap['photos'] = restoredPaths;
+}

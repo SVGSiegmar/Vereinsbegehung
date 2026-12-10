@@ -544,25 +544,12 @@ class _BegehungPageState extends State<BegehungPage>
       _reviews.values.where((r) => r.hasContent && r.id.isNotEmpty).toList()
         ..sort((a, b) => _compareGardenNumbers(a.number, b.number));
 
-  /// Was im Datenordner steht: die Begehung mit Fotos als Dateinamen (nicht
-  /// als Pfade des Geräts).
-  Map<String, dynamic> _begehungDokument(GardenReview r) {
-    final json = r.toJson();
-    json['photos'] = r.photos
-        .map((p) => _isDataImage(p) ? p : p.split(RegExp(r'[\\/]')).last)
-        .toList();
-    return {
-      'schema': BegehungAblage.schema,
-      'id': r.id,
-      'geraetId': r.id.contains('-') ? r.id.split('-').first : _geraeteId,
-      'begehung': json,
-    };
-  }
+  /// Was im Datenordner steht (siehe `begehungDokument`).
+  Map<String, dynamic> _begehungDokument(GardenReview r) =>
+      begehungDokument(r, _geraeteId);
 
-  String _begehungFingerabdruck(GardenReview r) {
-    final text = jsonEncode(_begehungDokument(r));
-    return '${_fnv(text, 0x811c9dc5)}${_fnv(text, 0x01234567)}${text.length}';
-  }
+  String _begehungFingerabdruck(GardenReview r) =>
+      begehungFingerabdruck(r, _geraeteId);
 
   bool _begehungImOrdner(GardenReview r) =>
       _begehungOrtDa &&
@@ -679,10 +666,8 @@ class _BegehungPageState extends State<BegehungPage>
   }
 
   /// Prüfsumme der Begehungsdatei (steht als `pruefsumme` in jeder Fassung).
-  String _fassungPruefsumme(Map<String, dynamic> dok) {
-    final text = jsonEncode(dok);
-    return '${_fnv(text, 0x811c9dc5)}${_fnv(text, 0x01234567)}${text.length}';
-  }
+  String _fassungPruefsumme(Map<String, dynamic> dok) =>
+      pruefsummeVon(jsonEncode(dok));
 
   /// true, wenn im Ordner einer Begehung schon eine Fassung mit genau diesem
   /// Inhalt liegt (von welchem Gerät auch immer).
@@ -3296,32 +3281,12 @@ class _BegehungPageState extends State<BegehungPage>
         return;
       }
 
-      final restoreDocs = await getApplicationDocumentsDirectory();
-      final restoreDir = Directory(
-        '${restoreDocs.path}${Platform.pathSeparator}backup_restore_photos',
-      );
-      if (!await restoreDir.exists()) {
-        await restoreDir.create(recursive: true);
-      }
+      final restoreDir = await fotoZielordner('backup_restore_photos');
 
       final reviews = (backupMap['reviews'] as List<dynamic>?) ?? [];
       for (final entry in reviews) {
         final reviewMap = entry as Map<String, dynamic>;
-        final restoredPaths = <String>[];
-        final photoNames = (reviewMap['photos'] as List<dynamic>? ?? []).map(
-          (e) => e.toString(),
-        );
-        for (final name in photoNames) {
-          final bytes = photoData[name];
-          if (bytes == null) continue;
-          final filename = name.split('/').last;
-          final outFile = File(
-            '${restoreDir.path}${Platform.pathSeparator}$filename',
-          );
-          await outFile.writeAsBytes(bytes, flush: true);
-          restoredPaths.add(outFile.path);
-        }
-        reviewMap['photos'] = restoredPaths;
+        await fotosEintragen(reviewMap, photoData, restoreDir);
       }
 
       _applyBackupData(backupMap, clearFirst: true);
@@ -3439,13 +3404,7 @@ class _BegehungPageState extends State<BegehungPage>
     final backupMap = inhalt.daten;
     final photoData = inhalt.fotos;
 
-    final mergeDocs = await getApplicationDocumentsDirectory();
-    final restoreDir = Directory(
-      '${mergeDocs.path}${Platform.pathSeparator}backup_merge_photos',
-    );
-    if (!await restoreDir.exists()) {
-      await restoreDir.create(recursive: true);
-    }
+    final restoreDir = await fotoZielordner('backup_merge_photos');
 
     var added = 0;
     var updated = 0;
@@ -3454,23 +3413,7 @@ class _BegehungPageState extends State<BegehungPage>
 
     for (final entry in reviews) {
       final reviewMap = Map<String, dynamic>.from(entry as Map);
-      final restoredPaths = <String>[];
-      final photoNames = (reviewMap['photos'] as List<dynamic>? ?? []).map(
-        (e) => e.toString(),
-      );
-
-      for (final name in photoNames) {
-        final bytes = photoData[name];
-        if (bytes == null) continue;
-        final filename =
-            'merge_${DateTime.now().microsecondsSinceEpoch}_${name.split('/').last}';
-        final outFile = File(
-          '${restoreDir.path}${Platform.pathSeparator}$filename',
-        );
-        await outFile.writeAsBytes(bytes, flush: true);
-        restoredPaths.add(outFile.path);
-      }
-      reviewMap['photos'] = restoredPaths;
+      await fotosEintragen(reviewMap, photoData, restoreDir, mitZeitstempel: true);
       // Sicherungen ohne eigenes Datum: Angaben der Sicherung übernehmen,
       // nicht die dieses Geräts.
       reviewMap['datum'] ??= backupMap['datum'];
@@ -7123,28 +7066,13 @@ class _BegehungPageState extends State<BegehungPage>
   /// Fingerabdruck dessen, was im Protokoll eines Gartens steht: ändert sich
   /// etwas (Mängel, Bemerkung, Fotos, Datum, Verein, Unterschriften), gilt das
   /// abgelegte Protokoll als veraltet und wird neu abgelegt.
-  String _protokollFingerabdruck(GardenReview review) {
-    final text = jsonEncode({
-      'g': review.toJson()
-        ..remove('datum')
-        ..remove('teilnehmer')
-        ..remove('verein')
-        ..remove('erfasstVon'),
-      'd': DateFormat('yyyy-MM-dd').format(_datumVon(review)),
-      'v': _vereinVon(review),
-      't': _teilnehmerVon(review),
-    });
-    return '${_fnv(text, 0x811c9dc5)}${_fnv(text, 0x01234567)}${text.length}';
-  }
-
-  static String _fnv(String text, int start) {
-    var h = start;
-    for (final b in utf8.encode(text)) {
-      h ^= b;
-      h = (h * 0x01000193) & 0xFFFFFFFF;
-    }
-    return h.toRadixString(16).padLeft(8, '0');
-  }
+  String _protokollFingerabdruck(GardenReview review) =>
+      protokollFingerabdruck(
+        review,
+        datum: _datumVon(review),
+        verein: _vereinVon(review),
+        teilnehmer: _teilnehmerVon(review),
+      );
 
   /// true = das aktuelle Protokoll dieses Gartens liegt im verbundenen
   /// Datenordner.

@@ -2,8 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:intl/intl.dart';
 import 'package:svg_datenordner/svg_datenordner.dart';
 
+import 'modelle.dart';
+import 'photo_support.dart';
 import 'svgcloud_anbindung.dart';
 
 /// Bereich der Gartenbegehung im gemeinsamen Datenordner bzw. in der
@@ -234,4 +237,61 @@ class BegehungAblage {
     final r = RegExp(r'^logos/vereinslogo\.(png|jpe?g)$', caseSensitive: false);
     return (await liste(logoOrdner)).any(r.hasMatch);
   }
+}
+
+/// Was im Datenordner steht: die Begehung mit Fotos als Dateinamen (nicht
+/// als Pfade des Geräts). [geraeteId] gilt, wenn die Kennung der Begehung
+/// keine Geräte-Kennung enthält.
+Map<String, dynamic> begehungDokument(GardenReview r, String geraeteId) {
+  final json = r.toJson();
+  json['photos'] = r.photos
+      .map((p) => isDataImage(p) ? p : p.split(RegExp(r'[\\/]')).last)
+      .toList();
+  return {
+    'schema': BegehungAblage.schema,
+    'id': r.id,
+    'geraetId': r.id.contains('-') ? r.id.split('-').first : geraeteId,
+    'begehung': json,
+  };
+}
+
+/// Prüfsumme eines Textes (zwei FNV-Läufe plus Länge); dient als
+/// Fingerabdruck und als `pruefsumme` einer Fassung.
+String pruefsummeVon(String text) =>
+    '${_fnv(text, 0x811c9dc5)}${_fnv(text, 0x01234567)}${text.length}';
+
+String _fnv(String text, int start) {
+  var h = start;
+  for (final b in utf8.encode(text)) {
+    h ^= b;
+    h = (h * 0x01000193) & 0xFFFFFFFF;
+  }
+  return h.toRadixString(16).padLeft(8, '0');
+}
+
+/// Fingerabdruck der Begehung, wie sie im Datenordner steht: ändert sich
+/// etwas daran, muss die Begehung neu abgelegt werden.
+String begehungFingerabdruck(GardenReview r, String geraeteId) =>
+    pruefsummeVon(jsonEncode(begehungDokument(r, geraeteId)));
+
+/// Fingerabdruck dessen, was im Protokoll eines Gartens steht (ohne die
+/// Angaben, die aus Begehungsdatum, Verein und Teilnehmern kommen): ändert
+/// sich etwas, gilt das abgelegte Protokoll als veraltet.
+String protokollFingerabdruck(
+  GardenReview review, {
+  required DateTime datum,
+  required String verein,
+  required String teilnehmer,
+}) {
+  final text = jsonEncode({
+    'g': review.toJson()
+      ..remove('datum')
+      ..remove('teilnehmer')
+      ..remove('verein')
+      ..remove('erfasstVon'),
+    'd': DateFormat('yyyy-MM-dd').format(datum),
+    'v': verein,
+    't': teilnehmer,
+  });
+  return pruefsummeVon(text);
 }

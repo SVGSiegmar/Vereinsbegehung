@@ -71,6 +71,39 @@ void main() {
     garten.remarkController.dispose();
   });
 
+  test('Fotos aus der Sicherung werden in den Ordner geschrieben und eingetragen', () async {
+    final ordner = await Directory.systemTemp.createTemp('fotos_test');
+    addTearDown(() => ordner.delete(recursive: true));
+    final reviewMap = <String, dynamic>{
+      'photos': ['photos/garden_42_B_1.jpg', 'photos/fehlt.jpg'],
+    };
+
+    await fotosEintragen(reviewMap, {
+      'photos/garden_42_B_1.jpg': Uint8List.fromList([7, 8, 9]),
+    }, ordner);
+
+    final pfade = reviewMap['photos'] as List<String>;
+    expect(pfade, hasLength(1));
+    expect(dateiNameVon(File(pfade.single)), 'garden_42_B_1.jpg');
+    expect(await File(pfade.single).readAsBytes(), [7, 8, 9]);
+  });
+
+  test('Beim Zusammenführen bekommen die Fotodateien einen Vorsatz', () async {
+    final ordner = await Directory.systemTemp.createTemp('fotos_merge_test');
+    addTearDown(() => ordner.delete(recursive: true));
+    final reviewMap = <String, dynamic>{
+      'photos': ['photos/a.jpg'],
+    };
+
+    await fotosEintragen(reviewMap, {
+      'photos/a.jpg': Uint8List.fromList([1]),
+    }, ordner, mitZeitstempel: true);
+
+    final pfade = reviewMap['photos'] as List<String>;
+    expect(dateiNameVon(File(pfade.single)), startsWith('merge_'));
+    expect(dateiNameVon(File(pfade.single)), endsWith('_a.jpg'));
+  });
+
   test('ZIP ohne backup.json wird als solches erkannt', () {
     final archive = Archive()
       ..addFile(ArchiveFile('photos/a.jpg', 1, [1]));
