@@ -40,6 +40,7 @@ import 'protokoll_pdf.dart';
 import 'schriftgroesse.dart';
 import 'sicherung_dateien.dart';
 import 'vereinslogo.dart';
+import 'zusatzfelder.dart';
 import 'photo_support.dart';
 import 'update_pruefung.dart';
 import 'app_version.dart' as ver;
@@ -287,12 +288,13 @@ class _BegehungPageState extends State<BegehungPage>
   final TextEditingController _gesamtGaertenController =
       TextEditingController();
   // Zuschaltbare, frei beschreibbare Felder (Grunddaten des Vereins).
-  final List<CustomField> _customFields = [];
+  final Zusatzfelder _zusatz = Zusatzfelder(
+    vorgabenSchluessel: '${GartenbegehungApp.storageKey}_vereinsfelder',
+  );
+  List<CustomField> get _customFields => _zusatz.felder;
   final TextEditingController _newFieldController = TextEditingController();
   bool _newFieldIsDefault = false;
   bool _showNewFieldEditor = false;
-  static String get _customFieldDefaultsKey =>
-      '${GartenbegehungApp.storageKey}_vereinsfelder';
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _gardenInputController = TextEditingController();
 
@@ -767,10 +769,7 @@ class _BegehungPageState extends State<BegehungPage>
   /// geschrieben.
   Future<void> _einstellungenAbgleichen(BegehungAblage ablage) async {
     final prefs = await SharedPreferences.getInstance();
-    List<Map<String, String>> lokal() => _customFields
-        .where((f) => f.isDefault && f.label.isNotEmpty)
-        .map((f) => {'id': f.id, 'label': f.label})
-        .toList();
+    List<Map<String, String>> lokal() => _zusatz.vorgabenListe();
     final gemerkt = prefs.getString(_einstellungenAbgelegtSchluessel);
     final kennung = _begehungOrtKennung;
     final ersterKontakt = gemerkt == null || !gemerkt.startsWith('$kennung|');
@@ -778,22 +777,9 @@ class _BegehungPageState extends State<BegehungPage>
       final bytes = await ablage.lesen(BegehungAblage.einstellungen);
       if (bytes != null) {
         final m = jsonDecode(utf8.decode(bytes));
-        var neu = 0;
-        for (final e in (m is Map ? (m['standardfelder'] as List? ?? []) : [])) {
-          if (e is! Map) continue;
-          final label = (e['label'] ?? '').toString().trim();
-          if (label.isEmpty || _customFields.any((f) => f.label == label)) {
-            continue;
-          }
-          _customFields.add(
-            CustomField(
-              id: (e['id'] ?? label).toString(),
-              label: label,
-              isDefault: true,
-            ),
-          );
-          neu++;
-        }
+        final neu = _zusatz.ausOrdner(
+          m is Map ? (m['standardfelder'] as List? ?? []) : [],
+        );
         if (neu > 0) {
           if (mounted) setState(() {});
           await _saveCustomFieldDefaults();
@@ -1953,34 +1939,12 @@ class _BegehungPageState extends State<BegehungPage>
 
   // Standardfelder des Vereins: werden getrennt von den Begehungsdaten
   // gespeichert und überstehen deshalb "Alles zurücksetzen".
-  Future<void> _applyDefaultCustomFields(SharedPreferences prefs) async {
-    _customFields.clear();
-    final raw = prefs.getString(_customFieldDefaultsKey);
-    if (raw == null || raw.isEmpty) return;
-    try {
-      final list = jsonDecode(raw) as List<dynamic>;
-      for (final entry in list) {
-        final map = entry as Map<String, dynamic>;
-        final label = (map['label'] ?? '').toString().trim();
-        if (label.isEmpty) continue;
-        _customFields.add(
-          CustomField(
-            id: (map['id'] ?? label).toString(),
-            label: label,
-            isDefault: true,
-          ),
-        );
-      }
-    } catch (_) {}
-  }
+  Future<void> _applyDefaultCustomFields(SharedPreferences prefs) =>
+      _zusatz.vorgabenLaden(prefs);
 
   Future<void> _saveCustomFieldDefaults() async {
     final prefs = await SharedPreferences.getInstance();
-    final defaults = _customFields
-        .where((f) => f.isDefault && f.label.isNotEmpty)
-        .map((f) => {'id': f.id, 'label': f.label})
-        .toList();
-    await prefs.setString(_customFieldDefaultsKey, jsonEncode(defaults));
+    await _zusatz.vorgabenSpeichern(prefs);
   }
 
   Future<void> _saveData() async {
@@ -2051,12 +2015,7 @@ class _BegehungPageState extends State<BegehungPage>
       _customFields.clear();
     }
 
-    for (final entry in (data['customFields'] as List<dynamic>? ?? [])) {
-      final field = CustomField.fromJson(entry as Map<String, dynamic>);
-      if (field.label.isEmpty) continue;
-      if (_customFields.any((f) => f.label == field.label)) continue;
-      _customFields.add(field);
-    }
+    _zusatz.ausSicherung(data['customFields'] as List<dynamic>? ?? []);
 
     // Bereits erfasste Begehungen behalten ihre Angaben, bevor die Werte
     // oben durch die der Sicherung ersetzt werden.
@@ -2127,18 +2086,7 @@ class _BegehungPageState extends State<BegehungPage>
   // Feldliste fehlen, werden ergänzt (so geht beim Einlesen oder
   // Zusammenführen von Backups nichts verloren).
   void _syncCustomFieldsFromReviews() {
-    for (final review in _reviews.values) {
-      for (final key in review.defects.keys) {
-        if (_defectFields.contains(key)) continue;
-        if (_customFields.any((f) => f.label == key)) continue;
-        _customFields.add(
-          CustomField(
-            id: '${DateTime.now().microsecondsSinceEpoch}_${_customFields.length}',
-            label: key,
-          ),
-        );
-      }
-    }
+    _zusatz.ausGaertenErgaenzen(_reviews.values, _defectFields);
   }
 
   Future<String?> _askFileName({
@@ -2630,8 +2578,7 @@ class _BegehungPageState extends State<BegehungPage>
       }
       await _resetAllData();
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_customFieldDefaultsKey);
-      _customFields.clear();
+      await _zusatz.vorgabenVergessen(prefs);
       for (final e in Vereinslogo.endungen) {
         try {
           final f = await _logo.eigeneDatei(e);
