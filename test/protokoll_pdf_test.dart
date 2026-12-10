@@ -40,6 +40,61 @@ void main() {
     garten.remarkController.dispose();
   });
 
+  test('Gesamtprotokoll mit Diagramm wird erzeugt', () async {
+    final a = GardenReview(number: '1');
+    a.defects['Garten verwildert'] = true;
+    final b = GardenReview(number: '2')..checkedWithoutDefects = true;
+
+    final daten = GesamtprotokollDaten(
+      reviews: [a, b],
+      dateText: '10.12.2026',
+      vereinText: 'Am Stadtpark',
+      teilnehmerText: 'Erika Muster',
+      logoImage: null,
+      gesamtzahl: 4,
+      mitMaengeln: 1,
+      ohneMaengel: 1,
+      mitMaengelProzent: 25,
+      ohneMaengelProzent: 25,
+      maengelStatistik: {'Garten verwildert': 1},
+      punkteAbschnitte: const [],
+      punkteGesamt: 0,
+      prozentDe: (v) => v.toStringAsFixed(1).replaceAll('.', ','),
+      datumVon: (_) => DateTime(2026, 12, 10),
+      teilnehmerVon: (_) => 'Erika Muster',
+    );
+    final bytes = await gesamtprotokollPdf(daten).save();
+
+    expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+    expect(bytes.length, greaterThan(1000));
+    a.remarkController.dispose();
+    b.remarkController.dispose();
+  });
+
+  test('Gesamtprotokoll ohne Gesamtzahl der Gärten bricht nicht ab', () async {
+    final daten = GesamtprotokollDaten(
+      reviews: const [],
+      dateText: '',
+      vereinText: '-',
+      teilnehmerText: '-',
+      logoImage: null,
+      gesamtzahl: 0,
+      mitMaengeln: 0,
+      ohneMaengel: 0,
+      mitMaengelProzent: 0,
+      ohneMaengelProzent: 0,
+      maengelStatistik: const {},
+      punkteAbschnitte: const [],
+      punkteGesamt: 0,
+      prozentDe: (v) => '$v',
+      datumVon: (_) => DateTime(2026, 12, 10),
+      teilnehmerVon: (_) => '',
+    );
+    final bytes = await gesamtprotokollPdf(daten).save();
+
+    expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+  });
+
   test('die gewählte Schriftgröße gilt auch im PDF', () {
     final vorher = schriftFaktor.value;
     addTearDown(() => schriftFaktor.value = vorher);
