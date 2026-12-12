@@ -146,9 +146,9 @@ class BetriebsartKacheln extends StatelessWidget {
         _kachel(
           art: 'svgcloud',
           icon: Icons.cloud_outlined,
-          titel: 'SVGCloud',
+          titel: 'SVGCloud / WebDAV',
           text:
-              'Gemeinsamer Datenordner beim Stadtverband – für Vereine ohne eigene NAS. Mit dem Gerätezugang des Vereins (svgcloud.de › Cloud-Zugänge).',
+              'Gemeinsamer Datenordner per WebDAV: die SVGCloud des Stadtverbands (für Vereine ohne eigene NAS, Gerätezugang auf svgcloud.de › Cloud-Zugänge) oder eine eigene NAS bzw. ein eigener Server mit WebDAV (https).',
         ),
         _kachel(
           art: 'ordner',
@@ -2098,7 +2098,7 @@ class _BegehungPageState extends State<BegehungPage>
           grund: _lokaleKopieSperre.isNotEmpty
               ? _lokaleKopieSperre
               : cloud
-              ? 'Die SVGCloud ist gerade nicht erreichbar oder gehört zu einem anderen Verein.'
+              ? 'Die SVGCloud/WebDAV ist gerade nicht erreichbar oder gehört zu einem anderen Verein.'
               : 'Der Datenordner ist gerade nicht erreichbar oder gehört zu einem anderen Verein.',
         );
       }
@@ -5256,7 +5256,7 @@ class _BegehungPageState extends State<BegehungPage>
             : _ordnerNichtErreichbar
             ? 'Der Datenordner ist gerade nicht erreichbar.'
             : _kgvOffline
-            ? 'Die SVGCloud ist nicht erreichbar. Es gilt der zuletzt '
+            ? 'Die SVGCloud/WebDAV ist nicht erreichbar. Es gilt der zuletzt '
                   'geladene Stand.'
             : _kgv.istCloud
             ? 'SVGCloud neu geladen.'
@@ -5535,7 +5535,7 @@ class _BegehungPageState extends State<BegehungPage>
     } catch (e) {
       _showMessage(
         ort == 'SVGCloud'
-            ? 'Die SVGCloud konnte nicht geprüft werden: ${cloudFehlerText(e)}'
+            ? 'Die SVGCloud/WebDAV konnte nicht geprüft werden: ${cloudFehlerText(e)}'
             : 'Der Datenordner konnte nicht geprüft werden: $e',
       );
       return false;
@@ -5551,7 +5551,7 @@ class _BegehungPageState extends State<BegehungPage>
         });
       }
       final text = ort == 'SVGCloud'
-          ? 'Dieser Ordner der SVGCloud gehört zu einem anderen Verein'
+          ? 'Dieser Ordner der SVGCloud/WebDAV gehört zu einem anderen Verein'
                 '${ergebnis.nameImOrdner.isEmpty ? '' : ' („${ergebnis.nameImOrdner}“)'}. '
                 'Es wurde nichts geladen und nichts geschrieben. Bitte einen '
                 'Ordner des eigenen Vereins wählen oder den Gerätezugang des '
@@ -5661,7 +5661,7 @@ class _BegehungPageState extends State<BegehungPage>
         builder: (ctx) => AlertDialog(
           title: const Text('Leerer Ordner'),
           content: Text(
-            '${ort == 'SVGCloud' ? 'Dieser Ordner der SVGCloud ist' : 'Dieser Ordner ist'} '
+            '${ort == 'SVGCloud' ? 'Dieser Ordner der SVGCloud/WebDAV ist' : 'Dieser Ordner ist'} '
             'noch leer. Hier einen neuen Vereinsordner anlegen? Die App legt '
             'darin die Vereinskennung, die Begehungen und die Protokolle ab.',
           ),
@@ -5845,7 +5845,7 @@ class _BegehungPageState extends State<BegehungPage>
     }
     if (art == 'svgcloud') {
       if (_kgv.istCloud && _kgvFehler.isEmpty) {
-        _showMessage('Dieses Gerät ist schon mit der SVGCloud verbunden.');
+        _showMessage('Dieses Gerät ist schon mit der SVGCloud/WebDAV verbunden.');
         return;
       }
       await _svgCloudVerbinden();
@@ -6046,6 +6046,7 @@ class _BegehungPageState extends State<BegehungPage>
     final passwort = TextEditingController();
     return showDialog<({String adresse, String benutzer, String passwort})>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) {
         void weiter() => Navigator.pop(ctx, (
           adresse: adresse.text.trim(),
@@ -6053,7 +6054,7 @@ class _BegehungPageState extends State<BegehungPage>
           passwort: passwort.text,
         ));
         return AlertDialog(
-          title: const Text('Gerätezugang'),
+          title: const Text('Gerätezugang (WebDAV)'),
           content: SizedBox(
             width: 460,
             child: SingleChildScrollView(
@@ -6070,6 +6071,9 @@ class _BegehungPageState extends State<BegehungPage>
                     decoration: const InputDecoration(
                       border: OutlineInputBorder(),
                       labelText: 'Verbindungsadresse',
+                      helperText:
+                          'https://… – bei einer eigenen NAS z. B. https://name.myds.me:5006/',
+                      helperMaxLines: 2,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -6096,8 +6100,11 @@ class _BegehungPageState extends State<BegehungPage>
                   ),
                   const SizedBox(height: 10),
                   const Text(
-                    'Die Angaben stehen auf svgcloud.de unter Cloud-Zugänge. '
-                    'Für jedes Gerät einen eigenen Zugang anlegen.',
+                    'SVGCloud: Die Angaben stehen auf svgcloud.de unter '
+                    'Cloud-Zugänge. Eigene NAS oder eigener Server: Adresse des '
+                    'WebDAV-Servers (https) mit Benutzername und Passwort; '
+                    'Name und Zertifikat müssen zusammenpassen. Für jedes '
+                    'Gerät einen eigenen Zugang anlegen.',
                     style: TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                   const SizedBox(height: 4),
@@ -6133,6 +6140,7 @@ class _BegehungPageState extends State<BegehungPage>
     );
     return showDialog<String>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         title: const Text('Neuen Ordner anlegen'),
         content: TextField(
@@ -6163,6 +6171,7 @@ class _BegehungPageState extends State<BegehungPage>
   Future<String?> _cloudOrdnerWaehlen(List<WebDavOrdner> ordner) {
     return showDialog<String>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         title: const Text('Datenordner wählen'),
         content: SizedBox(
@@ -6231,6 +6240,7 @@ class _BegehungPageState extends State<BegehungPage>
     if (!mounted) return;
     await showDialog<void>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         title: Text(titel),
         content: Text(text),
@@ -6268,7 +6278,7 @@ class _BegehungPageState extends State<BegehungPage>
       } catch (e) {
         await _kgv.cloud.entkoppeln();
         if (warCloud) await _kgvStatusAktualisieren();
-        await _cloudMeldung('SVGCloud', cloudFehlerText(e));
+        await _cloudMeldung('SVGCloud / WebDAV', cloudFehlerText(e));
         return;
       }
       if (!mounted) return;
@@ -6282,7 +6292,7 @@ class _BegehungPageState extends State<BegehungPage>
         await _kgv.cloud.ordnerWaehlen(gewaehlt);
       } catch (e) {
         await _kgv.cloud.entkoppeln();
-        await _cloudMeldung('SVGCloud', cloudFehlerText(e));
+        await _cloudMeldung('SVGCloud / WebDAV', cloudFehlerText(e));
         return;
       }
       if (!await _vereinPruefenCloud()) {
@@ -6303,8 +6313,8 @@ class _BegehungPageState extends State<BegehungPage>
       verbunden = true;
       _showMessage(
         _kgvVereinsname.isEmpty
-            ? 'Mit der SVGCloud verbunden (${_kgv.cloud.ordnerName}).'
-            : 'Mit der SVGCloud verbunden: ${_kgv.cloud.ordnerName} ($_kgvVereinsname).',
+            ? 'Mit der SVGCloud/WebDAV verbunden (${_kgv.cloud.ordnerName}).'
+            : 'Mit der SVGCloud/WebDAV verbunden: ${_kgv.cloud.ordnerName} ($_kgvVereinsname).',
       );
     } finally {
       if (mounted) setState(() => _kgvBusy = false);
@@ -6347,13 +6357,14 @@ class _BegehungPageState extends State<BegehungPage>
     if (anzahl == 0 || !mounted) return;
     final ja = await showDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        title: const Text('Inhalt in die SVGCloud mitnehmen?'),
+        title: const Text('Inhalt in die SVGCloud/WebDAV mitnehmen?'),
         content: Text(
           'Im bisherigen Datenordner liegen $anzahl Dateien dieser App '
           '(Begehungsprotokolle und Sicherungen).\n\n'
-          'Sollen sie in die SVGCloud kopiert werden? Der bisherige Ordner '
-          'bleibt unverändert. Dateien, die es in der SVGCloud schon gibt, '
+          'Sollen sie in die SVGCloud/WebDAV kopiert werden? Der bisherige Ordner '
+          'bleibt unverändert. Dateien, die es in der SVGCloud/WebDAV schon gibt, '
           'werden nicht überschrieben.',
         ),
         actions: [
@@ -6477,7 +6488,7 @@ class _BegehungPageState extends State<BegehungPage>
     if (gelesen == null) {
       _showMessage(
         _kgv.istCloud
-            ? 'In der SVGCloud liegen noch keine Daten der Kleingartenverwaltung.'
+            ? 'In der SVGCloud/WebDAV liegen noch keine Daten der Kleingartenverwaltung.'
             : 'Im Datenordner liegen noch keine Daten der Kleingartenverwaltung.',
       );
       return;
@@ -6650,7 +6661,7 @@ class _BegehungPageState extends State<BegehungPage>
     } catch (e) {
       _showMessage(
         cloud
-            ? 'Ablage in der SVGCloud fehlgeschlagen: ${cloudFehlerText(e)}'
+            ? 'Ablage in der SVGCloud/WebDAV fehlgeschlagen: ${cloudFehlerText(e)}'
             : 'Ablage im Datenordner fehlgeschlagen: $e',
       );
     } finally {
@@ -6762,7 +6773,7 @@ class _BegehungPageState extends State<BegehungPage>
               icon: const Icon(Icons.cloud_upload_outlined),
               label: Text(
                 _kgv.istCloud
-                    ? 'Jetzt in der SVGCloud ablegen'
+                    ? 'Jetzt in der SVGCloud/WebDAV ablegen'
                     : 'Jetzt im Datenordner ablegen',
               ),
             ),
@@ -6783,11 +6794,11 @@ class _BegehungPageState extends State<BegehungPage>
     }
     final rest = offen().length;
     final grund = !verbunden
-        ? 'Es ist kein Datenordner und keine SVGCloud verbunden.'
+        ? 'Es ist kein Datenordner und keine SVGCloud/WebDAV verbunden.'
         : teilweise
         ? 'Nicht alle Protokolle konnten $_ablageWort abgelegt werden.'
         : _kgv.istCloud
-        ? 'Die SVGCloud ist gerade nicht erreichbar.'
+        ? 'Die SVGCloud/WebDAV ist gerade nicht erreichbar.'
         : 'Der Datenordner ist gerade nicht erreichbar.';
     final weiter = await showDialog<bool>(
       context: context,
@@ -6968,9 +6979,9 @@ class _BegehungPageState extends State<BegehungPage>
                   if (zeilen.isNotEmpty)
                     _speicherortZeile(zeilen.first.$1, zeilen.first.$2),
                   _speicherortZeile(
-                    _kgv.istCloud ? 'SVGCloud' : 'Gemeinsamer Datenordner',
+                    _kgv.istCloud ? 'SVGCloud/WebDAV' : 'Gemeinsamer Datenordner',
                     _kgv.istCloud
-                        ? 'svgcloud.de (Vereinsbereich)'
+                        ? 'WebDAV-Laufwerk (SVGCloud oder eigene NAS)'
                         : (verbunden ? _kgv.pfad : ''),
                   ),
                   for (final z in zeilen.skip(1)) _speicherortZeile(z.$1, z.$2),
@@ -7002,7 +7013,7 @@ class _BegehungPageState extends State<BegehungPage>
     if (!_kgv.aktiv) return 'Nur auf diesem Gerät';
     if (_kgv.istCloud) {
       final o = _kgv.cloud.ordnerName;
-      return o.isEmpty ? 'SVGCloud' : 'SVGCloud · $o';
+      return o.isEmpty ? 'SVGCloud/WebDAV' : 'SVGCloud/WebDAV · $o';
     }
     return _ordnerKurzname();
   }
@@ -7366,7 +7377,7 @@ class _BegehungPageState extends State<BegehungPage>
                     icon: const Icon(Icons.cloud_download_outlined),
                     label: Text(
                       _kgv.istCloud
-                          ? 'Begehungen aus der SVGCloud übernehmen'
+                          ? 'Begehungen aus der SVGCloud/WebDAV übernehmen'
                           : 'Begehungen aus dem Datenordner übernehmen',
                     ),
                   ),
@@ -7375,7 +7386,7 @@ class _BegehungPageState extends State<BegehungPage>
                     icon: const Icon(Icons.picture_as_pdf_outlined),
                     label: Text(
                       _kgv.istCloud
-                          ? 'PDFs in der SVGCloud ablegen'
+                          ? 'PDFs in der SVGCloud/WebDAV ablegen'
                           : 'PDFs im Datenordner ablegen',
                     ),
                   ),
@@ -7388,7 +7399,7 @@ class _BegehungPageState extends State<BegehungPage>
             const SizedBox(height: 6),
             Text(
               cloud
-                  ? 'Die Daten liegen in der SVGCloud (svgcloud.de). Ohne '
+                  ? 'Die Daten liegen im WebDAV-Laufwerk (SVGCloud oder eigene NAS). Ohne '
                         'Internet arbeitet die App mit dem zuletzt geladenen '
                         'Stand weiter; Protokolle werden abgelegt, sobald die '
                         'Verbindung wieder da ist.'
@@ -8350,14 +8361,14 @@ class _BegehungPageState extends State<BegehungPage>
         _abschnittTitel('Auf diesem Gerät gespeichert'),
         _buildGespeichertePdfs(),
         _abschnittTitel(
-          _kgv.istCloud ? 'In der SVGCloud abgelegt' : 'Im Datenordner abgelegt',
+          _kgv.istCloud ? 'In der SVGCloud/WebDAV abgelegt' : 'Im Datenordner abgelegt',
         ),
         if (!_kgv.aktiv)
           const Card(
             child: Padding(
               padding: EdgeInsets.all(14),
               child: Text(
-                'Kein Datenordner und keine SVGCloud verbunden. Unter '
+                'Kein Datenordner und keine SVGCloud/WebDAV verbunden. Unter '
                 '„Einstellungen“ den Speicherort wählen; dann erscheinen hier '
                 'die dort abgelegten Begehungsprotokolle.',
               ),
@@ -8380,7 +8391,7 @@ class _BegehungPageState extends State<BegehungPage>
                     padding: const EdgeInsets.all(14),
                     child: Text(
                       _kgv.istCloud
-                          ? 'Die SVGCloud ist nicht lesbar: ${cloudFehlerText(snapshot.error!)}'
+                          ? 'Die SVGCloud/WebDAV ist nicht lesbar: ${cloudFehlerText(snapshot.error!)}'
                           : 'Der Datenordner ist nicht lesbar: ${snapshot.error}',
                     ),
                   ),
@@ -8393,8 +8404,8 @@ class _BegehungPageState extends State<BegehungPage>
                     padding: const EdgeInsets.all(14),
                     child: Text(
                       _kgv.istCloud
-                          ? 'In der SVGCloud liegen noch keine Begehungsprotokolle. '
-                                'Sie werden mit „PDFs in der SVGCloud ablegen“ unter '
+                          ? 'In der SVGCloud/WebDAV liegen noch keine Begehungsprotokolle. '
+                                'Sie werden mit „PDFs in der SVGCloud/WebDAV ablegen“ unter '
                                 '„Einstellungen“ dort gespeichert.'
                           : 'Im Datenordner liegen noch keine Begehungsprotokolle. '
                                 'Sie werden mit „PDFs im Datenordner ablegen“ unter '
