@@ -17,9 +17,10 @@ class SicherheitsTokenSpeicher implements SvgCloudTokenSpeicher {
             // macOS: klassischer Schlüsselbund wie in Kassenbuch und
             // Kleingartenverwaltung. Er braucht kein keychain-access-groups-
             // Entitlement (sonst Fehler -34018 in Testbuilds); Android und iOS
-            // bleiben unverändert.
+            // bleiben unverändert. Parametername ab flutter_secure_storage 11:
+            // usesDataProtectionKeychain (in Version 9: ...KeyChain).
             const FlutterSecureStorage(
-              mOptions: MacOsOptions(useDataProtectionKeyChain: false),
+              mOptions: MacOsOptions(usesDataProtectionKeychain: false),
             );
 
   static const String _schluessel = 'svgcloud_geraetezugang_gartenbegehung';
