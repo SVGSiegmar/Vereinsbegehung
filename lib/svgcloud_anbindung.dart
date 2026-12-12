@@ -12,7 +12,15 @@ import 'package:svg_datenordner/svg_datenordner.dart';
 /// (Windows). Das Passwort steht nie in den Einstellungen oder Vereinsdaten.
 class SicherheitsTokenSpeicher implements SvgCloudTokenSpeicher {
   SicherheitsTokenSpeicher({FlutterSecureStorage? speicher})
-      : _speicher = speicher ?? const FlutterSecureStorage();
+      : _speicher =
+            speicher ??
+            // macOS: klassischer Schlüsselbund wie in Kassenbuch und
+            // Kleingartenverwaltung. Er braucht kein keychain-access-groups-
+            // Entitlement (sonst Fehler -34018 in Testbuilds); Android und iOS
+            // bleiben unverändert.
+            const FlutterSecureStorage(
+              mOptions: MacOsOptions(useDataProtectionKeyChain: false),
+            );
 
   static const String _schluessel = 'svgcloud_geraetezugang_gartenbegehung';
   final FlutterSecureStorage _speicher;
