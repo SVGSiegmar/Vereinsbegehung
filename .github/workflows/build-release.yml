@@ -69,6 +69,10 @@ jobs:
       - name: Repository auschecken
         uses: actions/checkout@v5
 
+      - name: unzip bereitstellen (fehlt auf windows-latest)
+        shell: pwsh
+        run: choco install unzip -y --no-progress
+
       - name: Flutter installieren
         uses: subosito/flutter-action@v2
         with:

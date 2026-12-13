@@ -1,5 +1,5 @@
-/// Schreibweise und Reihenfolge von Gartennummern („7“, „10“, „10A“, „42 b“).
-/// Aus main.dart ausgelagert; reine Textfunktionen.
+// Schreibweise und Reihenfolge von Gartennummern („7“, „10“, „10A“, „42 b“).
+// Aus main.dart ausgelagert; reine Textfunktionen.
 
 /// Einheitliche Schreibweise: ohne Rand-Leerzeichen, groß, mehrere
 /// Leerzeichen zu einem („42  b“ → „42 B“).

@@ -1,5 +1,5 @@
-/// Entscheidungen und Texte beim Abgleich der Begehungen mit dem Datenordner.
-/// Aus main.dart ausgelagert; das Lesen und Schreiben im Ordner bleibt dort.
+// Entscheidungen und Texte beim Abgleich der Begehungen mit dem Datenordner.
+// Aus main.dart ausgelagert; das Lesen und Schreiben im Ordner bleibt dort.
 
 /// Wie oft die Datei dieses Geräts im Datenordner (Zahl der Begehungen,
 /// Zeitpunkt) erneuert wird, wenn sich sonst nichts geändert hat.
@@ -51,11 +51,36 @@ String uebernahmeText({
   required int fehlerhaft,
   required int fruehere,
 }) =>
-    [
+    '${[
       neu == 1 ? '1 Begehung übernommen' : '$neu Begehungen übernommen',
       if (schonDa > 0) '$schonDa schon vorhanden',
       if (belegt > 0) '$belegt übersprungen (Garten hier schon erfasst)',
       if (fehlerhaft > 0) '$fehlerhaft nicht lesbar',
       if (fruehere > 0) '$fruehere aus früheren Jahren nicht übernommen',
-    ].join(', ') +
-    '.';
+    ].join(', ')}.';
+
+/// Hinweis vor „Gesamtsicherung zurückspielen“: Die Begehungen auf dem Gerät
+/// gehören nicht zum Stand der Sicherung. Leer, wenn das Gerät keine hat.
+String zurueckspielenGeraetHinweis({
+  required int begehungen,
+  required String geraetWort,
+  required String ablageWort,
+}) {
+  if (begehungen <= 0) return '';
+  final einzahl = begehungen == 1;
+  return [
+    einzahl
+        ? 'Auf diesem $geraetWort liegt 1 Begehung. Sie gehört nicht zur '
+              'Gesamtsicherung: Sie bleibt beim Zurückspielen unverändert und '
+              'wird danach wieder $ablageWort abgelegt.'
+        : 'Auf diesem $geraetWort liegen $begehungen Begehungen. Sie gehören '
+              'nicht zur Gesamtsicherung: Sie bleiben beim Zurückspielen '
+              'unverändert und werden danach wieder $ablageWort abgelegt.',
+    'Auch die Einstellungen dieses $geraetWort (zum Beispiel der Beginn des '
+        'Begehungsjahres) werden nicht zurückgespielt.',
+    'Soll auch das $geraetWort den Stand der Sicherung bekommen, danach unter '
+        'Einstellungen › Sicherungen „Gerät leeren …“ ausführen (die App wird '
+        'dabei auf „wie neu installiert“ gesetzt, vorher wird automatisch eine '
+        'Sicherung angelegt) und die Begehungen aus dem Datenordner holen.',
+  ].join(' ');
+}

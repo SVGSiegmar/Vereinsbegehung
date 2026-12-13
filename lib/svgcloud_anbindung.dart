@@ -12,7 +12,16 @@ import 'package:svg_datenordner/svg_datenordner.dart';
 /// (Windows). Das Passwort steht nie in den Einstellungen oder Vereinsdaten.
 class SicherheitsTokenSpeicher implements SvgCloudTokenSpeicher {
   SicherheitsTokenSpeicher({FlutterSecureStorage? speicher})
-      : _speicher = speicher ?? const FlutterSecureStorage();
+      : _speicher =
+            speicher ??
+            // macOS: klassischer Schlüsselbund wie in Kassenbuch und
+            // Kleingartenverwaltung. Er braucht kein keychain-access-groups-
+            // Entitlement (sonst Fehler -34018 in Testbuilds); Android und iOS
+            // bleiben unverändert. Parametername ab flutter_secure_storage 11:
+            // usesDataProtectionKeychain (in Version 9: ...KeyChain).
+            const FlutterSecureStorage(
+              mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+            );
 
   static const String _schluessel = 'svgcloud_geraetezugang_gartenbegehung';
   final FlutterSecureStorage _speicher;
@@ -176,7 +185,7 @@ class SvgCloudAnbindung {
   Future<List<int>> dateiBytes(String pfad) async {
     final d = await verbindung.datei(pfad);
     if (d == null) {
-      throw SvgCloudFehler('„$pfad“ gibt es in der SVGCloud nicht mehr.');
+      throw SvgCloudFehler('„$pfad“ gibt es in der SVGCloud/WebDAV nicht mehr.');
     }
     return verbindung.herunterladen(d);
   }
@@ -541,7 +550,7 @@ class CloudUmzugErgebnis {
 
   String get text {
     final z = <String>[
-      '${hochgeladen.length} Dateien in die SVGCloud übertragen.',
+      '${hochgeladen.length} Dateien in die SVGCloud/WebDAV übertragen.',
       if (schonVorhanden.isNotEmpty)
         '${schonVorhanden.length} Dateien gab es dort schon; sie bleiben '
             'unverändert (nicht überschrieben):',
@@ -551,7 +560,7 @@ class CloudUmzugErgebnis {
         '${nichtErlaubt.length} Dateien haben einen Dateityp, den die '
             'SVGCloud nicht annimmt.',
       if (zuGross.isNotEmpty)
-        '${zuGross.length} Dateien sind für die SVGCloud zu groß.',
+        '${zuGross.length} Dateien sind für die SVGCloud/WebDAV zu groß.',
       ...fehler.take(5),
     ];
     return z.join('\n');
