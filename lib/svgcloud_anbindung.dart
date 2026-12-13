@@ -185,7 +185,7 @@ class SvgCloudAnbindung {
   Future<List<int>> dateiBytes(String pfad) async {
     final d = await verbindung.datei(pfad);
     if (d == null) {
-      throw SvgCloudFehler('„$pfad“ gibt es in der SVGCloud nicht mehr.');
+      throw SvgCloudFehler('„$pfad“ gibt es in der SVGCloud/WebDAV nicht mehr.');
     }
     return verbindung.herunterladen(d);
   }
@@ -550,7 +550,7 @@ class CloudUmzugErgebnis {
 
   String get text {
     final z = <String>[
-      '${hochgeladen.length} Dateien in die SVGCloud übertragen.',
+      '${hochgeladen.length} Dateien in die SVGCloud/WebDAV übertragen.',
       if (schonVorhanden.isNotEmpty)
         '${schonVorhanden.length} Dateien gab es dort schon; sie bleiben '
             'unverändert (nicht überschrieben):',
@@ -560,7 +560,7 @@ class CloudUmzugErgebnis {
         '${nichtErlaubt.length} Dateien haben einen Dateityp, den die '
             'SVGCloud nicht annimmt.',
       if (zuGross.isNotEmpty)
-        '${zuGross.length} Dateien sind für die SVGCloud zu groß.',
+        '${zuGross.length} Dateien sind für die SVGCloud/WebDAV zu groß.',
       ...fehler.take(5),
     ];
     return z.join('\n');

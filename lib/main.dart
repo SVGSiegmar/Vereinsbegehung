@@ -18,7 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:svg_datenordner/svg_datenordner.dart';
 import 'package:svg_oberflaeche/svg_oberflaeche.dart'
-    show SvgSeitenleiste, SvgSeitenleistenEintrag, SvgKopfzeile, zeigeVereinsdatenAbgleich, SvgEinstellungenSeite, SvgEinstellungsBereich, SvgVerbindung, SvgVerbindungsArt, SvgVerbindungsZustand, SvgVerbindungsMarke, SvgVerbindungsBand, SvgVerbindungsAktion;
+    show SvgSeitenleiste, SvgSeitenleistenEintrag, SvgKopfzeile, zeigeVereinsdatenAbgleich, SvgEinstellungenSeite, SvgEinstellungsBereich, SvgVerbindung, SvgVerbindungsArt, SvgVerbindungsZustand, SvgVerbindungsMarke, SvgVerbindungsBand, SvgVerbindungsAktion, SvgCloudTexte, zeigeSvgGeraetezugang, zeigeSvgDatenordnerWahl;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'ablage_stand.dart';
@@ -146,9 +146,8 @@ class BetriebsartKacheln extends StatelessWidget {
         _kachel(
           art: 'svgcloud',
           icon: Icons.cloud_outlined,
-          titel: 'SVGCloud / WebDAV',
-          text:
-              'Gemeinsamer Datenordner per WebDAV: die SVGCloud des Stadtverbands (für Vereine ohne eigene NAS, Gerätezugang auf svgcloud.de › Cloud-Zugänge) oder eine eigene NAS bzw. ein eigener Server mit WebDAV (https).',
+          titel: SvgCloudTexte.kachelTitel,
+          text: SvgCloudTexte.kachelText,
         ),
         _kachel(
           art: 'ordner',
@@ -6037,205 +6036,6 @@ class _BegehungPageState extends State<BegehungPage>
     }
   }
 
-  /// Dialog „Gerätezugang“: Verbindungsadresse, Benutzername, Passwort.
-  /// null = abgebrochen.
-  Future<({String adresse, String benutzer, String passwort})?>
-  _geraetezugangFragen() {
-    final adresse = TextEditingController(text: SvgCloudAnbindung.adressVorgabe);
-    final benutzer = TextEditingController();
-    final passwort = TextEditingController();
-    return showDialog<({String adresse, String benutzer, String passwort})>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) {
-        void weiter() => Navigator.pop(ctx, (
-          adresse: adresse.text.trim(),
-          benutzer: benutzer.text.trim(),
-          passwort: passwort.text,
-        ));
-        return AlertDialog(
-          title: const Text('Gerätezugang (WebDAV)'),
-          content: SizedBox(
-            width: 460,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: adresse,
-                    autofocus: true,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    keyboardType: TextInputType.url,
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                      labelText: 'Verbindungsadresse',
-                      helperText:
-                          'https://… – bei einer eigenen NAS z. B. https://name.myds.me:5006/',
-                      helperMaxLines: 2,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: benutzer,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                      labelText: 'Benutzername',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: passwort,
-                    obscureText: true,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                      labelText: 'Passwort',
-                    ),
-                    onSubmitted: (_) => weiter(),
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'SVGCloud: Die Angaben stehen auf svgcloud.de unter '
-                    'Cloud-Zugänge. Eigene NAS oder eigener Server: Adresse des '
-                    'WebDAV-Servers (https) mit Benutzername und Passwort; '
-                    'Name und Zertifikat müssen zusammenpassen. Für jedes '
-                    'Gerät einen eigenen Zugang anlegen.',
-                    style: TextStyle(fontSize: 12, color: Colors.black54),
-                  ),
-                  const SizedBox(height: 4),
-                  TextButton.icon(
-                    onPressed: _svgCloudSeiteOeffnen,
-                    icon: const Icon(Icons.open_in_new, size: 16),
-                    label: const Text('svgcloud.de öffnen'),
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      textStyle: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Abbrechen'),
-            ),
-            FilledButton(onPressed: weiter, child: const Text('Anmelden')),
-          ],
-        );
-      },
-    );
-  }
-
-  /// Name für einen neuen Ordner im Vereinslaufwerk. null = abgebrochen.
-  Future<String?> _neuerOrdnerName() {
-    final eingabe = TextEditingController(
-      text: _vereinController.text.trim(),
-    );
-    return showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Neuen Ordner anlegen'),
-        content: TextField(
-          controller: eingabe,
-          autofocus: true,
-          decoration: const InputDecoration(
-            border: OutlineInputBorder(),
-            labelText: 'Name des Datenordners',
-          ),
-          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Abbrechen'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, eingabe.text.trim()),
-            child: const Text('Anlegen'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Auswahl des Datenordners im Vereinslaufwerk, mit „Neuen Ordner
-  /// anlegen“. Liefert den gewählten Namen, null = abgebrochen.
-  Future<String?> _cloudOrdnerWaehlen(List<WebDavOrdner> ordner) {
-    return showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Datenordner wählen'),
-        content: SizedBox(
-          width: 460,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  ordner.isEmpty
-                      ? 'Im Vereinslaufwerk gibt es noch keinen Ordner. Lege '
-                            'einen neuen an.'
-                      : 'Den Ordner wählen, den alle Geräte des Vereins '
-                            'gemeinsam nutzen (derselbe wie in der '
-                            'Kleingartenverwaltung).',
-                ),
-                const SizedBox(height: 8),
-                for (final o in ordner)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.folder_outlined),
-                    title: Text(o.name),
-                    subtitle: o.geaendert == null
-                        ? null
-                        : Text(
-                            'geändert ${DateFormat('dd.MM.yyyy HH:mm').format(o.geaendert!.toLocal())}',
-                          ),
-                    onTap: () => Navigator.pop(ctx, o.name),
-                  ),
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.create_new_folder_outlined),
-                  title: const Text('Neuen Ordner anlegen'),
-                  onTap: () async {
-                    final name = await _neuerOrdnerName();
-                    if (name == null || name.isEmpty) return;
-                    try {
-                      await _kgv.cloud.ordnerAnlegen(name);
-                    } catch (e) {
-                      _showMessage(
-                        'Der Ordner konnte nicht angelegt werden: ${cloudFehlerText(e)}',
-                      );
-                      return;
-                    }
-                    if (ctx.mounted) Navigator.pop(ctx, name);
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Abbrechen'),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _cloudMeldung(String titel, String text) async {
     if (!mounted) return;
     await showDialog<void>(
@@ -6260,41 +6060,57 @@ class _BegehungPageState extends State<BegehungPage>
   /// mitgenommen werden.
   Future<void> _svgCloudVerbinden() async {
     if (_kgvBusy) return;
-    final zugang = await _geraetezugangFragen();
-    if (zugang == null || !mounted) return;
     final alterOrdner = _kgv.ordner;
     final warCloud = _kgv.istCloud;
+    // 13.12.2026: Dialoge aus svg_oberflaeche (in allen Apps gleich)
+    var versucht = false;
+    final angemeldet = await zeigeSvgGeraetezugang(
+      context,
+      anmelden: (adresse, benutzer, passwort) async {
+        versucht = true;
+        try {
+          await _kgv.cloud.anmelden(adresse: adresse, benutzer: benutzer, passwort: passwort);
+          return null;
+        } catch (e) {
+          return cloudFehlerText(e);
+        }
+      },
+      svgcloudOeffnen: _svgCloudSeiteOeffnen,
+    );
+    if (!angemeldet) {
+      if (versucht) {
+        await _kgv.cloud.entkoppeln();
+        if (warCloud) await _kgvStatusAktualisieren();
+      }
+      return;
+    }
+    if (!mounted) return;
+    final gewaehlt = await zeigeSvgDatenordnerWahl(
+      context,
+      app: 'Gartenbegehung',
+      vorschlagNeu: _vereinController.text.trim(),
+      laden: () async => [
+        for (final o in await _kgv.cloud.ordnerListe()) (name: o.name, geaendert: o.geaendert),
+      ],
+      waehlen: (name, anlegen) async {
+        try {
+          if (anlegen) await _kgv.cloud.ordnerAnlegen(name);
+          await _kgv.cloud.ordnerWaehlen(name);
+          return null;
+        } catch (e) {
+          return cloudFehlerText(e);
+        }
+      },
+      fehlerText: cloudFehlerText,
+    );
+    if (!gewaehlt || !mounted) {
+      await _kgv.cloud.entkoppeln();
+      if (warCloud) await _kgvStatusAktualisieren();
+      return;
+    }
     setState(() => _kgvBusy = true);
     var verbunden = false;
     try {
-      List<WebDavOrdner> ordner;
-      try {
-        await _kgv.cloud.anmelden(
-          adresse: zugang.adresse,
-          benutzer: zugang.benutzer,
-          passwort: zugang.passwort,
-        );
-        ordner = await _kgv.cloud.ordnerListe();
-      } catch (e) {
-        await _kgv.cloud.entkoppeln();
-        if (warCloud) await _kgvStatusAktualisieren();
-        await _cloudMeldung('SVGCloud / WebDAV', cloudFehlerText(e));
-        return;
-      }
-      if (!mounted) return;
-      final gewaehlt = await _cloudOrdnerWaehlen(ordner);
-      if (gewaehlt == null || !mounted) {
-        await _kgv.cloud.entkoppeln();
-        if (warCloud) await _kgvStatusAktualisieren();
-        return;
-      }
-      try {
-        await _kgv.cloud.ordnerWaehlen(gewaehlt);
-      } catch (e) {
-        await _kgv.cloud.entkoppeln();
-        await _cloudMeldung('SVGCloud / WebDAV', cloudFehlerText(e));
-        return;
-      }
       if (!await _vereinPruefenCloud()) {
         // anderer Verein oder abgebrochen: den neuen Zugang nicht behalten
         await _kgv.cloud.entkoppeln();
