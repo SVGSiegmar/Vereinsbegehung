@@ -548,7 +548,12 @@ class GesamtprotokollDaten {
     required this.prozentDe,
     required this.datumVon,
     required this.teilnehmerVon,
+    this.zusatzZeilen = const [],
   });
+
+  /// Weitere Zeilen im Kopf nach dem Verein (Bezeichnung, Wert), z. B.
+  /// Vereinsregister und Vertreter des Vereins in der Vereinsbegehung.
+  final List<(String, String)> zusatzZeilen;
 
   /// Gärten mit Inhalt, in der Reihenfolge des Protokolls.
   final List<GardenReview> reviews;
@@ -757,7 +762,13 @@ pw.Document gesamtprotokollPdf(GesamtprotokollDaten d) {
                 },
                 children: [
                   pdfRow('Kleingartenverein', d.vereinText),
-                  pdfRow('Teilnehmer / Prüfer', d.teilnehmerText),
+                  for (final z in d.zusatzZeilen) pdfRow(z.$1, z.$2),
+                  pdfRow(
+                    AppConfig.current.verbandsAusgabe
+                        ? 'Teilnehmer Stadtverband'
+                        : 'Teilnehmer / Prüfer',
+                    d.teilnehmerText,
+                  ),
                   pdfRow('Anzahl bewerteter Gärten', '${reviews.length}'),
                   pdfRow('Gesamtzahl der Gärten', '${d.gesamtzahl}'),
                   pdfRow(

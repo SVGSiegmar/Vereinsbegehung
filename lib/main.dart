@@ -45,6 +45,7 @@ import 'sicherung_dateien.dart';
 import 'sicherung_daten.dart';
 import 'verbindungs_lage.dart';
 import 'vereinslogo.dart';
+import 'vereinsregister.dart';
 import 'zusatzfelder.dart';
 import 'photo_support.dart';
 import 'update_pruefung.dart';
@@ -290,6 +291,17 @@ class _BegehungPageState extends State<BegehungPage>
   final TextEditingController _vereinController = TextEditingController();
   final TextEditingController _teilnehmerController = TextEditingController();
   final TextEditingController _gesamtGaertenController =
+      TextEditingController();
+  // Vereinsbegehung (13.12.2026): Vereinsregister des Verbands, Personenkreis
+  // des Stadtverbands und Vertreter des begangenen Vereins.
+  final Vereinsregister _register =
+      Vereinsregister('${GartenbegehungApp.storageKey}_vereinsregister');
+  final Personenkreis _personenkreis =
+      Personenkreis('${GartenbegehungApp.storageKey}_personenkreis');
+  final TextEditingController _vereinsvertreterController =
+      TextEditingController();
+  final TextEditingController _personNameController = TextEditingController();
+  final TextEditingController _personFunktionController =
       TextEditingController();
   // Zuschaltbare, frei beschreibbare Felder (Grunddaten des Vereins).
   final Zusatzfelder _zusatz = Zusatzfelder(
@@ -1650,6 +1662,7 @@ class _BegehungPageState extends State<BegehungPage>
       if (!_kopfOhneStempel) _kopfTag = _tagText(DateTime.now());
     });
     _gesamtGaertenController.addListener(_saveData);
+    unawaited(_verbandsdatenLaden());
     WidgetsBinding.instance.addObserver(this);
     // Fehlt der Datenordner (z. B. VPN aus), schaut die App alle 30 Sekunden
     // selbst nach – ohne dass der Ordner neu gewählt werden muss.
@@ -3966,6 +3979,8 @@ class _BegehungPageState extends State<BegehungPage>
     _vereinController.clear();
     _teilnehmerController.clear();
     _gesamtGaertenController.clear();
+    _vereinsvertreterController.clear();
+    await prefs.remove(_vertreterSchluessel);
     await _applyDefaultCustomFields(prefs);
     _searchController.clear();
     _gardenInputController.clear();
@@ -4848,6 +4863,7 @@ class _BegehungPageState extends State<BegehungPage>
         prozentDe: _prozentDe,
         datumVon: _datumVon,
         teilnehmerVon: _teilnehmerVon,
+        zusatzZeilen: _pdfZusatzZeilen,
       ),
     );
 
@@ -7490,6 +7506,305 @@ class _BegehungPageState extends State<BegehungPage>
   }
 
   /// Eingabefeld „Gesamtanzahl der Gärten“ (Begehung und Einstellungen).
+  // ------------------------------------------------------------------
+  // Vereinsbegehung: Vereinsregister, Personenkreis, Vereinsvertreter
+  // (13.12.2026). Register und Personenkreis überstehen „Alles
+  // zurücksetzen“, die Vereinsvertreter gehören zur laufenden Begehung.
+  // ------------------------------------------------------------------
+  String get _vertreterSchluessel =>
+      '${GartenbegehungApp.storageKey}_vereinsvertreter';
+
+  Future<void> _verbandsdatenLaden() async {
+    if (!AppConfig.current.verbandsAusgabe) return;
+    await _register.laden();
+    await _personenkreis.laden();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _vereinsvertreterController.text =
+          prefs.getString(_vertreterSchluessel) ?? '';
+    } catch (_) {}
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _vertreterSpeichern() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _vertreterSchluessel,
+        _vereinsvertreterController.text.trim(),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _registerEinlesen() async {
+    final picked = await FilePicker.pickFiles(
+      type: FileType.any,
+      dialogTitle: 'Vereinsregister (Excel oder CSV) wählen',
+      initialDirectory: await dialogStartOrdner('register'),
+    );
+    if (picked.isEmpty) return;
+    final datei = picked.single;
+    await dialogOrdnerMerken('register', datei.path);
+    final name = datei.name.toLowerCase();
+    if (!name.endsWith('.xlsx') && !name.endsWith('.csv')) {
+      _showMessage('Bitte eine Excel-Datei (.xlsx) oder eine CSV-Datei wählen.');
+      return;
+    }
+    try {
+      final vereine =
+          Vereinsregister.ausDatei(await datei.readAsBytes(), datei.name);
+      if (vereine.isEmpty) {
+        _showMessage('In der Datei wurden keine Vereine gefunden.');
+        return;
+      }
+      _register.vereine = vereine;
+      await _register.speichern();
+      if (mounted) setState(() {});
+      _showMessage('${vereine.length} Vereine eingelesen.');
+    } on FormatException catch (e) {
+      _showMessage(e.message);
+    } catch (e) {
+      _showMessage('Das Vereinsregister ließ sich nicht lesen: $e');
+    }
+  }
+
+  Future<void> _vereinAusRegisterWaehlen() async {
+    if (_register.vereine.isEmpty) {
+      _showMessage('Zuerst das Vereinsregister einlesen.');
+      return;
+    }
+    final suche = TextEditingController();
+    final gewaehlt = await showDialog<RegisterVerein>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) {
+          final treffer = _register.suchen(suche.text);
+          return AlertDialog(
+            title: const Text('Verein aus dem Register wählen'),
+            content: SizedBox(
+              width: 560,
+              height: 440,
+              child: Column(
+                children: [
+                  TextField(
+                    controller: suche,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      labelText: 'Name oder SV-Nummer',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    onChanged: (_) => setDlg(() {}),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: treffer.isEmpty
+                        ? const Center(child: Text('Kein Verein gefunden.'))
+                        : ListView.builder(
+                            itemCount: treffer.length,
+                            itemBuilder: (_, i) {
+                              final v = treffer[i];
+                              return ListTile(
+                                dense: true,
+                                leading: SizedBox(
+                                  width: 36,
+                                  child: Text(
+                                    v.svNummer.isEmpty ? '–' : v.svNummer,
+                                    textAlign: TextAlign.right,
+                                  ),
+                                ),
+                                title: Text(v.kurzname),
+                                subtitle: Text(
+                                  '${v.protokollName} · ${v.parzellen} Parzellen',
+                                ),
+                                onTap: () => Navigator.pop(ctx, v),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Abbrechen'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (gewaehlt == null || !mounted) return;
+    final p = gewaehlt.parzellen.clamp(0, 700);
+    setState(() {
+      _vereinController.text = gewaehlt.protokollName;
+      _gesamtGaertenController.text = p == 0 ? '' : '$p';
+    });
+    _saveData();
+    _showMessage('${gewaehlt.kurzname} übernommen.');
+  }
+
+  Future<void> _personHinzufuegen() async {
+    final n = _personNameController.text.trim();
+    if (n.isEmpty) return;
+    if (_personenkreis.personen.any((p) => p.name.trim() == n)) {
+      _showMessage('$n steht schon im Personenkreis.');
+      return;
+    }
+    setState(() {
+      _personenkreis.personen.add(
+        Person(n, _personFunktionController.text.trim()),
+      );
+      _personNameController.clear();
+      _personFunktionController.clear();
+    });
+    await _personenkreis.speichern();
+  }
+
+  Future<void> _personEntfernen(int index) async {
+    setState(() => _personenkreis.personen.removeAt(index));
+    await _personenkreis.speichern();
+  }
+
+  Widget _buildPersonenkreisKarte() {
+    final personen = _personenkreis.personen;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (personen.isEmpty)
+              const Text('Noch keine Personen eingetragen.')
+            else
+              for (var i = 0; i < personen.length; i++)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.person_outline),
+                  title: Text(personen[i].name),
+                  subtitle: personen[i].funktion.isEmpty
+                      ? null
+                      : Text(personen[i].funktion),
+                  trailing: IconButton(
+                    tooltip: 'Entfernen',
+                    icon: const Icon(Icons.remove_circle_outline),
+                    onPressed: () => _personEntfernen(i),
+                  ),
+                ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: TextField(
+                    controller: _personNameController,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                      labelText: 'Name',
+                    ),
+                    onSubmitted: (_) => _personHinzufuegen(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: TextField(
+                    controller: _personFunktionController,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                      labelText: 'Funktion (freiwillig)',
+                    ),
+                    onSubmitted: (_) => _personHinzufuegen(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.tonal(
+                  onPressed: _personHinzufuegen,
+                  child: const Text('Hinzufügen', maxLines: 1),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _teilnehmerAusPersonenkreis() async {
+    if (_personenkreis.personen.isEmpty) {
+      _showMessage(
+        'Zuerst unter Einstellungen › Personenkreis die Personen des '
+        'Stadtverbands eintragen.',
+      );
+      return;
+    }
+    final gewaehlt = _personenkreis.imText(_teilnehmerController.text);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Text('Wer nimmt für den Stadtverband teil?'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final p in _personenkreis.personen)
+                    CheckboxListTile(
+                      dense: true,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: gewaehlt.contains(p.name.trim()),
+                      title: Text(p.name),
+                      subtitle: p.funktion.isEmpty ? null : Text(p.funktion),
+                      onChanged: (v) => setDlg(() {
+                        if (v == true) {
+                          gewaehlt.add(p.name.trim());
+                        } else {
+                          gewaehlt.remove(p.name.trim());
+                        }
+                      }),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Übernehmen'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() {
+      _teilnehmerController.text = _personenkreis.teilnehmerText(gewaehlt);
+    });
+  }
+
+  /// Zusätzliche Zeilen im Kopf des Gesamtprotokolls (nur Vereinsbegehung).
+  List<(String, String)> get _pdfZusatzZeilen {
+    if (!AppConfig.current.verbandsAusgabe) return const [];
+    final v = _register.zuName(_vereinController.text);
+    final vertreter = _vereinsvertreterController.text.trim();
+    return [
+      if (v != null && v.kennzahlen.isNotEmpty) ('Vereinsregister', v.kennzahlen),
+      if (vertreter.isNotEmpty) ('Anwesend für den Verein', vertreter),
+    ];
+  }
+
   Widget _gesamtGaertenFeld() {
     return TextField(
       controller: _gesamtGaertenController,
@@ -7523,11 +7838,54 @@ class _BegehungPageState extends State<BegehungPage>
   /// Vereinsangaben, auch in den Einstellungen einzutragen. Es sind dieselben
   /// Felder wie in der Begehung (gleiche Daten).
   Widget _buildVereinsangabenKarte() {
+    final regVerein = AppConfig.current.verbandsAusgabe
+        ? _register.zuName(_vereinController.text)
+        : null;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
           children: [
+            if (AppConfig.current.verbandsAusgabe) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _register.vereine.isEmpty
+                          ? 'Noch kein Vereinsregister eingelesen.'
+                          : 'Vereinsregister: ${_register.vereine.length} Vereine',
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _registerEinlesen,
+                    icon: const Icon(Icons.upload_file),
+                    label: Text(
+                      _register.vereine.isEmpty ? 'Einlesen' : 'Neu einlesen',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _vereinAusRegisterWaehlen,
+                  icon: const Icon(Icons.search),
+                  label: const Text('Verein aus dem Register wählen'),
+                ),
+              ),
+              if (regVerein != null && regVerein.kennzahlen.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    regVerein.kennzahlen,
+                    style: const TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+            ],
             TextField(
               controller: _vereinController,
               decoration: const InputDecoration(
@@ -7586,6 +7944,14 @@ class _BegehungPageState extends State<BegehungPage>
             ],
           ),
         ),
+        if (AppConfig.current.verbandsAusgabe)
+          SvgEinstellungsBereich(
+            id: 'personen',
+            titel: 'Personenkreis',
+            untertitel: 'Personen des Stadtverbands für die Teilnehmerliste',
+            symbol: Icons.groups_outlined,
+            inhalt: _buildPersonenkreisKarte(),
+          ),
         SvgEinstellungsBereich(
           id: 'name',
           titel: 'Mein Name und Gerät',
@@ -8458,25 +8824,50 @@ class _BegehungPageState extends State<BegehungPage>
                                 TextField(
                                   controller: _vereinController,
                                   readOnly: true,
-                                  decoration: const InputDecoration(
+                                  decoration: InputDecoration(
                                     labelText: 'Kleingartenverein',
-                                    border: OutlineInputBorder(),
-                                    helperText:
-                                        'Festgelegt unter Einstellungen › Vereinsangaben.',
+                                    border: const OutlineInputBorder(),
+                                    helperText: AppConfig.current.verbandsAusgabe
+                                        ? 'Festgelegt unter Einstellungen › Begangener Verein.'
+                                        : 'Festgelegt unter Einstellungen › Vereinsangaben.',
                                     helperMaxLines: 2,
                                   ),
                                 ),
                                 const SizedBox(height: 12),
                                 TextField(
                                   controller: _teilnehmerController,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Teilnehmer / Prüfer',
-                                    border: OutlineInputBorder(),
+                                  decoration: InputDecoration(
+                                    labelText: AppConfig.current.verbandsAusgabe
+                                        ? 'Teilnehmer Stadtverband'
+                                        : 'Teilnehmer / Prüfer',
+                                    border: const OutlineInputBorder(),
                                     helperText:
                                         'Jeden Tag neu eintragen. Gilt für neu erfasste Gärten.',
                                     helperMaxLines: 2,
+                                    suffixIcon: AppConfig.current.verbandsAusgabe
+                                        ? IconButton(
+                                            tooltip: 'Aus dem Personenkreis wählen',
+                                            icon: const Icon(Icons.groups_outlined),
+                                            onPressed: _teilnehmerAusPersonenkreis,
+                                          )
+                                        : null,
                                   ),
                                 ),
+                                if (AppConfig.current.verbandsAusgabe) ...[
+                                  const SizedBox(height: 12),
+                                  TextField(
+                                    controller: _vereinsvertreterController,
+                                    textCapitalization: TextCapitalization.words,
+                                    onChanged: (_) => _vertreterSpeichern(),
+                                    decoration: const InputDecoration(
+                                      labelText: 'Anwesend für den Verein',
+                                      border: OutlineInputBorder(),
+                                      helperText:
+                                          'Vertreter des Vereins, ohne Einfluss auf die Bewertung.',
+                                      helperMaxLines: 2,
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                           ),

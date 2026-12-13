@@ -26,6 +26,32 @@ Repo: github.com/SVGSiegmar/Vereinsbegehung (Remote `origin`), Gartenbegehung al
 - Handbuch: Vorspann „Vereinsbegehung: was anders ist“ vor dem Handbuch der Gartenbegehung.
 - Version `1.0.0+1`.
 
+## 13.12.2026: Übernahme aus der Gartenbegehung, Vereinsregister, Teilnehmer (NICHT kompiliert, NICHT getestet)
+
+- **Übernahme:** Die Gartenbegehung ist bis d21b145 eingemischt (SVGCloud/WebDAV, svg_oberflaeche 0.10.0, svg_datenordner 0.18.0). Konflikte gab es nur bei der Version (bleibt 1.0.0+1) und bei `programm_stand.dart`. Ein neues festes `app: 'Gartenbegehung'` (Datenordner-Wahl) wurde auf `AppConfig.current.appTitle` umgestellt.
+- **Vereinsregister** (`lib/vereinsregister.dart`, `Vereinsregister`, `RegisterVerein`):
+  - Liest .xlsx ohne Zusatzpaket (ZIP und XML über `archive`) oder CSV.
+  - Spalten werden nach der Überschrift erkannt: Vereinsname, Vereinsname-Registergericht, SV-Nummer, VR-Nummer, Gruendungsjahr, Parzellenanzahl.
+  - Gespeichert in den Einstellungen unter `<storageKey>_vereinsregister`. Es übersteht „Alles zurücksetzen“, nicht aber „Gerät leeren“.
+  - Einstellungen › Begangener Verein: „Einlesen“ und „Verein aus dem Register wählen“ (Suche nach Name oder SV-Nummer).
+  - Bei der Wahl wird der Kleingartenverein auf den Namen laut Registergericht gesetzt (sonst der Kurzname) und die Gesamtzahl der Gärten auf die Parzellenanzahl.
+  - Im Gesamtprotokoll steht unter dem Verein die Zeile „Vereinsregister: SV-Nr. · VR · gegründet“. Sie wird über den Vereinsnamen im Register gefunden.
+- **Personenkreis** (`Personenkreis`, `Person`):
+  - Einstellungen › Personenkreis mit Name und Funktion, beliebig viele Personen, gespeichert unter `<storageKey>_personenkreis`.
+  - Auf der Begehungsseite öffnet das Symbol im Feld „Teilnehmer Stadtverband“ eine Liste zum Ankreuzen. Das Feld bekommt „Name (Funktion), …“.
+- **Vereinsvertreter:** Das neue Feld „Anwesend für den Verein“ auf der Begehungsseite wird unter `<storageKey>_vereinsvertreter` gespeichert und bei „Alles zurücksetzen“ geleert. Im PDF steht es als eigene Zeile. Es ist noch NICHT in der Sicherung enthalten (bei zusammengeführten Tabletts gilt das Feld des Geräts, das das PDF erstellt).
+- **PDF:** `GesamtprotokollDaten.zusatzZeilen` ist ein freiwilliger Parameter. „Teilnehmer / Prüfer“ heißt in der Vereinsbegehung „Teilnehmer Stadtverband“.
+- **Neue Tests:** `test/vereinsregister_test.dart`.
+- **Zu prüfen:**
+  - `flutter analyze`, `flutter test`, `flutter run -d macos`
+  - `Register.xlsx` einlesen, das sollte „121 Vereine“ melden
+  - einen Verein wählen
+  - Personen anlegen und ankreuzen
+  - Vertreter eintragen
+  - Gesamtprotokoll erzeugen
+  - „Alles zurücksetzen“: Register und Personenkreis bleiben
+- **Offen:** Begehungsseite (Kacheln, Tabletts), Zusammenführen mit Prüfung doppelter Nummern, WebDAV.
+
 ## Zu prüfen am Mac (vor dem ersten Push)
 
 1. `flutter pub get`, `flutter analyze`, `flutter test`, `flutter run -d macos`.
