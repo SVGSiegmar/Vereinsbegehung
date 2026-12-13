@@ -2101,7 +2101,7 @@ class _BegehungPageState extends State<BegehungPage>
         ],
       ),
     );
-    controller.dispose();
+    _spaeterFreigeben(controller);
     return result;
   }
 
@@ -3388,7 +3388,7 @@ class _BegehungPageState extends State<BegehungPage>
         },
       ),
     );
-    nameController.dispose();
+    _spaeterFreigeben(nameController);
     return result;
   }
 
@@ -4686,6 +4686,13 @@ class _BegehungPageState extends State<BegehungPage>
     _saveData();
   }
 
+  /// Eingabefelder eines Dialogs erst nach dessen Schließ-Animation
+  /// freigeben. Sofortiges dispose() führte im Debug-Lauf zum roten Fehler
+  /// „'_dependents.isEmpty': is not true“ (13.12.2026).
+  void _spaeterFreigeben(TextEditingController c) {
+    Future<void>.delayed(const Duration(milliseconds: 600), c.dispose);
+  }
+
   Future<void> _renameSelectedGarden() async {
     if (_selectedGarden.isEmpty) return;
     final aktuell = _reviews[_selectedGarden];
@@ -4724,7 +4731,7 @@ class _BegehungPageState extends State<BegehungPage>
         ],
       ),
     );
-    controller.dispose();
+    _spaeterFreigeben(controller);
 
     final cleaned = gartennummerEinheitlich(newNumber ?? '');
     if (cleaned.isEmpty || cleaned == _selectedGarden) return;
