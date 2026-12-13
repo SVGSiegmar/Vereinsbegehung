@@ -52,6 +52,27 @@ Repo: github.com/SVGSiegmar/Vereinsbegehung (Remote `origin`), Gartenbegehung al
   - „Alles zurücksetzen“: Register und Personenkreis bleiben
 - **Offen:** Begehungsseite (Kacheln, Tabletts), Zusammenführen mit Prüfung doppelter Nummern, WebDAV.
 
+## 13.12.2026 (abends): Begehungsakten je Verein (NICHT kompiliert, NICHT getestet)
+
+- Anlass (Siegmar): Begehungen werden unterbrochen und später fortgesetzt, andere Vereine kommen dazwischen. Ein Verein wird von mehreren Personen des Stadtverbands begangen, jede mit einem Tablet.
+- `lib/begehungsakten.dart` (`BegehungsAkten`, `AktenInfo`):
+  - Die geöffnete Begehung liegt wie bisher im Hauptdatensatz.
+  - Wird ein anderer Verein gewählt, wird sie unter `Dokumente/akten/<kennung>.json` „geparkt“ (Inhalt wie `backup.json`, Fotos bleiben an ihrem Ort), und die Akte des gewählten Vereins wird geöffnet oder neu begonnen.
+  - Kennung: `sv<Nummer>` (Register), sonst `name-<name>`.
+- Der Datensatz bekommt in der Vereinsbegehung den Block `vereinsbegehung` mit `akte` und `vertreter`. Damit sind die Vereinsvertreter jetzt auch in Sicherung und Akte (vorher eigener Schlüssel, der entfällt).
+- Einstellungen › Begangener Verein › „Offene Begehungen“: Sie zeigt die geöffnete Begehung und je geparkter Akte Fortschritt, fertige Gärten, Punkte und den letzten Stand, mit „Fortsetzen“ und „Verwerfen“.
+- „Alles zurücksetzen“ heißt in der Vereinsbegehung „Geöffnete Begehung abschließen“ (gleiche Rückfragen samt Sicherung) und entfernt auch die Akte der geöffneten Begehung.
+- Vor „Sicherung einspielen“ wird die geöffnete Begehung geparkt.
+- Ältere Daten ohne Akte: Beim Wählen eines Vereins wird die Kennung aus dem eingetragenen Vereinsnamen bestimmt; derselbe Verein heißt also kein Wechsel.
+- Neue Tests: `test/begehungsakten_test.dart`.
+- **Zu prüfen:**
+  1. Verein A wählen, 2 Gärten erfassen und Punkte vergeben.
+  2. Verein B wählen: Die Begehung ist leer und A steht unter „Offene Begehungen“.
+  3. In B etwas erfassen, bei A „Fortsetzen“: Die Daten von A sind wieder da, B steht in der Liste.
+  4. App neu starten: Alles ist noch da.
+  5. „Geöffnete Begehung abschließen“: Die Akte verschwindet.
+  6. Eine geparkte Akte verwerfen.
+
 ## Zu prüfen am Mac (vor dem ersten Push)
 
 1. `flutter pub get`, `flutter analyze`, `flutter test`, `flutter run -d macos`.

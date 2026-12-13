@@ -25,6 +25,7 @@ import 'ablage_stand.dart';
 import 'app_config.dart';
 import 'auswertung.dart';
 import 'begehung_ablage.dart';
+import 'begehungsakten.dart';
 import 'begehung_abgleich.dart';
 import 'begehungsjahr.dart';
 import 'gaerten_bestand.dart';
@@ -303,6 +304,10 @@ class _BegehungPageState extends State<BegehungPage>
   final TextEditingController _personNameController = TextEditingController();
   final TextEditingController _personFunktionController =
       TextEditingController();
+  // Begehungsakten je Verein (geparkte Begehungen) und Kennung der geöffneten.
+  final BegehungsAkten _akten = BegehungsAkten();
+  String _aktenKennung = '';
+  List<AktenInfo> _aktenListe = [];
   // Zuschaltbare, frei beschreibbare Felder (Grunddaten des Vereins).
   final Zusatzfelder _zusatz = Zusatzfelder(
     vorgabenSchluessel: '${GartenbegehungApp.storageKey}_vereinsfelder',
@@ -1974,7 +1979,7 @@ class _BegehungPageState extends State<BegehungPage>
     Map<String, List<String>>? photoNamesByGarden,
   }) {
     _begehungStempeln();
-    return sicherungDatenBauen(
+    final daten = sicherungDatenBauen(
       app: AppConfig.current.sicherungsKennung,
       datum: _datum,
       verein: _vereinController.text,
@@ -1988,6 +1993,13 @@ class _BegehungPageState extends State<BegehungPage>
       gaerten: _reviews.values,
       fotoNamen: photoNamesByGarden,
     );
+    if (AppConfig.current.verbandsAusgabe) {
+      daten['vereinsbegehung'] = {
+        'akte': _aktenKennung,
+        'vertreter': _vereinsvertreterController.text.trim(),
+      };
+    }
+    return daten;
   }
 
   void _applyBackupData(Map<String, dynamic> data, {required bool clearFirst}) {
@@ -2023,6 +2035,17 @@ class _BegehungPageState extends State<BegehungPage>
     _selectedGarden = kopf.ausgewaehlterGarten;
 
     _kopfSign.ausSicherung(data);
+
+    if (AppConfig.current.verbandsAusgabe) {
+      final vb = data['vereinsbegehung'];
+      final m = vb is Map ? vb : const {};
+      if (clearFirst || _aktenKennung.isEmpty) {
+        _aktenKennung = (m['akte'] ?? '').toString();
+      }
+      if (clearFirst || _vereinsvertreterController.text.trim().isEmpty) {
+        _vereinsvertreterController.text = (m['vertreter'] ?? '').toString();
+      }
+    }
 
     protokollPunkteLesen(data, _protocolSections);
 
@@ -2984,8 +3007,10 @@ class _BegehungPageState extends State<BegehungPage>
         await fotosEintragen(reviewMap, photoData, restoreDir);
       }
 
+      await _laufendeAkteParken();
       _applyBackupData(backupMap, clearFirst: true);
       await _saveData();
+      await _aktenListeLaden();
       if (backupMap.containsKey('customFields')) {
         await _saveCustomFieldDefaults();
       }
@@ -3980,7 +4005,11 @@ class _BegehungPageState extends State<BegehungPage>
     _teilnehmerController.clear();
     _gesamtGaertenController.clear();
     _vereinsvertreterController.clear();
-    await prefs.remove(_vertreterSchluessel);
+    if (AppConfig.current.verbandsAusgabe) {
+      await _akten.entfernen(_aktenKennung);
+      _aktenKennung = '';
+      await _aktenListeLaden();
+    }
     await _applyDefaultCustomFields(prefs);
     _searchController.clear();
     _gardenInputController.clear();
@@ -7511,29 +7540,200 @@ class _BegehungPageState extends State<BegehungPage>
   // (13.12.2026). Register und Personenkreis überstehen „Alles
   // zurücksetzen“, die Vereinsvertreter gehören zur laufenden Begehung.
   // ------------------------------------------------------------------
-  String get _vertreterSchluessel =>
-      '${GartenbegehungApp.storageKey}_vereinsvertreter';
-
   Future<void> _verbandsdatenLaden() async {
     if (!AppConfig.current.verbandsAusgabe) return;
     await _register.laden();
     await _personenkreis.laden();
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      _vereinsvertreterController.text =
-          prefs.getString(_vertreterSchluessel) ?? '';
-    } catch (_) {}
+    await _aktenListeLaden();
+  }
+
+  /// Die Vereinsvertreter stehen im Datensatz der Begehung (auch in der
+  /// Sicherung und in der Akte).
+  Future<void> _vertreterSpeichern() => _saveData();
+
+  Future<void> _aktenListeLaden() async {
+    if (!AppConfig.current.verbandsAusgabe) return;
+    _aktenListe = await _akten.liste();
     if (mounted) setState(() {});
   }
 
-  Future<void> _vertreterSpeichern() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _vertreterSchluessel,
-        _vereinsvertreterController.text.trim(),
+  int get _begangenAnzahl => _reviews.values.where((r) => r.hasContent).length;
+
+  bool get _begehungHatInhalt =>
+      _vereinController.text.trim().isNotEmpty ||
+      _reviews.values.any((r) => r.hasContent) ||
+      _protocolTotal > 0;
+
+  /// Legt die geöffnete Begehung als Akte ab (nichts, wenn sie leer ist).
+  Future<void> _laufendeAkteParken() async {
+    if (!AppConfig.current.verbandsAusgabe || !_begehungHatInhalt) return;
+    if (_aktenKennung.isEmpty) {
+      final reg = _register.zuName(_vereinController.text);
+      _aktenKennung = BegehungsAkten.kennungFuer(
+        sv: reg?.svNummer ?? '',
+        verein: _vereinController.text,
       );
-    } catch (_) {}
+      if (_aktenKennung.isEmpty) _aktenKennung = 'ohne-namen';
+    }
+    await _akten.parken(_aktenKennung, _buildBackupData());
+  }
+
+  /// Leert die geöffnete Begehung im Speicher (ohne Speichern), für eine
+  /// neue Akte. Zusatzfelder, Register und Personenkreis bleiben.
+  void _begehungLeeren() {
+    _gaerten.verwerfen();
+    for (final section in _protocolSections) {
+      for (final item in section.items) {
+        item.currentPoints = 0;
+      }
+    }
+    _kopfOhneStempel = true;
+    _vereinController.clear();
+    _teilnehmerController.clear();
+    _kopfOhneStempel = false;
+    _gesamtGaertenController.clear();
+    _vereinsvertreterController.clear();
+    _searchController.clear();
+    _gardenInputController.clear();
+    _datum = DateTime.now();
+    _datumAlt = _datum;
+    _vereinAlt = '';
+    _teilnehmerAlt = '';
+    _selectedGarden = '';
+    _kopfSign.leeren();
+  }
+
+  /// Öffnet die Akte [kennung]: die geöffnete Begehung wird geparkt, die
+  /// gewählte geladen oder, wenn es sie noch nicht gibt, mit [verein] neu
+  /// begonnen.
+  Future<void> _akteWechseln({
+    required String kennung,
+    RegisterVerein? verein,
+  }) async {
+    if (kennung.isEmpty) return;
+    if (kennung == _aktenKennung) {
+      _showMessage('Diese Begehung ist bereits geöffnet.');
+      return;
+    }
+    try {
+      await _laufendeAkteParken();
+    } catch (e) {
+      _showMessage('Die geöffnete Begehung ließ sich nicht ablegen: $e');
+      return;
+    }
+    final daten = await _akten.laden(kennung);
+    _isLoadingData = true;
+    try {
+      if (daten != null) {
+        _applyBackupData(daten, clearFirst: true);
+      } else {
+        _begehungLeeren();
+        if (verein != null) {
+          final p = verein.parzellen.clamp(0, 700);
+          _kopfOhneStempel = true;
+          _vereinController.text = verein.protokollName;
+          _kopfOhneStempel = false;
+          _vereinAlt = _vereinController.text.trim();
+          _gesamtGaertenController.text = p == 0 ? '' : '$p';
+        }
+      }
+      _aktenKennung = kennung;
+    } finally {
+      _isLoadingData = false;
+    }
+    await _begehungsIdsSicherstellen();
+    await _saveData();
+    await _aktenListeLaden();
+    if (!mounted) return;
+    setState(() {});
+    _showMessage(
+      daten != null
+          ? 'Begehung ${_vereinController.text.trim()} fortgesetzt.'
+          : 'Neue Begehung ${_vereinController.text.trim()} begonnen.',
+    );
+  }
+
+  Future<void> _akteVerwerfen(AktenInfo a) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Begehung verwerfen?'),
+        content: Text(
+          'Alle Eingaben der Begehung „${a.verein.isEmpty ? a.kennung : a.verein}“ '
+          'werden auf diesem Gerät gelöscht. Wer sie sichern will, setzt sie '
+          'zuerst fort und erstellt eine Sicherung.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Verwerfen'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await _akten.entfernen(a.kennung);
+    await _aktenListeLaden();
+  }
+
+  Widget _buildOffeneBegehungen() {
+    final andere =
+        _aktenListe.where((a) => a.kennung != _aktenKennung).toList();
+    final offen = _vereinController.text.trim();
+    const klein = TextStyle(fontSize: 12, color: Colors.black54);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(height: 24),
+        const Text(
+          'Offene Begehungen',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          offen.isEmpty
+              ? 'Zurzeit ist keine Begehung geöffnet.'
+              : 'Geöffnet: $offen · $_begangenAnzahl von $_totalGardensCount '
+                    'begangen · $_protocolTotal Punkte',
+          style: klein,
+        ),
+        const SizedBox(height: 4),
+        if (andere.isEmpty)
+          const Text('Keine weiteren offenen Begehungen.', style: klein)
+        else
+          for (final a in andere)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.folder_open_outlined),
+              title: Text(a.verein.isEmpty ? '(ohne Namen)' : a.verein),
+              subtitle: Text(
+                '${a.begangen} von ${a.gesamt} begangen · ${a.fertig} fertig · '
+                '${a.punkte} Punkte · zuletzt '
+                '${DateFormat('dd.MM.yyyy HH:mm').format(a.geaendert)}',
+              ),
+              trailing: Wrap(
+                spacing: 4,
+                children: [
+                  TextButton(
+                    onPressed: () => _akteWechseln(kennung: a.kennung),
+                    child: const Text('Fortsetzen'),
+                  ),
+                  IconButton(
+                    tooltip: 'Verwerfen',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => _akteVerwerfen(a),
+                  ),
+                ],
+              ),
+            ),
+      ],
+    );
   }
 
   Future<void> _registerEinlesen() async {
@@ -7637,13 +7837,34 @@ class _BegehungPageState extends State<BegehungPage>
       ),
     );
     if (gewaehlt == null || !mounted) return;
-    final p = gewaehlt.parzellen.clamp(0, 700);
-    setState(() {
-      _vereinController.text = gewaehlt.protokollName;
-      _gesamtGaertenController.text = p == 0 ? '' : '$p';
-    });
-    _saveData();
-    _showMessage('${gewaehlt.kurzname} übernommen.');
+    final kennung = BegehungsAkten.kennungFuer(
+      sv: gewaehlt.svNummer,
+      verein: gewaehlt.protokollName,
+    );
+    // Kennung der geöffneten Begehung. Ohne Akte (ältere Daten oder noch
+    // kein Verein gewählt) wird sie aus dem Vereinsnamen bestimmt; ohne
+    // Vereinsnamen gehören die Eingaben zum gewählten Verein (kein Wechsel).
+    final offen = _vereinController.text.trim();
+    final aktuell = _aktenKennung.isNotEmpty
+        ? _aktenKennung
+        : offen.isEmpty
+        ? kennung
+        : BegehungsAkten.kennungFuer(
+            sv: _register.zuName(offen)?.svNummer ?? '',
+            verein: offen,
+          );
+    if (kennung == aktuell) {
+      _aktenKennung = kennung;
+      final p = gewaehlt.parzellen.clamp(0, 700);
+      setState(() {
+        _vereinController.text = gewaehlt.protokollName;
+        _gesamtGaertenController.text = p == 0 ? '' : '$p';
+      });
+      _saveData();
+      _showMessage('${gewaehlt.kurzname} übernommen.');
+      return;
+    }
+    await _akteWechseln(kennung: kennung, verein: gewaehlt);
   }
 
   Future<void> _personHinzufuegen() async {
@@ -7895,6 +8116,7 @@ class _BegehungPageState extends State<BegehungPage>
             ),
             const SizedBox(height: 12),
             _gesamtGaertenFeld(),
+            if (AppConfig.current.verbandsAusgabe) _buildOffeneBegehungen(),
           ],
         ),
       ),
@@ -7995,7 +8217,11 @@ class _BegehungPageState extends State<BegehungPage>
                   side: BorderSide(color: Colors.red.shade200),
                 ),
                 icon: const Icon(Icons.warning_amber_rounded),
-                label: const Text('Alles zurücksetzen'),
+                label: Text(
+                  AppConfig.current.verbandsAusgabe
+                      ? 'Geöffnete Begehung abschließen'
+                      : 'Alles zurücksetzen',
+                ),
               ),
             ],
           ),
