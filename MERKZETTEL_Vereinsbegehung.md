@@ -73,6 +73,36 @@ Repo: github.com/SVGSiegmar/Vereinsbegehung (Remote `origin`), Gartenbegehung al
   5. „Geöffnete Begehung abschließen“: Die Akte verschwindet.
   6. Eine geparkte Akte verwerfen.
 
+## 13.12.2026 (spät): Kacheln, Tablet-Aufteilung, Vorlage, Aufräumen (NICHT kompiliert, NICHT getestet)
+
+- **Fehlerbehebung:** Dialog-Eingabefelder werden erst nach dem Schließen freigegeben (`_spaeterFreigeben`). Vorher kam im Debug-Lauf der rote Fehler „_dependents.isEmpty“ bei Dateiname, Unterschrift und „Gartennummer ändern“. Derselbe Fehler steckt in der Gartenbegehung.
+- **`lib/kacheln.dart`** (`Kachel`, `Kachelplan`):
+  - je Parzelle eine Kachel mit lfd. Nummer, zugeordneter Gartennummer (auch über der Parzellenzahl, z. B. 62, 58A) und Tablet 1–4
+  - Position x/y für einen späteren Lageplan, noch ungenutzt
+  - gespeichert in `vereinsbegehung.kacheln` (Datensatz, Akte, Sicherung, Vorlage)
+- **Begehungsseite (Vereinsbegehung):**
+  - kompakter Kopf (Datum, Verein, Teilnehmer mit Personenkreis-Knopf, Vertreter) ohne das Feld Gesamtzahl (steht in den Einstellungen)
+  - statt Eingabefeld und Chips die Kachelkarte: Fortschritt (begangen, fertig, offen), Sortierung lfd. Nr. oder Gartennummer, „Nur Tablet n“ (die anderen werden blass), „Aufteilen“ (Tablet wählen, Kacheln antippen), „Kachel hinzufügen“
+  - Kachel antippen: Garten öffnen oder Nummer zuordnen. Lange drücken: Nummer korrigieren.
+  - Korrigieren geht nur bis zum Speichern des Gartens. Doppelte Nummern werden abgelehnt. Eine Zuordnung zu lösen geht nur ohne Einträge.
+- **Im Garten:**
+  - Umschalter „Ohne Mängel“ statt Knopf und Anzeige
+  - „Kachel n: Nummer korrigieren“ statt „Gartennummer ändern“
+- **Einstellungen:**
+  - neuer Bereich „Tablet und Vorlage“: Dieses Gerät ist Tablet 1–4 (Gerätespeicher `<storageKey>_tablet`), „Vorlage weitergeben“ (JSON mit `art: vereinsbegehung-vorlage`, ohne Gärten, über das Teilen-Fenster) und „Vorlage einlesen“ (öffnet bzw. legt die Akte an und übernimmt Aufteilung und Teilnehmer)
+  - Gesamtsicherung ausgeblendet; der Bereich heißt „Sicherungen“
+- **Punkteprotokoll:** In der Vereinsbegehung keine Mängelstatistik, dafür eine „Hilfe zur Bewertung“ (begangen, ohne Mängel in %) für den Punkt „Pflegezustand der Gärten“.
+- **Neue Tests:** `test/kacheln_test.dart`.
+- **Noch offen:** „Sicherungen zusammenführen“ übernimmt die Kacheln der anderen Tabletts noch nicht. Die Gärten kommen dazu, ihre Kachel bekommen sie über `fehlendeZuordnen` (erste freie Kachel, nicht unbedingt dieselbe lfd. Nr.). Das kommt in Schritt 4.
+- **Zu prüfen:**
+  1. Verein wählen: 98 Kacheln mit „–“.
+  2. Einstellungen › Tablet 1 wählen; „Aufteilen“, Tablet 1–4 wählen und Kacheln antippen; Rahmenfarben und Zähler prüfen.
+  3. Kachel antippen und 62 eintragen; noch eine Kachel mit 62 muss abgelehnt werden.
+  4. Ohne Mängel ein- und ausschalten.
+  5. Garten speichern: Danach kein Korrigieren mehr.
+  6. Sortierung umschalten, „Nur Tablet 1“.
+  7. Vorlage weitergeben, auf einem zweiten Gerät (oder nach einem Vereinswechsel) einlesen.
+
 ## Zu prüfen am Mac (vor dem ersten Push)
 
 1. `flutter pub get`, `flutter analyze`, `flutter test`, `flutter run -d macos`.

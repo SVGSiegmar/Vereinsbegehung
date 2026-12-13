@@ -34,6 +34,7 @@ import 'jahresabschluss.dart';
 import 'kopf_unterschriften.dart';
 import 'geraete_identitaet.dart';
 import 'dialog_ordner.dart';
+import 'kacheln.dart';
 import 'kgv_anbindung.dart';
 import 'modelle.dart';
 import 'svgcloud_anbindung.dart';
@@ -308,6 +309,21 @@ class _BegehungPageState extends State<BegehungPage>
   final BegehungsAkten _akten = BegehungsAkten();
   String _aktenKennung = '';
   List<AktenInfo> _aktenListe = [];
+  // Kacheln der geöffneten Begehung (lfd. Nr., Gartennummer, Tablet) und
+  // Einstellungen der Kachelansicht auf diesem Gerät.
+  Kachelplan _plan = Kachelplan();
+  int _meinTablet = 0;
+  bool _aufteilenModus = false;
+  int _aufteilenTablet = 1;
+  bool _nurMeinTablet = false;
+  bool _kachelnNachGarten = false;
+  static const List<Color> _tabletFarben = [
+    Color(0xFF9E9E9E),
+    Color(0xFF1D9E75),
+    Color(0xFF7F77DD),
+    Color(0xFFD85A30),
+    Color(0xFFD4537E),
+  ];
   // Zuschaltbare, frei beschreibbare Felder (Grunddaten des Vereins).
   final Zusatzfelder _zusatz = Zusatzfelder(
     vorgabenSchluessel: '${GartenbegehungApp.storageKey}_vereinsfelder',
@@ -1997,6 +2013,7 @@ class _BegehungPageState extends State<BegehungPage>
       daten['vereinsbegehung'] = {
         'akte': _aktenKennung,
         'vertreter': _vereinsvertreterController.text.trim(),
+        'kacheln': _plan.toJson(),
       };
     }
     return daten;
@@ -2044,6 +2061,11 @@ class _BegehungPageState extends State<BegehungPage>
       }
       if (clearFirst || _vereinsvertreterController.text.trim().isEmpty) {
         _vereinsvertreterController.text = (m['vertreter'] ?? '').toString();
+      }
+      if (clearFirst) {
+        _plan = Kachelplan.ausJson(m['kacheln']);
+      } else {
+        _plan.vorlageUebernehmen(Kachelplan.ausJson(m['kacheln']));
       }
     }
 
@@ -4005,6 +4027,7 @@ class _BegehungPageState extends State<BegehungPage>
     _teilnehmerController.clear();
     _gesamtGaertenController.clear();
     _vereinsvertreterController.clear();
+    _plan = Kachelplan();
     if (AppConfig.current.verbandsAusgabe) {
       await _akten.entfernen(_aktenKennung);
       _aktenKennung = '';
@@ -7551,7 +7574,21 @@ class _BegehungPageState extends State<BegehungPage>
     if (!AppConfig.current.verbandsAusgabe) return;
     await _register.laden();
     await _personenkreis.laden();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _meinTablet = (prefs.getInt(_tabletSchluessel) ?? 0).clamp(0, 4);
+    } catch (_) {}
     await _aktenListeLaden();
+  }
+
+  String get _tabletSchluessel => '${GartenbegehungApp.storageKey}_tablet';
+
+  Future<void> _meinTabletSetzen(int nr) async {
+    setState(() => _meinTablet = nr);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_tabletSchluessel, nr);
+    } catch (_) {}
   }
 
   /// Die Vereinsvertreter stehen im Datensatz der Begehung (auch in der
@@ -7608,6 +7645,7 @@ class _BegehungPageState extends State<BegehungPage>
     _teilnehmerAlt = '';
     _selectedGarden = '';
     _kopfSign.leeren();
+    _plan = Kachelplan();
   }
 
   /// Öffnet die Akte [kennung]: die geöffnete Begehung wird geparkt, die
@@ -7642,6 +7680,7 @@ class _BegehungPageState extends State<BegehungPage>
           _kopfOhneStempel = false;
           _vereinAlt = _vereinController.text.trim();
           _gesamtGaertenController.text = p == 0 ? '' : '$p';
+          _plan.anzahlSicherstellen(p);
         }
       }
       _aktenKennung = kennung;
@@ -8033,6 +8072,600 @@ class _BegehungPageState extends State<BegehungPage>
     ];
   }
 
+  // ------------------------------------------------------------------
+  // Vereinsbegehung: Kacheln, Tablet-Aufteilung, Vorlage (13.12.2026)
+  // ------------------------------------------------------------------
+
+  /// Kacheln passend zur Gesamtzahl und zu bereits erfassten Gärten.
+  void _kachelnAbgleichen() {
+    _plan.anzahlSicherstellen(_totalGardensCount);
+    _plan.fehlendeZuordnen(_gardenNumbers);
+  }
+
+  Future<void> _kachelAntippen(Kachel k) async {
+    if (_aufteilenModus) {
+      setState(() {
+        k.tablet = k.tablet == _aufteilenTablet ? 0 : _aufteilenTablet;
+      });
+      await _saveData();
+      return;
+    }
+    if (k.garten.isEmpty) {
+      await _kachelNummerVergeben(k);
+      return;
+    }
+    setState(() {
+      _selectedGarden = k.garten;
+      _ensureReview(k.garten);
+    });
+    await _saveData();
+  }
+
+  /// Gartennummer der Kachel zuordnen oder korrigieren. Korrigieren geht nur,
+  /// solange der Garten nicht gespeichert ist.
+  Future<void> _kachelNummerVergeben(Kachel k) async {
+    final alt = k.garten;
+    final altReview = alt.isEmpty ? null : _reviews[alt];
+    if (altReview != null && altReview.gesperrt) {
+      _showMessage(
+        'Garten $alt ist gespeichert; die Gartennummer lässt sich nicht mehr ändern.',
+      );
+      return;
+    }
+    final c = TextEditingController(text: alt);
+    final eingabe = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          alt.isEmpty
+              ? 'Gartennummer für Kachel ${k.lfd}'
+              : 'Gartennummer von Kachel ${k.lfd} korrigieren',
+        ),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(
+            labelText: 'Gartennummer am Garten, z. B. 42 oder 42 B',
+            border: OutlineInputBorder(),
+          ),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, c.text),
+            child: const Text('Übernehmen'),
+          ),
+        ],
+      ),
+    );
+    _spaeterFreigeben(c);
+    if (eingabe == null || !mounted) return;
+    final neu = gartennummerEinheitlich(eingabe);
+    if (neu == alt) return;
+    if (neu.isEmpty) {
+      if (altReview != null && altReview.hasContent) {
+        _showMessage(
+          'Garten $alt hat schon Einträge. Bitte die richtige Nummer eintragen '
+          'statt die Zuordnung zu löschen.',
+        );
+        return;
+      }
+      setState(() {
+        final r = _reviews.remove(alt);
+        if (r != null) _spaeterFreigeben(r.remarkController);
+        k.garten = '';
+        if (_selectedGarden == alt) _selectedGarden = '';
+      });
+      await _saveData();
+      return;
+    }
+    final andere = _plan.zuGarten(neu);
+    if (andere != null && andere.lfd != k.lfd) {
+      _showMessage('Gartennummer $neu ist schon Kachel ${andere.lfd} zugeordnet.');
+      return;
+    }
+    if (alt.isNotEmpty && _reviews.containsKey(neu)) {
+      _showMessage('Garten $neu ist bereits vorhanden.');
+      return;
+    }
+    setState(() {
+      if (altReview != null) {
+        _reviews.remove(alt);
+        altReview.number = neu;
+        _reviews[neu] = altReview;
+      } else {
+        _ensureReview(neu);
+      }
+      k.garten = neu;
+      _selectedGarden = neu;
+    });
+    await _saveData();
+  }
+
+  Future<void> _kachelHinzufuegen() async {
+    late Kachel k;
+    setState(() => k = _plan.hinzufuegen());
+    await _saveData();
+    _showMessage('Kachel ${k.lfd} hinzugefügt.');
+  }
+
+  Widget _kachelWidget(Kachel k) {
+    final review = k.garten.isEmpty ? null : _reviews[k.garten];
+    final status = review?.status;
+    final ausgewaehlt = k.garten.isNotEmpty && _selectedGarden == k.garten;
+    final scheme = Theme.of(context).colorScheme;
+    Color hintergrund = scheme.surface;
+    if (status == GardenStatus.finished) {
+      hintergrund = Colors.green.shade100;
+    } else if (review != null && review.hasContent) {
+      hintergrund = Colors.orange.shade100;
+    }
+    final rahmen = k.tablet == 0
+        ? scheme.outlineVariant
+        : _tabletFarben[k.tablet];
+    final gedimmt = _nurMeinTablet && _meinTablet != 0 && k.tablet != _meinTablet;
+    return Opacity(
+      opacity: gedimmt ? 0.35 : 1,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => _kachelAntippen(k),
+        onLongPress: _aufteilenModus ? null : () => _kachelNummerVergeben(k),
+        child: Container(
+          width: 66,
+          height: 58,
+          decoration: BoxDecoration(
+            color: hintergrund,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: ausgewaehlt ? scheme.primary : rahmen,
+              width: ausgewaehlt ? 3.5 : (k.tablet == 0 ? 1 : 2.5),
+            ),
+          ),
+          child: Stack(
+            children: [
+              Positioned(
+                left: 5,
+                top: 3,
+                child: Text(
+                  '${k.lfd}',
+                  style: const TextStyle(fontSize: 11, color: Colors.black54),
+                ),
+              ),
+              if (status == GardenStatus.finished)
+                Positioned(
+                  right: 4,
+                  top: 3,
+                  child: Icon(
+                    Icons.check_circle,
+                    size: 13,
+                    color: Colors.green.shade700,
+                  ),
+                ),
+              Align(
+                alignment: const Alignment(0, 0.45),
+                child: Text(
+                  k.garten.isEmpty ? '–' : k.garten,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight:
+                        k.garten.isEmpty ? FontWeight.normal : FontWeight.bold,
+                    color: k.garten.isEmpty ? Colors.black38 : null,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildKachelKarte() {
+    _kachelnAbgleichen();
+    final alle = _plan.sortiert(nachGarten: _kachelnNachGarten);
+    final sichtbar = _nurMeinTablet && _meinTablet != 0
+        ? alle.where((k) => k.tablet == _meinTablet).toList()
+        : alle;
+    final begangen = _plan.kacheln.where((k) {
+      final r = k.garten.isEmpty ? null : _reviews[k.garten];
+      return r != null && r.hasContent;
+    }).length;
+    final fertig = _plan.kacheln.where((k) {
+      final r = k.garten.isEmpty ? null : _reviews[k.garten];
+      return r != null && r.status == GardenStatus.finished;
+    }).length;
+    final verteilung = _plan.verteilung();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'Gärten: $begangen von ${_plan.anzahl} begangen · $fertig fertig · '
+                  '${_plan.anzahl - begangen} offen',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: const Text('Lfd. Nr.'),
+                  selected: !_kachelnNachGarten,
+                  onSelected: (_) => setState(() => _kachelnNachGarten = false),
+                ),
+                ChoiceChip(
+                  label: const Text('Gartennummer'),
+                  selected: _kachelnNachGarten,
+                  onSelected: (_) => setState(() => _kachelnNachGarten = true),
+                ),
+                if (_meinTablet != 0)
+                  FilterChip(
+                    label: Text('Nur Tablet $_meinTablet'),
+                    selected: _nurMeinTablet,
+                    onSelected: (v) => setState(() => _nurMeinTablet = v),
+                  ),
+                FilterChip(
+                  avatar: const Icon(Icons.grid_view, size: 18),
+                  label: const Text('Aufteilen'),
+                  selected: _aufteilenModus,
+                  onSelected: (v) => setState(() => _aufteilenModus = v),
+                ),
+                TextButton.icon(
+                  onPressed: _kachelHinzufuegen,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Kachel hinzufügen'),
+                ),
+              ],
+            ),
+            if (_aufteilenModus) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Tablet wählen und die Kacheln antippen, die es übernimmt. '
+                'Nochmals antippen hebt die Zuteilung auf.',
+                style: const TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (var t = 1; t <= 4; t++)
+                    ChoiceChip(
+                      avatar: CircleAvatar(
+                        radius: 7,
+                        backgroundColor: _tabletFarben[t],
+                      ),
+                      label: Text('Tablet $t (${verteilung[t]})'),
+                      selected: _aufteilenTablet == t,
+                      onSelected: (_) => setState(() => _aufteilenTablet = t),
+                    ),
+                  Chip(label: Text('nicht zugeteilt: ${verteilung[0]}')),
+                ],
+              ),
+            ],
+            const SizedBox(height: 10),
+            if (_plan.anzahl == 0)
+              const Text(
+                'Noch keine Kacheln: unter Einstellungen › Begangener Verein '
+                'einen Verein wählen oder die Gesamtzahl der Gärten eintragen.',
+              )
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [for (final k in sichtbar) _kachelWidget(k)],
+              ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                for (var t = 1; t <= 4; t++)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          border: Border.all(color: _tabletFarben[t], width: 2.5),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Tablet $t${t == _meinTablet ? ' (dieses Gerät)' : ''}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ],
+                  ),
+                const Text(
+                  'Antippen: Garten öffnen bzw. Nummer zuordnen · lange drücken: '
+                  'Nummer korrigieren',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Kompakter Kopf der Begehungsseite (Vereinsbegehung).
+  Widget _verbandKopf() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        Widget feld(double breite, Widget kind) => SizedBox(
+          width: breite > constraints.maxWidth ? constraints.maxWidth : breite,
+          child: kind,
+        );
+        return Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            feld(
+              160,
+              InkWell(
+                onTap: _pickDate,
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Datum',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  child: Text(DateFormat('dd.MM.yyyy').format(_datum)),
+                ),
+              ),
+            ),
+            feld(
+              440,
+              TextField(
+                controller: _vereinController,
+                readOnly: true,
+                decoration: const InputDecoration(
+                  labelText: 'Verein (Einstellungen › Begangener Verein)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ),
+            feld(
+              440,
+              TextField(
+                controller: _teilnehmerController,
+                decoration: InputDecoration(
+                  labelText: 'Teilnehmer Stadtverband',
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                  suffixIcon: IconButton(
+                    tooltip: 'Aus dem Personenkreis wählen',
+                    icon: const Icon(Icons.groups_outlined),
+                    onPressed: _teilnehmerAusPersonenkreis,
+                  ),
+                ),
+              ),
+            ),
+            feld(
+              440,
+              TextField(
+                controller: _vereinsvertreterController,
+                textCapitalization: TextCapitalization.words,
+                onChanged: (_) => _vertreterSpeichern(),
+                decoration: const InputDecoration(
+                  labelText: 'Anwesend für den Verein (ohne Einfluss auf die Bewertung)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// „Ohne Mängel“ als Umschalter (Vereinsbegehung).
+  Future<void> _ohneMaengelUmschalten(GardenReview review) async {
+    if (review.gesperrt) return;
+    if (review.checkedWithoutDefects && !review.hasDefects) {
+      setState(() {
+        review.checkedWithoutDefects = false;
+        if (!review.hasContent) review.status = GardenStatus.open;
+      });
+      await _saveData();
+      return;
+    }
+    await _markSelectedGardenWithoutDefects();
+  }
+
+  Widget _verbandGartenKnoepfe(GardenReview review) {
+    final kachel = _plan.zuGarten(review.number);
+    final ohne = review.checkedWithoutDefects && !review.hasDefects;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        FilterChip(
+          avatar: Icon(ohne ? Icons.verified : Icons.verified_outlined, size: 18),
+          label: const Text('Ohne Mängel'),
+          selected: ohne,
+          onSelected: review.gesperrt ? null : (_) => _ohneMaengelUmschalten(review),
+        ),
+        if (kachel != null)
+          OutlinedButton.icon(
+            onPressed: review.gesperrt ? null : () => _kachelNummerVergeben(kachel),
+            icon: const Icon(Icons.edit, size: 18),
+            label: Text('Kachel ${kachel.lfd}: Nummer korrigieren'),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _vorlageWeitergeben() async {
+    if (_vereinController.text.trim().isEmpty) {
+      _showMessage('Zuerst unter „Begangener Verein“ einen Verein wählen.');
+      return;
+    }
+    try {
+      _kachelnAbgleichen();
+      if (_aktenKennung.isEmpty) {
+        _aktenKennung = BegehungsAkten.kennungFuer(
+          sv: _register.zuName(_vereinController.text)?.svNummer ?? '',
+          verein: _vereinController.text,
+        );
+      }
+      final daten = _buildBackupData();
+      daten['reviews'] = <dynamic>[];
+      daten['art'] = 'vereinsbegehung-vorlage';
+      final docs = await getApplicationDocumentsDirectory();
+      final ordner = Directory('${docs.path}${Platform.pathSeparator}vorlagen');
+      if (!await ordner.exists()) await ordner.create(recursive: true);
+      final name =
+          'Vorlage_${sicheresDateiTeil(_vereinController.text.trim())}_'
+          '${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.json';
+      final datei = File('${ordner.path}${Platform.pathSeparator}$name');
+      await datei.writeAsString(jsonEncode(daten), flush: true);
+      await _saveData();
+      await _dateiTeilen(datei, mime: 'application/json');
+    } catch (e) {
+      _showMessage('Die Vorlage ließ sich nicht erstellen: $e');
+    }
+  }
+
+  Future<void> _vorlageEinlesen() async {
+    final picked = await FilePicker.pickFiles(
+      type: FileType.any,
+      dialogTitle: 'Vorlage der Vereinsbegehung einlesen',
+    );
+    if (picked.isEmpty || !mounted) return;
+    Map<String, dynamic> d;
+    try {
+      d = Map<String, dynamic>.from(
+        jsonDecode(utf8.decode(await picked.single.readAsBytes())) as Map,
+      );
+    } catch (_) {
+      _showMessage('Die Datei ist keine Vorlage der Vereinsbegehung.');
+      return;
+    }
+    if (d['art'] != 'vereinsbegehung-vorlage') {
+      _showMessage('Die Datei ist keine Vorlage der Vereinsbegehung.');
+      return;
+    }
+    final vb = d['vereinsbegehung'];
+    final m = vb is Map ? vb : const {};
+    var kennung = (m['akte'] ?? '').toString();
+    if (kennung.isEmpty) {
+      kennung = BegehungsAkten.kennungFuer(verein: (d['verein'] ?? '').toString());
+    }
+    final vorlage = Kachelplan.ausJson(m['kacheln']);
+    if (kennung.isNotEmpty && kennung == _aktenKennung) {
+      setState(() {
+        _plan.vorlageUebernehmen(vorlage);
+        if (_teilnehmerController.text.trim().isEmpty) {
+          _teilnehmerController.text = (d['teilnehmer'] ?? '').toString();
+        }
+      });
+      await _saveData();
+      _showMessage('Aufteilung aus der Vorlage übernommen.');
+      return;
+    }
+    try {
+      await _laufendeAkteParken();
+    } catch (e) {
+      _showMessage('Die geöffnete Begehung ließ sich nicht ablegen: $e');
+      return;
+    }
+    final vorhanden = await _akten.laden(kennung);
+    _isLoadingData = true;
+    try {
+      if (vorhanden != null) {
+        _applyBackupData(vorhanden, clearFirst: true);
+        _plan.vorlageUebernehmen(vorlage);
+      } else {
+        _applyBackupData(d, clearFirst: true);
+      }
+      _aktenKennung = kennung;
+    } finally {
+      _isLoadingData = false;
+    }
+    await _begehungsIdsSicherstellen();
+    await _saveData();
+    await _aktenListeLaden();
+    if (!mounted) return;
+    setState(() {});
+    _showMessage('Vorlage für ${_vereinController.text.trim()} eingelesen.');
+  }
+
+  Widget _buildTabletKarte() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Dieses Gerät ist'),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('kein Tablet'),
+                  selected: _meinTablet == 0,
+                  onSelected: (_) => _meinTabletSetzen(0),
+                ),
+                for (var t = 1; t <= 4; t++)
+                  ChoiceChip(
+                    avatar: CircleAvatar(radius: 7, backgroundColor: _tabletFarben[t]),
+                    label: Text('Tablet $t'),
+                    selected: _meinTablet == t,
+                    onSelected: (_) => _meinTabletSetzen(t),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Vorlage: Ein Tablet legt Verein, Teilnehmer und die Aufteilung der '
+              'Kacheln fest und gibt sie als Datei an die anderen weiter. Die '
+              'anderen lesen sie ein und haben dieselbe Aufteilung.',
+              style: TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: _vorlageWeitergeben,
+                  icon: const Icon(Icons.ios_share),
+                  label: const Text('Vorlage weitergeben'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _vorlageEinlesen,
+                  icon: const Icon(Icons.file_open_outlined),
+                  label: const Text('Vorlage einlesen'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _gesamtGaertenFeld() {
     return TextField(
       controller: _gesamtGaertenController,
@@ -8175,6 +8808,15 @@ class _BegehungPageState extends State<BegehungPage>
         ),
         if (AppConfig.current.verbandsAusgabe)
           SvgEinstellungsBereich(
+            id: 'tablet',
+            titel: 'Tablet und Vorlage',
+            untertitel: 'Nummer dieses Geräts, Aufteilung weitergeben',
+            symbol: Icons.tablet_android_outlined,
+            kurz: 'Tablet',
+            inhalt: _buildTabletKarte(),
+          ),
+        if (AppConfig.current.verbandsAusgabe)
+          SvgEinstellungsBereich(
             id: 'personen',
             titel: 'Personenkreis',
             untertitel: 'Personen des Stadtverbands für die Teilnehmerliste',
@@ -8235,15 +8877,21 @@ class _BegehungPageState extends State<BegehungPage>
         ),
         SvgEinstellungsBereich(
           id: 'sicherung',
-          titel: 'Sicherungen und Gesamtsicherung',
-          untertitel: 'Gesamtsicherung aller Apps, Sicherung der Begehungen',
+          titel: AppConfig.current.verbandsAusgabe ? 'Sicherungen' : 'Sicherungen und Gesamtsicherung',
+          untertitel: AppConfig.current.verbandsAusgabe
+              ? 'Sicherung der geöffneten Begehung erstellen, einspielen, zusammenführen'
+              : 'Gesamtsicherung aller Apps, Sicherung der Begehungen',
           symbol: Icons.backup_outlined,
           kurz: 'Sicherungen',
           inhalt: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildKgvKarte(teil: 'gesamtsicherung'),
-              const SizedBox(height: 16),
+              // Vereinsbegehung: nicht im Speicherordner der vier Apps,
+              // deshalb keine Gesamtsicherung.
+              if (!AppConfig.current.verbandsAusgabe) ...[
+                _buildKgvKarte(teil: 'gesamtsicherung'),
+                const SizedBox(height: 16),
+              ],
               const Text('Datensicherung',
                   style: TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
@@ -9030,6 +9678,9 @@ class _BegehungPageState extends State<BegehungPage>
                   padding: const EdgeInsets.all(12),
                   child: Column(
                     children: [
+                      if (AppConfig.current.verbandsAusgabe)
+                        _verbandKopf()
+                      else
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -9107,8 +9758,10 @@ class _BegehungPageState extends State<BegehungPage>
                         ],
                       ),
                       const SizedBox(height: 12),
-                      _gesamtGaertenFeld(),
-                      const SizedBox(height: 12),
+                      if (!AppConfig.current.verbandsAusgabe) ...[
+                        _gesamtGaertenFeld(),
+                        const SizedBox(height: 12),
+                      ],
                       LayoutBuilder(
                         builder: (context, constraints) {
                           final columns = constraints.maxWidth >= 1100
@@ -9192,6 +9845,9 @@ class _BegehungPageState extends State<BegehungPage>
                 ),
               ),
               const SizedBox(height: 12),
+              if (AppConfig.current.verbandsAusgabe)
+                _buildKachelKarte()
+              else
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(12),
@@ -9383,6 +10039,9 @@ class _BegehungPageState extends State<BegehungPage>
                           _buildBegehungsKopf(selectedReview),
                         ],
                         const SizedBox(height: 8),
+                        if (AppConfig.current.verbandsAusgabe)
+                          _verbandGartenKnoepfe(selectedReview)
+                        else
                         Row(
                           children: [
                             Expanded(
@@ -9406,7 +10065,8 @@ class _BegehungPageState extends State<BegehungPage>
                             ),
                           ],
                         ),
-                        if (selectedReview.checkedWithoutDefects &&
+                        if (!AppConfig.current.verbandsAusgabe &&
+                            selectedReview.checkedWithoutDefects &&
                             !selectedReview.hasDefects) ...[
                           const SizedBox(height: 8),
                           const Chip(
@@ -9651,6 +10311,21 @@ class _BegehungPageState extends State<BegehungPage>
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
+        if (AppConfig.current.verbandsAusgabe)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.info_outline),
+              title: const Text('Hilfe zur Bewertung'),
+              subtitle: Text(
+                '$_begangenAnzahl von $_totalGardensCount Gärten begangen, davon '
+                '$_gardensWithoutDefects ohne Mängel '
+                '(${_prozentDe(_ohneMaengelAnzeige)} %) – Grundlage für '
+                '„Pflegezustand der Gärten“. Die Mängelstatistik steht in der '
+                'Übersicht.',
+              ),
+            ),
+          ),
+        if (!AppConfig.current.verbandsAusgabe) ...[
         Card(
           child: ListTile(
             title: const Text('Gesamtübersicht der Anlage'),
@@ -9682,6 +10357,7 @@ class _BegehungPageState extends State<BegehungPage>
             ),
           ),
         ),
+        ],
         const SizedBox(height: 12),
         ..._protocolSections.map((section) {
           return Card(
