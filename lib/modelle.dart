@@ -109,8 +109,13 @@ class Nachkontrolle {
   };
 
   static Nachkontrolle fromJson(Map<String, dynamic> json) {
+    // Neu gespeicherte Nachkontrollen haben immer ein lesbares Datum; ein
+    // unlesbares gibt es nur im Altbestand. Dann gilt der Zeitpunkt des
+    // Speicherns, ersatzweise heute.
+    final zeit = (json['gespeichertAm'] ?? '').toString();
     final n = Nachkontrolle(
       datum: DateTime.tryParse((json['datum'] ?? '').toString()) ??
+          DateTime.tryParse(zeit) ??
           DateTime.now(),
       pruefer: (json['pruefer'] ?? '').toString(),
     );
@@ -118,10 +123,7 @@ class Nachkontrolle {
       ((json['behoben'] as List<dynamic>?) ?? []).map((e) => e.toString()),
     );
     n.unterschriften = Unterschriften.fromJson(json['unterschriften']);
-    final zeit = json['gespeichertAm'] as String?;
-    n.gespeichertAm = zeit == null || zeit.isEmpty
-        ? null
-        : DateTime.tryParse(zeit);
+    n.gespeichertAm = zeit.isEmpty ? null : DateTime.tryParse(zeit);
     return n;
   }
 }

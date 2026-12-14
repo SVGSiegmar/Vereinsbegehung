@@ -99,4 +99,24 @@ void main() {
     expect(gelesen.label, 'Wasseruhr');
     expect(gelesen.isDefault, isTrue);
   });
+
+  test('Nachkontrolle: unlesbares Datum nimmt den Zeitpunkt des Speicherns', () {
+    final n = Nachkontrolle.fromJson({
+      'datum': 'kaputt',
+      'pruefer': 'A',
+      'gespeichertAm': '2026-06-02T10:00:00.000',
+    });
+
+    expect(n.datum, DateTime(2026, 6, 2, 10));
+    expect(n.gespeichert, isTrue);
+  });
+
+  test('Nachkontrolle: gültiges Datum bleibt, auch mit anderem Speicherzeitpunkt', () {
+    final n = Nachkontrolle.fromJson({
+      'datum': '2026-05-03T00:00:00.000',
+      'gespeichertAm': '2026-06-02T10:00:00.000',
+    });
+
+    expect(n.datum, DateTime(2026, 5, 3));
+  });
 }

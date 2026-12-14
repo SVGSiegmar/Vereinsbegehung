@@ -2973,8 +2973,8 @@ class _BegehungPageState extends State<BegehungPage>
         ),
         content: Text(
           anzahl == 1
-              ? 'Die Gärten aus der Sicherung werden zu den vorhandenen Daten hinzugefügt. Wenn eine Gartennummer bereits vorhanden ist, kannst du sie überspringen oder überschreiben.'
-              : 'Die Gärten aus den Sicherungen werden nacheinander (älteste zuerst) zu den vorhandenen Daten hinzugefügt. Wenn eine Gartennummer bereits vorhanden ist, kannst du sie überspringen oder überschreiben; beim Überschreiben gilt am Ende die neueste Sicherung.',
+              ? 'Die Gärten aus der Sicherung werden zu den vorhandenen Daten hinzugefügt. Wenn eine Gartennummer bereits vorhanden ist, kannst du sie überspringen oder überschreiben. Abgeschlossene Gärten werden nie durch eine Kopie oder ältere Fassung ersetzt.'
+              : 'Die Gärten aus den Sicherungen werden nacheinander (älteste zuerst) zu den vorhandenen Daten hinzugefügt. Wenn eine Gartennummer bereits vorhanden ist, kannst du sie überspringen oder überschreiben; beim Überschreiben gilt am Ende die neueste Sicherung. Abgeschlossene Gärten werden nie durch eine Kopie oder ältere Fassung ersetzt.',
         ),
         actions: [
           TextButton(
@@ -3093,7 +3093,7 @@ class _BegehungPageState extends State<BegehungPage>
           continue;
         }
         final lokal = _reviews[number];
-        if (lokal != null && lokal.gesperrt && !review.gesperrt) {
+        if (lokal != null && !gartenErsetzbar(lokal, review)) {
           review.remarkController.dispose();
           skipped++;
           continue;

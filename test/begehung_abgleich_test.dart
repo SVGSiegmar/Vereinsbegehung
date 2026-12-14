@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gartenbegehung_app/begehung_abgleich.dart';
+import 'package:gartenbegehung_app/modelle.dart';
 
 void main() {
   group('geraetAbgleichFaellig', () {
@@ -163,6 +164,79 @@ void main() {
       expect(t, contains('Auf diesem Tablet liegt 1 Begehung. Sie gehört nicht zur Gesamtsicherung'));
       expect(t, contains('Sie bleibt beim Zurückspielen unverändert und wird danach wieder in der SVGCloud abgelegt'));
       expect(t, contains('Soll auch das Tablet den Stand der Sicherung bekommen'));
+    });
+  });
+
+  group('gartenErsetzbar', () {
+    GardenReview garten({
+      required String id,
+      bool fertig = false,
+      int nachkontrollen = 0,
+    }) {
+      final r = GardenReview(number: '7')
+        ..id = id
+        ..status = fertig ? GardenStatus.finished : GardenStatus.inProgress;
+      for (var i = 0; i < nachkontrollen; i++) {
+        r.nachkontrollen.add(
+          Nachkontrolle(datum: DateTime(2026, 6, 1 + i))
+            ..gespeichertAm = DateTime(2026, 6, 1 + i, 12),
+        );
+      }
+      return r;
+    }
+
+    test('Ein nicht abgeschlossener Garten darf ersetzt werden', () {
+      expect(gartenErsetzbar(garten(id: 'a'), garten(id: 'b')), isTrue);
+      expect(
+        gartenErsetzbar(garten(id: 'a'), garten(id: 'a', fertig: true)),
+        isTrue,
+      );
+    });
+
+    test('Ein abgeschlossener Garten wird nicht durch offenen ersetzt', () {
+      expect(
+        gartenErsetzbar(garten(id: 'a', fertig: true), garten(id: 'a')),
+        isFalse,
+      );
+    });
+
+    test('Eine Kopie oder ältere Fassung ersetzt ihn nie', () {
+      final lokal = garten(id: 'a', fertig: true, nachkontrollen: 1);
+      expect(
+        gartenErsetzbar(lokal, garten(id: 'a', fertig: true, nachkontrollen: 1)),
+        isFalse,
+      );
+      expect(
+        gartenErsetzbar(lokal, garten(id: 'a', fertig: true)),
+        isFalse,
+      );
+    });
+
+    test('Eine andere Begehung desselben Gartens ersetzt ihn nie', () {
+      expect(
+        gartenErsetzbar(
+          garten(id: 'a', fertig: true),
+          garten(id: 'b', fertig: true, nachkontrollen: 2),
+        ),
+        isFalse,
+      );
+      expect(
+        gartenErsetzbar(
+          garten(id: '', fertig: true),
+          garten(id: '', fertig: true, nachkontrollen: 2),
+        ),
+        isFalse,
+      );
+    });
+
+    test('Dieselbe Begehung mit mehr Nachkontrollen ersetzt ihn', () {
+      expect(
+        gartenErsetzbar(
+          garten(id: 'a', fertig: true),
+          garten(id: 'a', fertig: true, nachkontrollen: 1),
+        ),
+        isTrue,
+      );
     });
   });
 }
