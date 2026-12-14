@@ -40,6 +40,7 @@ import 'handbuch_seite.dart';
 import 'nutzungsbedingungen.dart';
 import 'programm_stand.dart';
 import 'protokoll_pdf.dart';
+import 'punkte_eingabe.dart';
 import 'schriftgroesse.dart';
 import 'sicherung_dateien.dart';
 import 'sicherung_daten.dart';
@@ -404,6 +405,10 @@ class _BegehungPageState extends State<BegehungPage>
   String get _geraeteName => _ident.name;
 
   int _begehungenOffen = 0;
+
+  /// Wird bei Zurücksetzen und Sicherung-Einspielen erhöht, damit die
+  /// Eingabefelder des Punkteprotokolls ihre Werte neu übernehmen.
+  int _protokollVersion = 0;
 
   /// Dateien mit Änderungen, die auf die SVGCloud warten.
   int _cloudWartend = 0;
@@ -1613,33 +1618,7 @@ class _BegehungPageState extends State<BegehungPage>
     ),
   ];
 
-  final List<String> _defectFields = const [
-    '1/3 Wirtschaft fehlt',
-    'Zu hohe Hecke am Weg',
-    'Zu hohe Innenhecke',
-    'Beete fehlen',
-    'Obstbäume fehlen',
-    'Waldbäume/ Koniferen vorhanden',
-    'Bäume zu hoch',
-    'Außenrabatte verwildert',
-    'Swimmingpool eingelassen',
-    'Rasenfläche zu groß',
-    'Garten verwildert',
-    'herumliegendes Fallobst vom letzten Jahr',
-    'herumliegendes Schnittgut/organische Reste',
-    'kein erfolgter Rasenschnitt (kniehoch)',
-    'flächige Verunkrautung',
-    'Überwuchs von Pflanzen/ Bäume zur Nachbarparzelle',
-    'Vermüllung der Parzelle',
-    'unzulässige Bebauung und Versiegelung von Flächen',
-    'Laubenanbau neu',
-    'Solaranlage vorhanden',
-    'Invasive Pflanzen vorhanden',
-    'flächig mit Wurzelunkräutern verkrautete Gemüsebeete',
-    'verkrautete Flächen vor der Parzelle',
-    'keine Bewirtschaftung von Gemüsebeeten',
-    'blühende und aussamende Wildvegetation (z.B. Baumsämlinge, Wildpflanzen, Unkräuter,….)',
-  ];
+  final List<String> _defectFields = kStandardMaengel;
 
   @override
   void initState() {
@@ -2012,6 +1991,7 @@ class _BegehungPageState extends State<BegehungPage>
     _kopfSign.ausSicherung(data);
 
     protokollPunkteLesen(data, _protocolSections);
+    _protokollVersion++;
 
     for (final review in gaertenAusSicherung(data)) {
       review.remarkController.addListener(_saveData);
@@ -3962,6 +3942,7 @@ class _BegehungPageState extends State<BegehungPage>
         item.currentPoints = 0;
       }
     }
+    _protokollVersion++;
 
     _vereinController.clear();
     _teilnehmerController.clear();
@@ -9057,10 +9038,17 @@ class _BegehungPageState extends State<BegehungPage>
                       const SizedBox(width: 8),
                       Expanded(
                         child: TextFormField(
+                          key: ValueKey(
+                            'punkte_${_protokollVersion}_${section.title}_${item.label}',
+                          ),
                           initialValue: item.currentPoints == 0
                               ? ''
                               : '${item.currentPoints}',
                           keyboardType: TextInputType.number,
+                          inputFormatters: <TextInputFormatter>[
+                            FilteringTextInputFormatter.digitsOnly,
+                            PunkteGrenzeFormatter(item.maxPoints),
+                          ],
                           decoration: const InputDecoration(
                             labelText: 'Ist',
                             border: OutlineInputBorder(),
@@ -9068,8 +9056,8 @@ class _BegehungPageState extends State<BegehungPage>
                           onChanged: (value) {
                             final parsed = int.tryParse(value) ?? 0;
                             setState(() {
-                              item.currentPoints = parsed.clamp(
-                                0,
+                              item.currentPoints = punkteBegrenzen(
+                                parsed,
                                 item.maxPoints,
                               );
                             });

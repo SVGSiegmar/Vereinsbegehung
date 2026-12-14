@@ -126,37 +126,41 @@ class Nachkontrolle {
   }
 }
 
+/// Die festen Mängel der Gartenbegehung (Reihenfolge = Reihenfolge in Liste
+/// und PDF). Wird von den Gartenbewertungen und der Oberfläche gemeinsam
+/// benutzt, damit die beiden Listen nie auseinanderlaufen.
+const List<String> kStandardMaengel = [
+  '1/3 Wirtschaft fehlt',
+  'Zu hohe Hecke am Weg',
+  'Zu hohe Innenhecke',
+  'Beete fehlen',
+  'Obstbäume fehlen',
+  'Waldbäume/ Koniferen vorhanden',
+  'Bäume zu hoch',
+  'Außenrabatte verwildert',
+  'Swimmingpool eingelassen',
+  'Rasenfläche zu groß',
+  'Garten verwildert',
+  'herumliegendes Fallobst vom letzten Jahr',
+  'herumliegendes Schnittgut/organische Reste',
+  'kein erfolgter Rasenschnitt (kniehoch)',
+  'flächige Verunkrautung',
+  'Überwuchs von Pflanzen/ Bäume zur Nachbarparzelle',
+  'Vermüllung der Parzelle',
+  'unzulässige Bebauung und Versiegelung von Flächen',
+  'Laubenanbau neu',
+  'Solaranlage vorhanden',
+  'Invasive Pflanzen vorhanden',
+  'flächig mit Wurzelunkräutern verkrautete Gemüsebeete',
+  'verkrautete Flächen vor der Parzelle',
+  'keine Bewirtschaftung von Gemüsebeeten',
+  'blühende und aussamende Wildvegetation (z.B. Baumsämlinge, Wildpflanzen, Unkräuter,….)',
+];
+
 class GardenReview {
   GardenReview({required this.number})
     : defects = {
-        for (final key in const [
-          '1/3 Wirtschaft fehlt',
-          'Zu hohe Hecke am Weg',
-          'Zu hohe Innenhecke',
-          'Beete fehlen',
-          'Obstbäume fehlen',
-          'Waldbäume/ Koniferen vorhanden',
-          'Bäume zu hoch',
-          'Außenrabatte verwildert',
-          'Swimmingpool eingelassen',
-          'Rasenfläche zu groß',
-          'Garten verwildert',
-          'herumliegendes Fallobst vom letzten Jahr',
-          'herumliegendes Schnittgut/organische Reste',
-          'kein erfolgter Rasenschnitt (kniehoch)',
-          'flächige Verunkrautung',
-          'Überwuchs von Pflanzen/ Bäume zur Nachbarparzelle',
-          'Vermüllung der Parzelle',
-          'unzulässige Bebauung und Versiegelung von Flächen',
-          'Laubenanbau neu',
-          'Solaranlage vorhanden',
-          'Invasive Pflanzen vorhanden',
-          'flächig mit Wurzelunkräutern verkrautete Gemüsebeete',
-          'verkrautete Flächen vor der Parzelle',
-          'keine Bewirtschaftung von Gemüsebeeten',
-          'blühende und aussamende Wildvegetation (z.B. Baumsämlinge, Wildpflanzen, Unkräuter,….)',
-        ])
-          key: false,
+        for (final key in kStandardMaengel) key: false,
       };
 
   factory GardenReview.fromJson(Map<String, dynamic> json) {
