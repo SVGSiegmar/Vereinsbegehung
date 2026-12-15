@@ -151,6 +151,26 @@ Repo: github.com/SVGSiegmar/Vereinsbegehung (Remote `origin`), Gartenbegehung al
   - ZIP `…_Tablet-1_garten_protokolle_….zip`, darin `Vereinsbegehung_SV113_Fasanenaue_Garten-62.pdf`
   - Vorlage `Vereinsbegehung_SV113_Fasanenaue_Vorlage_….json`
 
+## 15.12.2026: Stufe A – Datenordner bzw. WebDAV für den Verband (NICHT kompiliert, NICHT getestet)
+
+- Anforderung (Siegmar): Begehungen werden dauerhaft und automatisch auf der NAS in passende Unterordner abgelegt, wie bei den anderen Apps, ohne Zutun der Benutzer. Andere Verbände müssen das ohne Umschweife nutzen können. Die Tabletts gleichen nur im WLAN der Geschäftsstelle ab; WebDAV ist auf der DS224+ installiert.
+- Die **Ordnerwahl** (Betriebsart: SVGCloud/WebDAV, Gemeinsamer Ordner, Nur auf diesem Gerät) ist in der Vereinsbegehung wieder eingeblendet; die Kacheltexte sind verbandsgerecht. Beim ersten Start bleibt es ohne Frage bei „Nur auf diesem Gerät“.
+- **Inhaber des Ordners ist der Verband** (`_ordnerInhaber` = `organizationName`), nicht der begangene Verein: Vereinsprüfung, Beitreten, Anlegen und Stand-Stempel nutzen ihn. Der Vereinsname im Feld wird beim Beitreten bzw. Verbinden nie aus dem Ordner überschrieben, und es wird nie nach einem Vereinsnamen gefragt. Der Vereinsdaten-Abgleich (`_vereinsdatenAbgleichen`) ist aus. Vorschlag für einen neuen WebDAV-Ordner: „Vereinsbegehung“.
+- **Begehungen:** Sie bleiben wie bei allen Apps unter `begehungen/<Jahr>/<Kennung>/` (Kennungen sind eindeutig, jede Begehung trägt ihren Verein). Übernommen werden aus dem Ordner nur die des geöffneten Vereins.
+- **Protokolle:** `dokumente/Vereinsbegehung/<SV-Nr Kurzname>/Parzelle <Nr>/Begehung_<Nr>_<Datum>.pdf` (`_vereinsOrdnerName`), damit gleiche Parzellennummern verschiedener Vereine getrennt bleiben.
+- „Verein und Gärten laden“ (aus der Kleingartenverwaltung) ist ausgeblendet; die Vereine kommen aus dem Register.
+- **Hinweise:**
+  - Den Ordner am besten verbinden, bevor auf dem Gerät Begehungen erfasst sind; sonst fragt die App einmal, ob der vorhandene Inhalt mitgenommen werden soll.
+  - Geparkte Akten liegen weiter nur auf dem Gerät.
+  - Texte der Dialoge „Anderer Verein“ bzw. „Beitreten“ sprechen noch vom Verein.
+- **Offen, Stufe B:** Kacheln, Punkte, Teilnehmer und Vertreter je Akte über den Ordner abgleichen (ersetzt das Zusammenführen von Hand); Gesamtprotokoll im Vereinsordner ablegen; Verbandsname einstellbar für andere Verbände.
+- **Zu prüfen:**
+  - `flutter analyze`, `flutter test`, `flutter run -d macos`
+  - Am Mac die NAS-Freigabe als „Gemeinsamer Ordner“ wählen und neu anlegen: Der Ordner trägt den Verbandsnamen, der Vereinsname im Feld bleibt.
+  - Einen Garten erfassen und speichern: Unter `begehungen/…` liegt die Begehung, unter `dokumente/Vereinsbegehung/SV… /Parzelle …/` das PDF.
+  - Am Tablet „SVGCloud / WebDAV“ mit der NAS-Adresse verbinden und beitreten.
+  - Einen anderen Verein öffnen: Es kommen keine fremden Gärten aus dem Ordner.
+
 ## Zu prüfen am Mac (vor dem ersten Push)
 
 1. `flutter pub get`, `flutter analyze`, `flutter test`, `flutter run -d macos`.

@@ -151,13 +151,17 @@ class BetriebsartKacheln extends StatelessWidget {
           art: 'svgcloud',
           icon: Icons.cloud_outlined,
           titel: SvgCloudTexte.kachelTitel,
-          text: SvgCloudTexte.kachelText,
+          text: AppConfig.current.verbandsAusgabe
+              ? 'SVGCloud oder eigene NAS per WebDAV – der Weg für die Tabletts.'
+              : SvgCloudTexte.kachelText,
         ),
         _kachel(
           art: 'ordner',
           icon: Icons.folder_shared_outlined,
           titel: 'Gemeinsamer Ordner (NAS, FRITZ!Box, Cloud-Ordner)',
-          text: 'Eigener Ordner des Vereins, den mehrere Geräte nutzen.',
+          text: AppConfig.current.verbandsAusgabe
+              ? 'Ordner des Verbands auf der NAS, am Mac oder PC eingebunden.'
+              : 'Eigener Ordner des Vereins, den mehrere Geräte nutzen.',
         ),
         _kachel(
           art: 'lokal',
@@ -959,6 +963,14 @@ class _BegehungPageState extends State<BegehungPage>
             continue;
           }
           final b = Map<String, dynamic>.from(beste['begehung'] as Map);
+          // Vereinsbegehung: Der Ordner enthält die Begehungen aller Vereine;
+          // übernommen werden nur die des geöffneten Vereins.
+          if (AppConfig.current.verbandsAusgabe) {
+            final offen = _vereinController.text.trim();
+            if (offen.isEmpty || (b['verein'] ?? '').toString().trim() != offen) {
+              continue;
+            }
+          }
           final nummer = gartennummerEinheitlich((b['number'] ?? '').toString());
           if (nummer.isEmpty) continue;
           final lokal = _reviews[nummer];
@@ -2172,7 +2184,7 @@ class _BegehungPageState extends State<BegehungPage>
       final prefs = await SharedPreferences.getInstance();
       final ergebnis = await VereinsPruefung.pruefen(
         ordner,
-        eigenerVereinsname: _vereinController.text.trim(),
+        eigenerVereinsname: _ordnerInhaber,
         eigeneKennung: prefs.getString(_vereinKennungSchluessel) ?? '',
       );
       if (!ergebnis.darfWeiter) return false;
@@ -2187,7 +2199,7 @@ class _BegehungPageState extends State<BegehungPage>
     try {
       final prefs = await SharedPreferences.getInstance();
       final ergebnis = await _kgv.cloud.vereinPruefen(
-        eigenerVereinsname: _vereinController.text.trim(),
+        eigenerVereinsname: _ordnerInhaber,
         eigeneKennung: prefs.getString(_vereinKennungSchluessel) ?? '',
       );
       if (!ergebnis.darfWeiter) return false;
@@ -2293,7 +2305,7 @@ class _BegehungPageState extends State<BegehungPage>
           await stand.stempeln(
             ort: _kgv.aktiv ? _standOrt() : '',
             kennung: alt,
-            verein: _vereinController.text.trim(),
+            verein: _ordnerInhaber,
             betriebsart: _kgv.aktiv ? 'gemeinsam' : null,
           );
         }
@@ -2361,7 +2373,7 @@ class _BegehungPageState extends State<BegehungPage>
     final stand = await _stand();
     final ort = _standOrt();
     final k = (erg.imOrdner?.kennung ?? '').trim();
-    final name = _vereinController.text.trim();
+    final name = _ordnerInhaber;
     if (await _lokaleKopieLeer()) {
       // Nichts zu schützen: ab jetzt gehört der (leere) Bestand zu diesem Ordner.
       final s = await stand.lesen();
@@ -2440,7 +2452,7 @@ class _BegehungPageState extends State<BegehungPage>
   }) async {
     try {
       final stand = await _stand();
-      final name = _vereinController.text.trim();
+      final name = _ordnerInhaber;
       final anzeige = cloud ? 'der SVGCloud' : 'dem gemeinsamen Datenordner';
       Future<void> zuordnen() =>
           _standZuordnen(stand, standOrt, kennung, name, anzeige);
@@ -2575,7 +2587,7 @@ class _BegehungPageState extends State<BegehungPage>
           if (await f.exists()) await f.delete();
         } catch (_) {}
       }
-      if (name.isNotEmpty) _vereinController.text = name;
+      if (name.isNotEmpty && !AppConfig.current.verbandsAusgabe) _vereinController.text = name;
       await _saveData();
       await _standZuordnen(stand, standOrt, kennung, name, anzeigeOrt);
       _ordnerNeuLadenOffen = true;
@@ -5155,6 +5167,9 @@ class _BegehungPageState extends State<BegehungPage>
   /// das Vereinslogo liest sie ohnehin aus logos/. Eine neu dazugenommene
   /// Gartenbegehung übernimmt den Namen, ohne dass er neu eingetippt wird.
   Future<void> _vereinsdatenAbgleichen() async {
+    // Vereinsbegehung: der Ordner gehört dem Verband; der Name des begangenen
+    // Vereins kommt aus dem Register, nie aus dem Ordner.
+    if (AppConfig.current.verbandsAusgabe) return;
     if (!_kgv.aktiv || !mounted) return;
     try {
       final SvgVereinsdatenOrt ort = _kgv.istCloud
@@ -5631,7 +5646,7 @@ class _BegehungPageState extends State<BegehungPage>
     final prefs = await SharedPreferences.getInstance();
     await _standMigrieren(prefs);
     final gemerkt = prefs.getString(_vereinKennungSchluessel) ?? '';
-    final eigenerName = _vereinController.text.trim();
+    final eigenerName = _ordnerInhaber;
     var erstbestand = false;
     final VereinsErgebnis ergebnis;
     try {
@@ -5699,7 +5714,7 @@ class _BegehungPageState extends State<BegehungPage>
       // Zweite Frage nur, wenn auf dem Gerät schon Begehungen oder ein
       // anderer Vereinsname stehen: sie würden künftig diesem Verein gehören.
       final hatBegehungen = _reviews.values.any((r) => r.hasContent);
-      final alterName = _vereinController.text.trim();
+      final alterName = _ordnerInhaber;
       final aendertName = alterName.isNotEmpty &&
           nameDort.isNotEmpty &&
           alterName != nameDort;
@@ -5731,7 +5746,7 @@ class _BegehungPageState extends State<BegehungPage>
         );
         if (sicher != true || !mounted) return false;
       }
-      if (nameDort.isNotEmpty) {
+      if (nameDort.isNotEmpty && !AppConfig.current.verbandsAusgabe) {
         _vereinController.text = nameDort;
         await _saveData();
       }
@@ -5782,7 +5797,7 @@ class _BegehungPageState extends State<BegehungPage>
         ),
       );
       if (neu != true || !mounted) return false;
-      if (_vereinController.text.trim().isEmpty) {
+      if (!AppConfig.current.verbandsAusgabe && _vereinController.text.trim().isEmpty) {
         final n = await _vereinsnameAbfragen();
         if (n == null || n.isEmpty || !mounted) return false;
         _vereinController.text = n;
@@ -5833,7 +5848,7 @@ class _BegehungPageState extends State<BegehungPage>
         _speicherortProblemKennung = '';
       });
     }
-    final eigenerNameJetzt = _vereinController.text.trim();
+    final eigenerNameJetzt = _ordnerInhaber;
     final name = eigenerNameJetzt.isNotEmpty
         ? eigenerNameJetzt
         : ergebnis.nameImOrdner;
@@ -5873,7 +5888,7 @@ class _BegehungPageState extends State<BegehungPage>
     if (!mounted) return;
     setState(() => _betriebsart = art);
     // Vereinsbegehung: immer „Nur auf diesem Gerät“, keine Auswahl.
-    if (AppConfig.current.verbandsAusgabe && art != 'lokal') {
+    if (AppConfig.current.verbandsAusgabe && art.isEmpty) {
       await _betriebsartWechseln('lokal');
       return;
     }
@@ -6198,7 +6213,7 @@ class _BegehungPageState extends State<BegehungPage>
     final gewaehlt = await zeigeSvgDatenordnerWahl(
       context,
       app: AppConfig.current.appTitle,
-      vorschlagNeu: _vereinController.text.trim(),
+      vorschlagNeu: AppConfig.current.verbandsAusgabe ? 'Vereinsbegehung' : _vereinController.text.trim(),
       laden: () async => [
         for (final o in await _kgv.cloud.ordnerListe()) (name: o.name, geaendert: o.geaendert),
       ],
@@ -6518,7 +6533,29 @@ class _BegehungPageState extends State<BegehungPage>
         final name = Datenordner.dateinameSicher(
           'Begehung_${parzelle}_$dateiDatum.pdf',
         );
-        if (cloud != null) {
+        if (AppConfig.current.verbandsAusgabe) {
+          // Vereinsbegehung: je Verein ein eigener Ordner, sonst lägen die
+          // Parzellen gleicher Nummer verschiedener Vereine zusammen.
+          final teile = [
+            'dokumente',
+            'Vereinsbegehung',
+            _vereinsOrdnerName(_vereinVon(review)),
+            'Parzelle ${Datenordner.dateinameSicher(parzelle)}',
+          ];
+          if (cloud != null) {
+            await cloudDokumentAblegen(
+              cloud.verbindung,
+              '${teile.join('/')}/$name',
+              bytes,
+            );
+          } else {
+            final zielOrdner = Directory(ordner!.pfad(teile));
+            await zielOrdner.create(recursive: true);
+            await File(
+              '${zielOrdner.path}${Platform.pathSeparator}$name',
+            ).writeAsBytes(bytes, flush: true);
+          }
+        } else if (cloud != null) {
           // SVGCloud: nie überschreiben – gibt es den Namen schon, wird „(2)“
           // angehängt.
           await cloud.dokumentAblegen(
@@ -7288,11 +7325,13 @@ class _BegehungPageState extends State<BegehungPage>
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  FilledButton.tonalIcon(
-                    onPressed: _kgvBusy ? null : _ausKgvLaden,
-                    icon: const Icon(Icons.download_outlined),
-                    label: const Text('Verein und Gärten laden'),
-                  ),
+                  // Vereinsbegehung: Vereine kommen aus dem Register.
+                  if (!AppConfig.current.verbandsAusgabe)
+                    FilledButton.tonalIcon(
+                      onPressed: _kgvBusy ? null : _ausKgvLaden,
+                      icon: const Icon(Icons.download_outlined),
+                      label: const Text('Verein und Gärten laden'),
+                    ),
                   FilledButton.tonalIcon(
                     onPressed: _kgvBusy ? null : _begehungenJetztAbgleichen,
                     icon: const Icon(Icons.cloud_sync_outlined),
@@ -8575,6 +8614,22 @@ class _BegehungPageState extends State<BegehungPage>
     ].join('_');
   }
 
+  /// Inhaber des Datenordners: in der Vereinsbegehung der Verband (ein Ordner
+  /// für alle begangenen Vereine), sonst der Verein.
+  String get _ordnerInhaber => AppConfig.current.verbandsAusgabe
+      ? AppConfig.current.organizationName
+      : _vereinController.text.trim();
+
+  /// Ordnername eines Vereins in der Ablage, z. B. „SV113 Fasanenaue e.V.“.
+  String _vereinsOrdnerName(String verein) {
+    final v = _register.zuName(verein);
+    final roh = v != null
+        ? '${v.svNummer.isEmpty ? '' : 'SV${v.svNummer} '}${v.kurzname}'
+        : verein.trim();
+    final n = Datenordner.dateinameSicher(roh.isEmpty ? 'Ohne Verein' : roh);
+    return n.isEmpty ? 'Ohne Verein' : n;
+  }
+
   /// „_Tablet-1“ usw., wenn dieses Gerät eine Tablet-Nummer hat.
   String get _tabletTeil => AppConfig.current.verbandsAusgabe && _meinTablet > 0
       ? '_Tablet-$_meinTablet'
@@ -9015,9 +9070,7 @@ class _BegehungPageState extends State<BegehungPage>
 
           ),
         ),
-        // Vereinsbegehung: kein gemeinsamer Datenordner eines Vereins.
-        if (!AppConfig.current.verbandsAusgabe)
-          SvgEinstellungsBereich(
+        SvgEinstellungsBereich(
           id: 'ordner',
           titel: 'Ordnerwahl',
           untertitel: 'Betriebsart und Datenordner wählen, laden, abgleichen',
