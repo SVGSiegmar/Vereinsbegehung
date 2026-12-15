@@ -171,6 +171,11 @@ Repo: github.com/SVGSiegmar/Vereinsbegehung (Remote `origin`), Gartenbegehung al
   - Am Tablet „SVGCloud / WebDAV“ mit der NAS-Adresse verbinden und beitreten.
   - Einen anderen Verein öffnen: Es kommen keine fremden Gärten aus dem Ordner.
 
+## 15.12.2026: Version 1.0.1+2
+
+- Die APKs der Vereinsbegehung hatten alle `versionCode` 1 (pubspec 1.0.0+1); Android bzw. Intune erkannte neue Stände deshalb nicht als Update. Jetzt `1.0.1+2`.
+- **Regel:** Vor jeder Verteilung (APK über Intune, Windows-Installer, Upload zu Apple) die Zahl hinter dem „+“ um 1 erhöhen, bei Änderungen auch die Version davor. Nur in der `pubspec.yaml`, nie in Xcode.
+
 ## Zu prüfen am Mac (vor dem ersten Push)
 
 1. `flutter pub get`, `flutter analyze`, `flutter test`, `flutter run -d macos`.
