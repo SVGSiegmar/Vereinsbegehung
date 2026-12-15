@@ -2803,7 +2803,7 @@ class _BegehungPageState extends State<BegehungPage>
       final passwort = await _sicherungPasswortNeu();
       if (passwort == null || !mounted) return;
       final defaultName =
-          '${AppConfig.current.backupFilePrefix}_Sicherung_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.svgsicherung';
+          '$_dateiVorsatz${_tabletTeil}_Sicherung_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.svgsicherung';
       final chosenName = await _askFileName(
         initialName: defaultName,
         title: 'Dateiname der Sicherung wählen',
@@ -4955,7 +4955,7 @@ class _BegehungPageState extends State<BegehungPage>
 
     final pdfBytes = await pdf.save();
     final fileName =
-        '${AppConfig.current.backupFilePrefix}_protokoll_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.pdf';
+        '${_dateiVorsatz}_protokoll_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.pdf';
 
     if (!mounted) return;
     await Navigator.of(context).push(
@@ -7353,7 +7353,7 @@ class _BegehungPageState extends State<BegehungPage>
     );
     final pdfBytes = await pdf.save();
     final fileName =
-        '${AppConfig.current.backupFilePrefix}_garten_${_safeFilePart(review.number)}_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.pdf';
+        '${_dateiVorsatz}_garten_${_safeFilePart(review.number)}_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.pdf';
 
     if (!mounted) return;
     await Navigator.of(context).push(
@@ -7379,7 +7379,7 @@ class _BegehungPageState extends State<BegehungPage>
       }
 
       final defaultName =
-          '${AppConfig.current.backupFilePrefix}_garten_protokolle_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.zip';
+          '$_dateiVorsatz${_tabletTeil}_garten_protokolle_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.zip';
       final chosenName = await _askFileName(
         initialName: defaultName,
         title: 'Dateiname für die Garten-PDFs wählen',
@@ -7403,7 +7403,9 @@ class _BegehungPageState extends State<BegehungPage>
           dateText: _datumText(_datumVon(review)),
         );
         final bytes = await pdf.save();
-        final name = 'Garten_${_safeFilePart(review.number)}.pdf';
+        final name = AppConfig.current.verbandsAusgabe
+            ? '${_dateiVorsatz}_Garten-${_safeFilePart(review.number)}.pdf'
+            : 'Garten_${_safeFilePart(review.number)}.pdf';
         archive.addFile(ArchiveFile(name, bytes.length, bytes));
       }
 
@@ -8545,6 +8547,39 @@ class _BegehungPageState extends State<BegehungPage>
     );
   }
 
+  /// Anfang der Dateinamen. Vereinsbegehung (15.12.2026): App, SV-Nummer
+  /// und Kurzname des Vereins, damit Dateien mehrerer Tabletts in einem
+  /// gemeinsamen Ordner (NAS) eindeutig zuzuordnen sind, z. B.
+  /// „Vereinsbegehung_SV113_Fasanenaue“. Gartenbegehung: wie bisher.
+  String get _dateiVorsatz {
+    if (!AppConfig.current.verbandsAusgabe) {
+      return AppConfig.current.backupFilePrefix;
+    }
+    final v = _register.zuName(_vereinController.text);
+    final roh = (v?.kurzname ?? _vereinController.text)
+        .replaceAll('ä', 'ae')
+        .replaceAll('ö', 'oe')
+        .replaceAll('ü', 'ue')
+        .replaceAll('Ä', 'Ae')
+        .replaceAll('Ö', 'Oe')
+        .replaceAll('Ü', 'Ue')
+        .replaceAll('ß', 'ss')
+        .replaceAll(RegExp(r'\be\.\s*V\.?', caseSensitive: false), '')
+        .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    final name = roh.length > 40 ? roh.substring(0, 40) : roh;
+    return [
+      'Vereinsbegehung',
+      if (v != null && v.svNummer.isNotEmpty) 'SV${v.svNummer}',
+      if (name.isNotEmpty) name,
+    ].join('_');
+  }
+
+  /// „_Tablet-1“ usw., wenn dieses Gerät eine Tablet-Nummer hat.
+  String get _tabletTeil => AppConfig.current.verbandsAusgabe && _meinTablet > 0
+      ? '_Tablet-$_meinTablet'
+      : '';
+
   Future<void> _vorlageWeitergeben() async {
     if (_vereinController.text.trim().isEmpty) {
       _showMessage('Zuerst unter „Begangener Verein“ einen Verein wählen.');
@@ -8565,7 +8600,7 @@ class _BegehungPageState extends State<BegehungPage>
       final ordner = Directory('${docs.path}${Platform.pathSeparator}vorlagen');
       if (!await ordner.exists()) await ordner.create(recursive: true);
       final name =
-          'Vorlage_${sicheresDateiTeil(_vereinController.text.trim())}_'
+          '${_dateiVorsatz}_Vorlage_'
           '${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.json';
       final datei = File('${ordner.path}${Platform.pathSeparator}$name');
       await datei.writeAsString(jsonEncode(daten), flush: true);

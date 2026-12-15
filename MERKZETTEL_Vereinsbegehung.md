@@ -140,6 +140,17 @@ Repo: github.com/SVGSiegmar/Vereinsbegehung (Remote `origin`), Gartenbegehung al
 - Das Feld „Kleingartenverein“ ist bei eingelesenem Register selbst die Auswahl: Antippen oder die Lupe öffnet die Suche. Darunter stehen als Hilfetext SV-Nr., VR und Gründungsjahr.
 - Die Felder sind begrenzt: Verein höchstens 640, Gesamtzahl 280 Pixel breit. Ohne Register lässt sich der Verein weiter eintippen.
 
+## 15.12.2026: Dateinamen für einen gemeinsamen NAS-Ordner (NICHT kompiliert)
+
+- Anlass: Die 4 Tabletts sollen im WLAN der Geschäftsstelle auf der DS224+ sichern und dort ablegen; vermutlich per SMB über eine Android-App, die SMB-Freigaben im System-Dateidialog anbietet. Die Dateien mehrerer Tabletts liegen dann in einem Ordner und müssen eindeutig heißen.
+- `_dateiVorsatz`: `Vereinsbegehung_SV<Nr>_<Kurzname ohne e. V.>` (in der Gartenbegehung unverändert `backupFilePrefix`); `_tabletTeil`: `_Tablet-<n>`.
+- Ergebnis, Beispiel Fasanenaue, Tablet 1:
+  - Sicherung `Vereinsbegehung_SV113_Fasanenaue_Tablet-1_Sicherung_20270615_1430.svgsicherung`
+  - Gesamtprotokoll `Vereinsbegehung_SV113_Fasanenaue_protokoll_….pdf`
+  - Garten-PDF `Vereinsbegehung_SV113_Fasanenaue_garten_62_….pdf`
+  - ZIP `…_Tablet-1_garten_protokolle_….zip`, darin `Vereinsbegehung_SV113_Fasanenaue_Garten-62.pdf`
+  - Vorlage `Vereinsbegehung_SV113_Fasanenaue_Vorlage_….json`
+
 ## Zu prüfen am Mac (vor dem ersten Push)
 
 1. `flutter pub get`, `flutter analyze`, `flutter test`, `flutter run -d macos`.
