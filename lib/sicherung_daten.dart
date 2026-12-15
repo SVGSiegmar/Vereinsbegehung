@@ -1,6 +1,7 @@
 import 'gartennummern.dart';
 import 'kopf_unterschriften.dart';
 import 'modelle.dart';
+import 'punkte_eingabe.dart';
 
 /// Format der Sicherung der App-Daten (die Datei `backup.json` in der
 /// Sicherung und der Stand auf dem Gerät). Aus main.dart ausgelagert: nur
@@ -111,7 +112,8 @@ class SicherungKopfdaten {
 
 /// Trägt die Punkte aus den Sicherungsdaten in das Punkteprotokoll ein. Die
 /// Zuordnung geht nach Stelle (Abschnitt, Punkt), nicht nach Name; fehlende
-/// Stellen bleiben unverändert, fehlende Punktzahlen werden 0.
+/// Stellen bleiben unverändert, fehlende Punktzahlen werden 0; zu große oder negative
+/// Werte werden auf 0 bis zur Höchstzahl des Punkts begrenzt.
 void protokollPunkteLesen(
   Map<String, dynamic> data,
   List<ProtocolSection> protokoll,
@@ -124,8 +126,10 @@ void protokollPunkteLesen(
     for (var i = 0; i < protokoll[s].items.length; i++) {
       if (i >= itemData.length) break;
       final itemMap = itemData[i] as Map<String, dynamic>;
-      protokoll[s].items[i].currentPoints =
-          (itemMap['currentPoints'] as num?)?.toInt() ?? 0;
+      protokoll[s].items[i].currentPoints = punkteBegrenzen(
+        (itemMap['currentPoints'] as num?)?.toInt() ?? 0,
+        protokoll[s].items[i].maxPoints,
+      );
     }
   }
 }

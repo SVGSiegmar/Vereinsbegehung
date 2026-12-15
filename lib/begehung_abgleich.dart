@@ -1,6 +1,8 @@
 // Entscheidungen und Texte beim Abgleich der Begehungen mit dem Datenordner.
 // Aus main.dart ausgelagert; das Lesen und Schreiben im Ordner bleibt dort.
 
+import 'modelle.dart';
+
 /// Wie oft die Datei dieses Geräts im Datenordner (Zahl der Begehungen,
 /// Zeitpunkt) erneuert wird, wenn sich sonst nichts geändert hat.
 const Duration geraetAbgleichIntervall = Duration(minutes: 10);
@@ -83,4 +85,20 @@ String zurueckspielenGeraetHinweis({
         'dabei auf „wie neu installiert“ gesetzt, vorher wird automatisch eine '
         'Sicherung angelegt) und die Begehungen aus dem Datenordner holen.',
   ].join(' ');
+}
+
+/// Darf beim Zusammenführen einer Sicherung der vorhandene Garten [lokal]
+/// durch den Garten [neu] aus der Sicherung ersetzt werden? Ein noch nicht
+/// abgeschlossener Garten ja (die Entscheidung „überschreiben“ gilt). Ein
+/// abgeschlossener Garten ist unveränderbar und wird nur ersetzt, wenn [neu]
+/// dieselbe Begehung (gleiche Kennung) ist und mehr abgeschlossene
+/// Nachkontrollen hat, also die Fortsetzung. Eine Kopie, eine ältere Fassung
+/// oder eine andere Begehung desselben Gartens ersetzt ihn nie.
+bool gartenErsetzbar(GardenReview lokal, GardenReview neu) {
+  if (!lokal.gesperrt) return true;
+  if (!neu.gesperrt) return false;
+  if (lokal.id.isEmpty || lokal.id != neu.id) return false;
+  int fertige(GardenReview r) =>
+      r.nachkontrollen.where((n) => n.gespeichert).length;
+  return fertige(neu) > fertige(lokal);
 }

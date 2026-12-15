@@ -143,6 +143,30 @@ void main() {
     expect(neu[1].items[0].currentPoints, 5);
   });
 
+  test('Punkte: zu große oder negative Werte werden begrenzt', () {
+    final neu = _protokoll();
+
+    protokollPunkteLesen({
+      'protocolSections': [
+        {
+          'items': [
+            {'currentPoints': 99},
+            {'currentPoints': -3},
+          ],
+        },
+        {
+          'items': [
+            {'currentPoints': 5.0},
+          ],
+        },
+      ],
+    }, neu);
+
+    expect(neu[0].items[0].currentPoints, 5);
+    expect(neu[0].items[1].currentPoints, 0);
+    expect(neu[1].items[0].currentPoints, 5);
+  });
+
   test('Gärten kommen mit allen Angaben zurück', () {
     final g = GardenReview(number: '10A')
       ..defects['Garten verwildert'] = true

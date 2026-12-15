@@ -109,8 +109,13 @@ class Nachkontrolle {
   };
 
   static Nachkontrolle fromJson(Map<String, dynamic> json) {
+    // Neu gespeicherte Nachkontrollen haben immer ein lesbares Datum; ein
+    // unlesbares gibt es nur im Altbestand. Dann gilt der Zeitpunkt des
+    // Speicherns, ersatzweise heute.
+    final zeit = (json['gespeichertAm'] ?? '').toString();
     final n = Nachkontrolle(
       datum: DateTime.tryParse((json['datum'] ?? '').toString()) ??
+          DateTime.tryParse(zeit) ??
           DateTime.now(),
       pruefer: (json['pruefer'] ?? '').toString(),
     );
@@ -118,45 +123,46 @@ class Nachkontrolle {
       ((json['behoben'] as List<dynamic>?) ?? []).map((e) => e.toString()),
     );
     n.unterschriften = Unterschriften.fromJson(json['unterschriften']);
-    final zeit = json['gespeichertAm'] as String?;
-    n.gespeichertAm = zeit == null || zeit.isEmpty
-        ? null
-        : DateTime.tryParse(zeit);
+    n.gespeichertAm = zeit.isEmpty ? null : DateTime.tryParse(zeit);
     return n;
   }
 }
 
+/// Die festen Mängel der Gartenbegehung (Reihenfolge = Reihenfolge in Liste
+/// und PDF). Wird von den Gartenbewertungen und der Oberfläche gemeinsam
+/// benutzt, damit die beiden Listen nie auseinanderlaufen.
+const List<String> kStandardMaengel = [
+  '1/3 Wirtschaft fehlt',
+  'Zu hohe Hecke am Weg',
+  'Zu hohe Innenhecke',
+  'Beete fehlen',
+  'Obstbäume fehlen',
+  'Waldbäume/ Koniferen vorhanden',
+  'Bäume zu hoch',
+  'Außenrabatte verwildert',
+  'Swimmingpool eingelassen',
+  'Rasenfläche zu groß',
+  'Garten verwildert',
+  'herumliegendes Fallobst vom letzten Jahr',
+  'herumliegendes Schnittgut/organische Reste',
+  'kein erfolgter Rasenschnitt (kniehoch)',
+  'flächige Verunkrautung',
+  'Überwuchs von Pflanzen/ Bäume zur Nachbarparzelle',
+  'Vermüllung der Parzelle',
+  'unzulässige Bebauung und Versiegelung von Flächen',
+  'Laubenanbau neu',
+  'Solaranlage vorhanden',
+  'Invasive Pflanzen vorhanden',
+  'flächig mit Wurzelunkräutern verkrautete Gemüsebeete',
+  'verkrautete Flächen vor der Parzelle',
+  'keine Bewirtschaftung von Gemüsebeeten',
+  'blühende und aussamende Wildvegetation (z.B. Baumsämlinge, Wildpflanzen, Unkräuter,….)',
+];
+
 class GardenReview {
   GardenReview({required this.number})
     : defects = {
-        for (final key in const [
-          '1/3 Wirtschaft fehlt',
-          'Zu hohe Hecke am Weg',
-          'Zu hohe Innenhecke',
-          'Beete fehlen',
-          'Obstbäume fehlen',
-          'Waldbäume/ Koniferen vorhanden',
-          'Bäume zu hoch',
-          'Außenrabatte verwildert',
-          'Swimmingpool eingelassen',
-          'Rasenfläche zu groß',
-          'Garten verwildert',
-          'herumliegendes Fallobst vom letzten Jahr',
-          'herumliegendes Schnittgut/organische Reste',
-          'kein erfolgter Rasenschnitt (kniehoch)',
-          'flächige Verunkrautung',
-          'Überwuchs von Pflanzen/ Bäume zur Nachbarparzelle',
-          'Vermüllung der Parzelle',
-          'unzulässige Bebauung und Versiegelung von Flächen',
-          'Laubenanbau neu',
-          'Solaranlage vorhanden',
-          'Invasive Pflanzen vorhanden',
-          'flächig mit Wurzelunkräutern verkrautete Gemüsebeete',
-          'verkrautete Flächen vor der Parzelle',
-          'keine Bewirtschaftung von Gemüsebeeten',
-          'blühende und aussamende Wildvegetation (z.B. Baumsämlinge, Wildpflanzen, Unkräuter,….)',
-        ])
-          key: false,
+        for (final key in kStandardMaengel) key: false,
       };
 
   factory GardenReview.fromJson(Map<String, dynamic> json) {
