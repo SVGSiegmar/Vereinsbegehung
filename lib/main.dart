@@ -8731,27 +8731,39 @@ class _BegehungPageState extends State<BegehungPage>
   /// Vereinsangaben, auch in den Einstellungen einzutragen. Es sind dieselben
   /// Felder wie in der Begehung (gleiche Daten).
   Widget _buildVereinsangabenKarte() {
-    final regVerein = AppConfig.current.verbandsAusgabe
-        ? _register.zuName(_vereinController.text)
-        : null;
+    final verband = AppConfig.current.verbandsAusgabe;
+    // Vereinsbegehung (15.12.2026): kein seitenbreiter Knopf mehr. Das Feld
+    // „Kleingartenverein“ ist selbst die Auswahl (antippen öffnet die Suche
+    // im Register); die Felder haben eine sinnvolle Breite.
+    final mitRegister = verband && _register.vereine.isNotEmpty;
+    final regVerein = verband ? _register.zuName(_vereinController.text) : null;
+    Widget begrenzt(double breite, Widget kind) => Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: verband ? breite : double.infinity),
+        child: kind,
+      ),
+    );
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (AppConfig.current.verbandsAusgabe) ...[
-              Row(
+            if (verband) ...[
+              Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Expanded(
-                    child: Text(
-                      _register.vereine.isEmpty
-                          ? 'Noch kein Vereinsregister eingelesen.'
-                          : 'Vereinsregister: ${_register.vereine.length} Vereine',
-                    ),
+                  Text(
+                    _register.vereine.isEmpty
+                        ? 'Noch kein Vereinsregister eingelesen.'
+                        : 'Vereinsregister: ${_register.vereine.length} Vereine',
+                    style: const TextStyle(fontSize: 13, color: Colors.black54),
                   ),
                   TextButton.icon(
                     onPressed: _registerEinlesen,
-                    icon: const Icon(Icons.upload_file),
+                    icon: const Icon(Icons.upload_file, size: 18),
                     label: Text(
                       _register.vereine.isEmpty ? 'Einlesen' : 'Neu einlesen',
                     ),
@@ -8759,36 +8771,33 @@ class _BegehungPageState extends State<BegehungPage>
                 ],
               ),
               const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: _vereinAusRegisterWaehlen,
-                  icon: const Icon(Icons.search),
-                  label: const Text('Verein aus dem Register wählen'),
-                ),
-              ),
-              if (regVerein != null && regVerein.kennzahlen.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    regVerein.kennzahlen,
-                    style: const TextStyle(fontSize: 12, color: Colors.black54),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 12),
             ],
-            TextField(
-              controller: _vereinController,
-              decoration: const InputDecoration(
-                labelText: 'Kleingartenverein',
-                border: OutlineInputBorder(),
+            begrenzt(
+              640,
+              TextField(
+                controller: _vereinController,
+                readOnly: mitRegister,
+                onTap: mitRegister ? _vereinAusRegisterWaehlen : null,
+                decoration: InputDecoration(
+                  labelText: 'Kleingartenverein',
+                  border: const OutlineInputBorder(),
+                  hintText: mitRegister ? 'Antippen und Verein suchen' : null,
+                  helperText: regVerein != null && regVerein.kennzahlen.isNotEmpty
+                      ? regVerein.kennzahlen
+                      : null,
+                  suffixIcon: mitRegister
+                      ? IconButton(
+                          tooltip: 'Verein aus dem Register wählen',
+                          icon: const Icon(Icons.search),
+                          onPressed: _vereinAusRegisterWaehlen,
+                        )
+                      : null,
+                ),
               ),
             ),
             const SizedBox(height: 12),
-            _gesamtGaertenFeld(),
-            if (AppConfig.current.verbandsAusgabe) _buildOffeneBegehungen(),
+            begrenzt(280, _gesamtGaertenFeld()),
+            if (verband) _buildOffeneBegehungen(),
           ],
         ),
       ),

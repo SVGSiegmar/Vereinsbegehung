@@ -134,6 +134,12 @@ Repo: github.com/SVGSiegmar/Vereinsbegehung (Remote `origin`), Gartenbegehung al
   - Sicherung von Verein B in Verein A zusammenführen: Hinweis
   - Sicherung eines anderen Tablets desselben Vereins zusammenführen: Gärten auf ihren Kacheln
 
+## 15.12.2026: Vereinsauswahl ohne seitenbreiten Knopf (NICHT kompiliert)
+
+- Wunsch Siegmar: keine seitenbreiten Knöpfe. Der Knopf „Verein aus dem Register wählen“ ist entfallen.
+- Das Feld „Kleingartenverein“ ist bei eingelesenem Register selbst die Auswahl: Antippen oder die Lupe öffnet die Suche. Darunter stehen als Hilfetext SV-Nr., VR und Gründungsjahr.
+- Die Felder sind begrenzt: Verein höchstens 640, Gesamtzahl 280 Pixel breit. Ohne Register lässt sich der Verein weiter eintippen.
+
 ## Zu prüfen am Mac (vor dem ersten Push)
 
 1. `flutter pub get`, `flutter analyze`, `flutter test`, `flutter run -d macos`.
