@@ -1768,6 +1768,10 @@ class _BegehungPageState extends State<BegehungPage>
   int get _protocolTotal =>
       _protocolSections.fold(0, (sum, section) => sum + section.totalPoints);
 
+  /// Höchstpunktzahl des Punkteprotokolls (bisher fest „100“ geschrieben).
+  int get _protokollMaximum =>
+      _protocolSections.fold(0, (sum, section) => sum + section.maxPoints);
+
   int get _totalGardensCount {
     final value = int.tryParse(_gesamtGaertenController.text.trim()) ?? 0;
     return value.clamp(0, 700);
@@ -3011,6 +3015,9 @@ class _BegehungPageState extends State<BegehungPage>
 
       await _laufendeAkteParken();
       _applyBackupData(backupMap, clearFirst: true);
+      // Altfehler (15.12.2026): Datum und Prüfer der Sicherung galten danach
+      // auch für neu erfasste Gärten, selbst an einem späteren Tag.
+      _kopfTagespruefung();
       await _saveData();
       await _aktenListeLaden();
       if (backupMap.containsKey('customFields')) {
@@ -3075,7 +3082,9 @@ class _BegehungPageState extends State<BegehungPage>
         'Zusammengeführt: ${r.$1} neu, ${r.$2} überschrieben, ${r.$3} übersprungen.',
       );
     } catch (e) {
-      _showMessage('Fehler beim Zusammenführen: $e');
+      _showMessage(
+        e is StateError ? e.message : 'Fehler beim Zusammenführen: $e',
+      );
     }
   }
 
@@ -3102,7 +3111,7 @@ class _BegehungPageState extends State<BegehungPage>
         ueberschrieben += r.$2;
         uebersprungen += r.$3;
       } catch (e) {
-        fehler.add('${dateiNameVon(datei)}: $e');
+        fehler.add('${dateiNameVon(datei)}: ${e is StateError ? e.message : e}');
       }
     }
     final zusammen = dateien.length - fehler.length;
@@ -3124,6 +3133,31 @@ class _BegehungPageState extends State<BegehungPage>
       throw StateError('backup.json wurde in der ZIP-Datei nicht gefunden.');
     }
     final backupMap = inhalt.daten;
+    // Altfehler (15.12.2026): Beim Zusammenführen wurde nicht geprüft, aus
+    // welcher App die Sicherung stammt (beim Einspielen schon).
+    final fremdeApp = backupMap['app'];
+    if (fremdeApp is String &&
+        fremdeApp.isNotEmpty &&
+        fremdeApp != AppConfig.current.sicherungsKennung) {
+      throw StateError(
+        'Diese Sicherung stammt aus einer anderen App ($fremdeApp) und wurde '
+        'nicht übernommen.',
+      );
+    }
+    final vbSicherung = backupMap['vereinsbegehung'];
+    final vbMap = vbSicherung is Map ? vbSicherung : const {};
+    if (AppConfig.current.verbandsAusgabe) {
+      final fremdeAkte = (vbMap['akte'] ?? '').toString();
+      if (fremdeAkte.isNotEmpty &&
+          _aktenKennung.isNotEmpty &&
+          fremdeAkte != _aktenKennung) {
+        throw StateError(
+          'Die Sicherung gehört zur Begehung „${backupMap['verein'] ?? fremdeAkte}“, '
+          'geöffnet ist „${_vereinController.text.trim()}“. Bitte zuerst diese '
+          'Begehung öffnen und dann zusammenführen.',
+        );
+      }
+    }
     final photoData = inhalt.fotos;
 
     final restoreDir = await fotoZielordner('backup_merge_photos');
@@ -3172,6 +3206,18 @@ class _BegehungPageState extends State<BegehungPage>
     final backupTotal = int.tryParse('${backupMap['gesamtGaerten']}') ?? 0;
     if (currentTotal == 0 && backupTotal > 0) {
       _gesamtGaertenController.text = '${backupTotal.clamp(0, 700)}';
+    }
+    if (AppConfig.current.verbandsAusgabe) {
+      // Tabletts zusammenführen: Gärten bekommen die Kachel (lfd. Nr.) des
+      // anderen Tablets, Punkte und Vertreter nur, wenn hier noch keine sind.
+      _plan.vorlageUebernehmen(Kachelplan.ausJson(vbMap['kacheln']));
+      if (_protocolTotal == 0) {
+        protokollPunkteLesen(backupMap, _protocolSections);
+        _protokollVersion++;
+      }
+      if (_vereinsvertreterController.text.trim().isEmpty) {
+        _vereinsvertreterController.text = (vbMap['vertreter'] ?? '').toString();
+      }
     }
     if (_selectedGarden.isEmpty && _reviews.isNotEmpty) {
       _selectedGarden = _gardenNumbers.first;
@@ -7627,6 +7673,7 @@ class _BegehungPageState extends State<BegehungPage>
     _selectedGarden = '';
     _kopfSign.leeren();
     _plan = Kachelplan();
+    _protokollVersion++;
   }
 
   /// Öffnet die Akte [kennung]: die geöffnete Begehung wird geparkt, die
@@ -7669,6 +7716,9 @@ class _BegehungPageState extends State<BegehungPage>
       _isLoadingData = false;
     }
     await _begehungsIdsSicherstellen();
+    // Fortgesetzt an einem anderen Tag: Datum heute, Prüfer neu eintragen
+    // (sonst bekämen neue Gärten Datum und Prüfer des letzten Tages).
+    _kopfTagespruefung();
     await _saveData();
     await _aktenListeLaden();
     if (!mounted) return;
@@ -8583,6 +8633,7 @@ class _BegehungPageState extends State<BegehungPage>
       _isLoadingData = false;
     }
     await _begehungsIdsSicherstellen();
+    _kopfTagespruefung();
     await _saveData();
     await _aktenListeLaden();
     if (!mounted) return;
@@ -10300,7 +10351,8 @@ class _BegehungPageState extends State<BegehungPage>
               subtitle: Text(
                 '$_begangenAnzahl von $_totalGardensCount Gärten begangen, davon '
                 '$_gardensWithoutDefects ohne Mängel '
-                '(${_prozentDe(_ohneMaengelAnzeige)} %) – Grundlage für '
+                '(${_prozentDe(Auswertung.prozent(_gardensWithoutDefects, _begangenAnzahl))} % '
+                'der begangenen) – Grundlage für '
                 '„Pflegezustand der Gärten“. Die Mängelstatistik steht in der '
                 'Übersicht.',
               ),
@@ -10401,7 +10453,7 @@ class _BegehungPageState extends State<BegehungPage>
           child: ListTile(
             title: const Text('Gesamtpunktzahl Verein'),
             trailing: Text(
-              '$_protocolTotal / 100',
+              '$_protocolTotal / $_protokollMaximum',
               style: Theme.of(context).textTheme.titleLarge,
             ),
           ),
@@ -10513,7 +10565,7 @@ class _BegehungPageState extends State<BegehungPage>
           Card(
             child: ListTile(
               title: const Text('Gesamtpunktzahl Verein'),
-              subtitle: Text('$_protocolTotal / 100'),
+              subtitle: Text('$_protocolTotal / $_protokollMaximum'),
             ),
           ),
         const SizedBox(height: 12),

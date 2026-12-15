@@ -103,6 +103,37 @@ Repo: github.com/SVGSiegmar/Vereinsbegehung (Remote `origin`), Gartenbegehung al
   6. Sortierung umschalten, „Nur Tablet 1“.
   7. Vorlage weitergeben, auf einem zweiten Gerät (oder nach einem Vereinswechsel) einlesen.
 
+## 15.12.2026: Altfehler-Prüfung (NICHT kompiliert, NICHT getestet)
+
+- **Übernommen aus der Gartenbegehung (bis a0c7aa5):** deren Altfehler-Prüfung vom 14.12.
+  - Punkteeingabe nur Ziffern bis zur Höchstzahl (`PunkteGrenzeFormatter`)
+  - Punktfelder werden nach dem Zurücksetzen bzw. Einspielen neu aufgebaut (`_protokollVersion`)
+  - Punkte werden beim Einlesen begrenzt
+  - gemeinsame Mängelliste `kStandardMaengel`
+  - abgeschlossene Gärten beim Zusammenführen geschützt (`gartenErsetzbar`)
+  - Datum der Nachkontrolle im Altbestand
+  - Konflikte gab es nur bei der Version (bleibt 1.0.0+1), `programm_stand.dart` und den Foto-Texten in der iOS-Info.plist (Vereinsbegehung beibehalten, `CFBundleName` vereinsbegehung).
+- **Neu gefunden und behoben** (1 und 3 betreffen auch die Gartenbegehung, dort ebenfalls nachziehen):
+  1. **Zusammenführen prüfte die App nicht.** Eine Sicherung der Gartenbegehung ließ sich in die Vereinsbegehung zusammenführen und umgekehrt (beim Einspielen wurde das schon geprüft). Jetzt wird sie abgelehnt.
+  2. **Zusammenführen über Begehungen hinweg:** Eine Tablet-Sicherung von Verein B landete in der geöffneten Begehung von Verein A. Jetzt kommt ein Hinweis, die passende Begehung zuerst zu öffnen.
+  3. **Datum und Prüfer vom Vortag:** Nach dem Fortsetzen einer Akte, dem Einlesen einer Vorlage oder dem Einspielen einer Sicherung galten Datum und Prüfer des letzten Tages auch für neu erfasste Gärten. Jetzt läuft danach die Tagesprüfung (`_kopfTagespruefung`): Datum heute, Prüfer neu.
+  4. **„/ 100“ stand fest im Code** (Punkteprotokoll, Übersicht, PDF zweimal). Jetzt gilt die Summe der Höchstpunkte (`_protokollMaximum`, `GesamtprotokollDaten.punkteMaximum`), wichtig für andere Verbände mit anderen Kriterien.
+  5. Nach dem Wechsel in eine neue Akte wurden die Punktfelder nicht neu aufgebaut (`_protokollVersion` fehlte in `_begehungLeeren`).
+  6. „Hilfe zur Bewertung“: Der Anteil ohne Mängel bezieht sich jetzt auf die begangenen Gärten, nicht auf alle.
+- **Zusammenführen der Tabletts (Teil von Schritt 4, vorgezogen):** Die Kacheln des anderen Tablets werden übernommen, die Gärten landen also auf ihrer lfd. Nummer. Punkte werden nur übernommen, wenn hier noch keine sind, Vertreter nur, wenn hier noch keine eingetragen sind. Fehlermeldungen kommen ohne „Bad state:“.
+- **Geprüft ohne Befund:**
+  - Summen des Punkteprotokolls (5+25+40+30)
+  - Prozente und Rundung (`Auswertung`)
+  - Gesamtzahl 0 (kein Teilen durch 0)
+  - Lesen der Daten mit `tryParse`
+  - Kennungen mit UTC-Zeit
+- **Zu prüfen:**
+  - `flutter analyze`, `flutter test`, `flutter run -d macos`
+  - Punkte über der Höchstzahl lassen sich nicht eintippen
+  - Akte von gestern fortsetzen: Datum heute, Prüfer leer
+  - Sicherung von Verein B in Verein A zusammenführen: Hinweis
+  - Sicherung eines anderen Tablets desselben Vereins zusammenführen: Gärten auf ihren Kacheln
+
 ## Zu prüfen am Mac (vor dem ersten Push)
 
 1. `flutter pub get`, `flutter analyze`, `flutter test`, `flutter run -d macos`.

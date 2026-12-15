@@ -572,6 +572,10 @@ class GesamtprotokollDaten {
   final List<ProtocolSection> punkteAbschnitte;
   final int punkteGesamt;
 
+  /// Höchstpunktzahl aus den Abschnitten (statt fest 100).
+  int get punkteMaximum =>
+      punkteAbschnitte.fold(0, (s, a) => s + a.maxPoints);
+
   /// Prozent mit einer Nachkommastelle und deutschem Komma.
   final String Function(double) prozentDe;
   final DateTime Function(GardenReview) datumVon;
@@ -782,7 +786,7 @@ pw.Document gesamtprotokollPdf(GesamtprotokollDaten d) {
                   if (AppConfig.current.includeClubRating)
                     pdfRow(
                       'Gesamtpunktzahl Verein',
-                      '${d.punkteGesamt} / 100',
+                      '${d.punkteGesamt} / ${d.punkteMaximum}',
                     ),
                 ],
               ),
@@ -854,7 +858,7 @@ pw.Document gesamtprotokollPdf(GesamtprotokollDaten d) {
             padding: const pw.EdgeInsets.all(10),
             decoration: pw.BoxDecoration(border: pw.Border.all()),
             child: pw.Text(
-              'Gesamtpunktzahl Verein: ${d.punkteGesamt} / 100',
+              'Gesamtpunktzahl Verein: ${d.punkteGesamt} / ${d.punkteMaximum}',
               style: pdfStil(
                 fontSize: 12,
                 fontWeight: pw.FontWeight.bold,
