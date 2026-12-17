@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_config.dart';
+import 'ordner_liste.dart';
 import 'sicherung_dateien.dart';
 
 /// Logos der App: das Vereinslogo (in den Einstellungen gewählt oder aus dem
@@ -109,9 +110,9 @@ class Vereinslogo {
       final logos = Directory('$ordnerWurzel${Platform.pathSeparator}logos');
       if (!await logos.exists()) return null;
       final bilder = <File>[];
-      await for (final e in logos.list(followLinks: false)) {
+      for (final e in await dateienImOrdner(logos, rekursiv: false)) {
         final n = e.path.toLowerCase();
-        if (e is File && endungen.any(n.endsWith)) bilder.add(e);
+        if (endungen.any(n.endsWith)) bilder.add(e);
       }
       if (bilder.isEmpty) return null;
       bilder.sort((a, b) {

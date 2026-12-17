@@ -13,7 +13,7 @@ const MethodChannel _macOrdnerKanal = MethodChannel('svg/ordner');
 /// Auf dem Mac: Freigabe für einen gewählten Ordner dauerhaft merken,
 /// damit die App nach einem Neustart weiter darauf zugreifen darf.
 Future<void> ordnerFreigabeMerken(String pfad) async {
-  if (!Platform.isMacOS || pfad.trim().isEmpty) return;
+  if (!(Platform.isMacOS || Platform.isIOS) || pfad.trim().isEmpty) return;
   try {
     await _macOrdnerKanal.invokeMethod<bool>('merke', {'pfad': pfad});
   } catch (_) {
@@ -23,7 +23,7 @@ Future<void> ordnerFreigabeMerken(String pfad) async {
 
 /// „Gerät leeren“: vergisst alle gemerkten Ordnerfreigaben (nur Mac).
 Future<void> ordnerFreigabenVergessen() async {
-  if (!Platform.isMacOS) return;
+  if (!(Platform.isMacOS || Platform.isIOS)) return;
   try {
     await _macOrdnerKanal.invokeMethod<bool>('vergiss');
   } catch (_) {
@@ -61,7 +61,7 @@ Future<MacZugriff> macOrdnerZugriffHerstellen(
   bool einhaengen = false,
   Duration zeit = const Duration(seconds: 10),
 }) async {
-  if (!Platform.isMacOS || pfad.trim().isEmpty) return const MacZugriff('ok');
+  if (!(Platform.isMacOS || Platform.isIOS) || pfad.trim().isEmpty) return const MacZugriff('ok');
   try {
     final r = await _macOrdnerKanal
         .invokeMapMethod<String, dynamic>('verbinden', {

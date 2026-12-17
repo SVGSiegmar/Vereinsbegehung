@@ -37,6 +37,7 @@ import 'dialog_ordner.dart';
 import 'kacheln.dart';
 import 'kgv_anbindung.dart';
 import 'modelle.dart';
+import 'ordner_liste.dart';
 import 'svgcloud_anbindung.dart';
 import 'handbuch_seite.dart';
 import 'nutzungsbedingungen.dart';
@@ -200,6 +201,7 @@ Future<void> main() async {
           1.4,
         );
   } catch (_) {}
+  ordnerListeAnmelden();
   runApp(const GartenbegehungApp());
 }
 
@@ -5083,12 +5085,12 @@ class _BegehungPageState extends State<BegehungPage>
           }
           if (!zugriff.ok) {
             macInfo = zugriff.status == 'keinLesezeichen'
-                ? 'Für diesen Ordner ist keine macOS-Freigabe gespeichert.'
-                : 'Die gespeicherte macOS-Freigabe lässt sich nicht einlösen'
+                ? 'Für diesen Ordner ist keine ${Platform.isIOS ? 'iPadOS' : 'macOS'}-Freigabe gespeichert.'
+                : 'Die gespeicherte ${Platform.isIOS ? 'iPadOS' : 'macOS'}-Freigabe lässt sich nicht einlösen'
                       '${zugriff.fehler.isEmpty ? '' : ' (${zugriff.fehler})'}.';
           } else if (!da) {
             macInfo =
-                'Die macOS-Freigabe ist gültig, der Ordner antwortet aber '
+                'Die ${Platform.isIOS ? 'iPadOS' : 'macOS'}-Freigabe ist gültig, der Ordner antwortet aber '
                 'nicht (NAS/VPN prüfen).';
           }
           if (!da) ordnerWeg = true;
@@ -6277,9 +6279,7 @@ class _BegehungPageState extends State<BegehungPage>
     ]) {
       try {
         if (!await ordner.exists()) continue;
-        await for (final e in ordner.list(recursive: true, followLinks: false)) {
-          if (e is File) n++;
-        }
+        n += (await dateienImOrdner(ordner)).length;
       } catch (_) {}
     }
     return n;
@@ -9399,8 +9399,8 @@ class _BegehungPageState extends State<BegehungPage>
     );
     if (!await basis.exists()) return [];
     final dateien = <_AblageDokument>[];
-    await for (final e in basis.list(recursive: true, followLinks: false)) {
-      if (e is File && e.path.toLowerCase().endsWith('.pdf')) {
+    for (final e in await dateienImOrdner(basis)) {
+      if (e.path.toLowerCase().endsWith('.pdf')) {
         dateien.add(
           _AblageDokument(
             name: e.path.split(Platform.pathSeparator).last,

@@ -7,6 +7,7 @@ import 'package:svg_datenordner/svg_datenordner.dart';
 
 import 'app_config.dart';
 import 'modelle.dart';
+import 'ordner_liste.dart';
 import 'photo_support.dart';
 import 'svgcloud_anbindung.dart';
 
@@ -130,8 +131,8 @@ class BegehungAblage {
       final wurzel = _ordner.pfad(const []);
       final ordner = Directory(_ordner.pfad(vorsatz.split('/')));
       if (!await ordner.exists()) return ergebnis;
-      await for (final e in ordner.list(recursive: true, followLinks: false)) {
-        if (e is! File || e.path.endsWith('.tmp')) continue;
+      for (final e in await dateienImOrdner(ordner)) {
+        if (e.path.endsWith('.tmp')) continue;
         var rel = e.path.substring(wurzel.length).replaceAll('\\', '/');
         while (rel.startsWith('/')) {
           rel = rel.substring(1);

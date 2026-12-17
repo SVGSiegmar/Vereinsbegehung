@@ -6,6 +6,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:svg_datenordner/svg_datenordner.dart';
 
+import 'ordner_liste.dart';
+
 /// Gerätezugang der SVGCloud (Verbindungsadresse, Benutzername, Passwort,
 /// gewählter Ordner als JSON) im sicheren Speicher des Systems:
 /// Schlüsselbund (iPad, iPhone, Mac), Keystore (Android), Anmeldeinformationen
@@ -488,8 +490,7 @@ class SvgCloudAnbindung {
     final dateien = <(File, String)>[];
     for (final (ordner, ziel) in quellen) {
       if (!await ordner.exists()) continue;
-      await for (final e in ordner.list(recursive: true, followLinks: false)) {
-        if (e is! File) continue;
+      for (final e in await dateienImOrdner(ordner)) {
         var rel = e.path.substring(ordner.path.length).replaceAll('\\', '/');
         rel = SvgCloudVerbindung.pfadNormal(rel);
         if (rel.isEmpty || rel.split('/').last.startsWith('.')) continue;
