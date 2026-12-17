@@ -843,7 +843,7 @@ packages:
       path: "../../Pakete/svg_datenordner"
       relative: true
     source: path
-    version: "0.18.0"
+    version: "0.19.1"
   svg_oberflaeche:
     dependency: "direct main"
     description:
